@@ -25,6 +25,8 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
       actors =
         for(m <- deps.memberships.list(id.value), do: actor(m, now))
 
+      roles = deps.roles.list(id.value)
+
       {:ok,
        %{
          name: network.name,
@@ -32,8 +34,8 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
          status: network.status,
          areas: settings.areas,
          actors: actors,
-         matrix: matrix(deps, id.value, settings.areas),
-         roles: catalog(deps, id.value),
+         matrix: matrix(deps, id.value, settings.areas, roles),
+         roles: catalog(roles),
          version: settings.version,
          defaults: NetworkDefaults.config(settings)
        }}
@@ -51,20 +53,19 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
     if m.admin, do: Map.put(actor, "admin", true), else: actor
   end
 
-  defp matrix(deps, network, areas) do
+  defp matrix(deps, network, areas, roles) do
     visibility = deps.roles.visibility(network)
     cells = deps.roles.cells(network)
 
     %{
-      "cells" => Matrix.role_cells(areas, deps.roles.list(network), cells, visibility),
+      "cells" => Matrix.role_cells(areas, roles, cells, visibility),
       "visibility" => Matrix.restricted(areas, visibility),
       "closed" => Matrix.closed(visibility)
     }
   end
 
   # the roles of the catalog that can be named (ADR-080)
-  defp catalog(deps, network),
-    do: for(role <- deps.roles.list(network), role.state == :active, do: role.id)
+  defp catalog(roles), do: for(role <- roles, role.state == :active, do: role.id)
 
   defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)
 end

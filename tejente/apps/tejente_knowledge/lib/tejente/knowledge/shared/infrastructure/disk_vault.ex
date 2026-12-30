@@ -24,6 +24,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   alias Tejente.Knowledge.Shared.Domain.VaultReadError
   alias Tejente.Knowledge.Shared.Infrastructure.{BlockFile, VaultSeal}
+  alias Tejente.Shared.ReadGroup
 
   require Logger
 
@@ -38,6 +39,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   @impl true
   def put(scope, content, meta) do
+    ReadGroup.external!("the vault")
+
     hash = :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)
     ref = "vault_" <> hash
 
@@ -110,6 +113,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   @impl true
   def put_stream(scope, source, meta, fingerprint) do
+    ReadGroup.external!("the vault")
+
     with {:ok, hash} <- hash_of(fingerprint) do
       ref = "vault_" <> hash
       written(scope, ref, fn -> put_blocks(scope, ref, hash, source, meta) end)
@@ -248,6 +253,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   @impl true
   def get(scope, ref) do
+    ReadGroup.external!("the vault")
+
     dir = network_dir(scope)
 
     with true <- ref_ok?(ref),
@@ -298,6 +305,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   @impl true
   def open(scope, ref) do
+    ReadGroup.external!("the vault")
+
     dir = network_dir(scope)
 
     with true <- ref_ok?(ref),

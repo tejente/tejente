@@ -51,6 +51,13 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.LexicalIndex do
               %{area: String.t(), visibility: String.t(), count: pos_integer()}
             ]
 
+  @doc """
+  `search/4` of each of `queries`, in their order, at once; empty without one. Postgres sends one read for each
+  6 queries.
+  """
+  @callback search_each(Scope.t(), queries :: [String.t()], k :: pos_integer(), filter :: map()) ::
+              [[hit()]]
+
   @doc "Up to `k` claims, filtered; at most one hit per claim, its best score."
   @callback search(Scope.t(), query :: String.t(), k :: pos_integer(), filter :: map()) :: [hit()]
 end

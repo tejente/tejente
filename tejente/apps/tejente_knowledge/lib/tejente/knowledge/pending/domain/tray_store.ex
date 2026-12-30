@@ -7,6 +7,9 @@ defmodule Tejente.Knowledge.Pending.Domain.TrayStore do
   it (PN20).
 
   Items are stored without text: type, object id, area, dates, urgency and what they cover.
+
+  `next_by_source` is kept only as `put/4` wrote it: any other write of the tray (`request/2`, `mark_stale/2`
+  or one of a release that does not know it) forgets it (PF26).
   """
   alias Tejente.Knowledge.Pending.Domain.{Item, Tray}
   alias Tejente.Knowledge.Shared.Domain.{Scope, Tx}
@@ -39,6 +42,12 @@ defmodule Tejente.Knowledge.Pending.Domain.TrayStore do
   @callback changes(Scope.t(), limit :: pos_integer()) :: [change()]
 
   @callback drop_changes(Scope.t(), [pos_integer()]) :: :ok
+
+  @doc """
+  Whether the process of the network has something to do (PF12): a change waiting, a tray not ready, or one
+  whose instant has come (`Tray.came_due?/2`). One read, with no configuration.
+  """
+  @callback waiting?(Scope.t(), now :: DateTime.t()) :: boolean()
 
   @doc "Seconds the oldest change not yet applied has been waiting; 0 with none."
   @callback lag(Scope.t()) :: non_neg_integer()

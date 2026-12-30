@@ -176,20 +176,49 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   @doc """
   A case in a list: where it stands, whether late, blocked or behind and who it waits for (WF31, WF67).
-  `live` comes from `live_numbers/2`.
+  `live` comes from `live_numbers/2`; `named`, from `named_by/2`, holds what the cases of a list stand on,
+  and without it each thing is read on its own.
   """
-  def summary(%Deps{} = d, %Case{} = c, live) do
+  def summary(%Deps{} = d, %Case{} = c, live, named \\ nil) do
     behind = if behind?(c, live), do: %{behind: true}, else: %{}
-    summary_of(c) |> Map.merge(standing(d, c)) |> Map.merge(behind)
+    summary_of(c) |> Map.merge(standing(d, c, named)) |> Map.merge(behind)
   end
 
-  defp standing(d, %Case{state: :open, stalled: nil} = c) do
+  @doc """
+  The works of the phase of the open cases among `cases`, their versions when a work is blocked and the
+  external systems they wait for, each read once (PF36).
+  """
+  def named_by(%Deps{} = d, cases) do
+    ids =
+      for %{state: :open, stalled: nil, steps: steps} <- cases,
+          %{work_id: id} <- [List.last(steps)],
+          do: id
+
+    works = Map.new(d.work.get_many(d.scope, ids), &{&1.id, &1})
+
+    versions =
+      for %{state: :open, version_id: id, steps: steps} <- cases,
+          %{work_id: work} <- [List.last(steps)],
+          match?(%{state: :blocked}, works[work]),
+          uniq: true,
+          do: id
+
+    system? = Enum.any?(Map.values(works), &(&1.assignees == [] and is_binary(&1.system)))
+
+    %{
+      works: works,
+      versions: Map.new(versions, &{&1, d.workflows.get_version(d.scope, &1)}),
+      systems: if(system?, do: Map.new(d.external_systems.list(d.scope), &{&1.id, &1}), else: %{})
+    }
+  end
+
+  defp standing(d, %Case{state: :open, stalled: nil} = c, named) do
     with %{work_id: id} <- List.last(c.steps),
-         %Work{} = work <- d.work.get(d.scope, id) do
+         %Work{} = work <- work_of(d, id, named) do
       %{
         delayed: Work.late?(work, Context.now(d)) || nil,
         blocked: work.state == :blocked || nil,
-        waits_for: waits_for(d, c, work)
+        waits_for: waits_for(d, c, work, named)
       }
       |> Context.compact()
     else
@@ -197,35 +226,45 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     end
   end
 
-  defp standing(d, %Case{state: :open} = c),
+  defp standing(d, %Case{state: :open} = c, _named),
     do: %{waits_for: holder(Context.must_area(d, c.area).owner)}
 
-  defp standing(_d, %Case{}), do: %{}
+  defp standing(_d, %Case{}, _named), do: %{}
+
+  defp work_of(d, id, nil), do: d.work.get(d.scope, id)
+  defp work_of(_d, id, named), do: named.works[id]
 
   # a blocked phase waits for who its handoff names, else for the owner of the area
-  defp waits_for(d, c, %{state: :blocked} = work) do
-    case phase(d, d.scope, c, work.phase) do
+  defp waits_for(d, c, %{state: :blocked} = work, named) do
+    case blocked_phase(d, c, work.phase, named) do
       %{blocked_handoff: %{} = handoff} -> holder(escalation(d, c.area, handoff))
       _ -> holder(Context.must_area(d, c.area).owner)
     end
   end
 
-  defp waits_for(d, _c, work), do: holders_of(d, work)
+  defp waits_for(d, _c, work, named), do: holders_of(d, work, named)
 
-  defp holders_of(_d, %{assignees: [], role: role}) when is_binary(role), do: %{role: role}
+  defp blocked_phase(d, c, name, nil), do: phase(d, d.scope, c, name)
+  defp blocked_phase(_d, c, name, named), do: Flow.find(named.versions[c.version_id].phases, name)
 
-  defp holders_of(d, %{assignees: [], system: id}) when is_binary(id),
+  defp holders_of(_d, %{assignees: [], role: role}, _named) when is_binary(role),
+    do: %{role: role}
+
+  defp holders_of(d, %{assignees: [], system: id}, nil) when is_binary(id),
     do: %{system: system_ref(d, id)}
 
-  defp holders_of(_d, %{assignees: assignees}), do: %{people: Enum.map(assignees, & &1.id)}
+  defp holders_of(_d, %{assignees: [], system: id}, named) when is_binary(id),
+    do: %{system: system_named(id, named.systems[id])}
+
+  defp holders_of(_d, %{assignees: assignees}, _named),
+    do: %{people: Enum.map(assignees, & &1.id)}
 
   # XP2: an external system is named to whoever sees the workflow, as in its `notifies`
   defp system_ref(_d, nil), do: nil
 
-  defp system_ref(d, id) do
-    system = d.external_systems.get(d.scope, id)
-    %{id: id, name: (system && system.name) || id}
-  end
+  defp system_ref(d, id), do: system_named(id, d.external_systems.get(d.scope, id))
+
+  defp system_named(id, system), do: %{id: id, name: (system && system.name) || id}
 
   defp holder("role:" <> _ = role), do: %{role: role}
   defp holder(id), do: %{people: [id]}

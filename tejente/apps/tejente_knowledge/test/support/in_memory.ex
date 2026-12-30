@@ -9,6 +9,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
     %Deps{
       scope: Scope.new(network, env),
       uow: M.UnitOfWork,
+      reads: M.ReadGroup,
       events: M.EventStore,
       claims: M.ClaimStore,
       gaps: M.GapStore,

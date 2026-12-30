@@ -14,6 +14,7 @@ defmodule Tejente.Knowledge.Test.FlakyGraph do
     if calls + 1 == fail_on, do: raise("graph down"), else: Graph.walk(r, start, o)
   end
 
+  defdelegate walk_each(r, starts, o), to: Graph
   defdelegate exists?(r, edge), to: Graph
   defdelegate add(tx, edge), to: Graph
   defdelegate in_degrees(r, nodes), to: Graph

@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
   @moduledoc "Pointers and revisions: the object in `data`, the area, state, destination and pointer beside it to filter."
   @behaviour Tejente.Knowledge.Pointers.Domain.PointerStore
 
-  alias Tejente.Knowledge.Pointers.Domain.PointerLink
+  alias Tejente.Knowledge.Pointers.Domain.{PointerLink, PointerRow}
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
   # The health (ADR-063) lives in its own columns, not in `data`: a release that does not know those fields
@@ -35,6 +35,8 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
   end
 
   @impl true
+  def list(_reader, %{destinations: []}), do: []
+
   def list(reader, f) do
     pointers(
       """
@@ -42,10 +44,48 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
       WHERE network_id = $1
         AND ($2::text[] IS NULL OR area = ANY($2))
         AND ($3::text[] IS NULL OR state = ANY($3))
+        AND ($4::text[] IS NULL OR destination = ANY($4))
       ORDER BY seq
       """ <> Sql.for_update(reader),
-      [Sql.network(reader), f[:areas], states(f[:states])]
+      [Sql.network(reader), f[:areas], states(f[:states]), f[:destinations]]
     )
+  end
+
+  @impl true
+  def list_rows(_reader, %{areas: []}), do: []
+
+  def list_rows(reader, f) do
+    rows =
+      Sql.rows(
+        """
+        SELECT id, area, state, destination, data->'f'->>'proposer', data->'f'->>'name',
+               data->'f'->>'description', health, last_verified_at, data->'f'->'decided_at',
+               data->'f'->'created_at'
+        FROM knowledge.pointers
+        WHERE network_id = $1
+          AND ($2::text[] IS NULL OR area = ANY($2))
+          AND ($3::text[] IS NULL OR state = ANY($3))
+        """,
+        [Sql.network(reader), f[:areas], states(f[:states])]
+      )
+
+    for [id, area, state, destination, proposer, name, description, health | dates] <- rows do
+      [verified, decided, created] = dates
+
+      %PointerRow{
+        id: id,
+        area: area,
+        state: String.to_existing_atom(state),
+        destination: destination,
+        proposer: proposer,
+        name: name,
+        description: description,
+        health: health && health(health),
+        last_verified_at: verified,
+        decided_at: Codec.decode(decided),
+        created_at: Codec.decode(created)
+      }
+    end
   end
 
   @impl true
@@ -113,11 +153,33 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
   end
 
   @impl true
+  def get_revisions(_reader, []), do: []
+
+  def get_revisions(reader, ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.pointer_revisions WHERE network_id = $1 AND id = ANY($2)" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
   def revisions(reader, pointer_id) do
     Sql.objects(
       "SELECT data FROM knowledge.pointer_revisions WHERE network_id = $1 AND pointer_id = $2 ORDER BY seq" <>
         Sql.for_update(reader),
       [Sql.network(reader), pointer_id]
+    )
+  end
+
+  @impl true
+  def revisions_of(_reader, []), do: []
+
+  def revisions_of(reader, pointer_ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.pointer_revisions WHERE network_id = $1 AND pointer_id = ANY($2) ORDER BY seq" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), pointer_ids]
     )
   end
 

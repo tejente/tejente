@@ -22,6 +22,28 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoQuestionCache do
   end
 
   @impl true
+  def get_many(_scope, []), do: %{}
+
+  def get_many(scope, wanted) do
+    {ids, versions} = Enum.unzip(wanted)
+
+    for [claim, version, questions, question] <-
+          Sql.rows(
+            """
+            SELECT c.claim, c.version, c.questions, c.question
+            FROM unnest($2::text[], $3::bigint[]) AS wanted(claim, version)
+            JOIN knowledge.question_cache c
+              ON c.network_id = $1 AND c.claim = wanted.claim AND c.version = wanted.version
+            """,
+            [Sql.network(scope), ids, versions]
+          ),
+        cached = questions(questions, question),
+        cached not in [nil, []],
+        into: %{},
+        do: {{claim, version}, cached}
+  end
+
+  @impl true
   def save(scope, claim_id, version, questions) do
     [first | _] = questions
 

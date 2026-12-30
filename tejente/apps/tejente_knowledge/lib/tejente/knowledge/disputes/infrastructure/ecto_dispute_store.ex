@@ -17,6 +17,17 @@ defmodule Tejente.Knowledge.Disputes.Infrastructure.EctoDisputeStore do
   end
 
   @impl true
+  def get_many(_reader, []), do: []
+
+  def get_many(reader, ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.disputes WHERE network_id = $1 AND id = ANY($2)" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
   def find_open_involving(reader, claim) do
     Sql.objects(
       """
@@ -24,6 +35,19 @@ defmodule Tejente.Knowledge.Disputes.Infrastructure.EctoDisputeStore do
       WHERE network_id = $1 AND open AND (claim = $2 OR against = $2) ORDER BY seq
       """ <> Sql.for_update(reader),
       [Sql.network(reader), claim]
+    )
+  end
+
+  @impl true
+  def find_open_involving_any(_reader, []), do: []
+
+  def find_open_involving_any(reader, claims) do
+    Sql.objects(
+      """
+      SELECT data FROM knowledge.disputes
+      WHERE network_id = $1 AND open AND (claim = ANY($2) OR against = ANY($2)) ORDER BY seq
+      """ <> Sql.for_update(reader),
+      [Sql.network(reader), claims]
     )
   end
 
@@ -49,6 +73,21 @@ defmodule Tejente.Knowledge.Disputes.Infrastructure.EctoDisputeStore do
       """ <> Sql.for_update(reader),
       [Sql.network(reader), now]
     )
+  end
+
+  @impl true
+  def count_open_in(reader, area) do
+    [[count]] =
+      Sql.rows(
+        """
+        SELECT count(*) FROM knowledge.disputes d
+        JOIN knowledge.claims c ON c.network_id = d.network_id AND c.id = d.claim
+        WHERE d.network_id = $1 AND d.open AND c.area = $2
+        """,
+        [Sql.network(reader), area]
+      )
+
+    count
   end
 
   @impl true

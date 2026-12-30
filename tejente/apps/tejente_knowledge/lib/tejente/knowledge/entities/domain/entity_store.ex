@@ -11,6 +11,9 @@ defmodule Tejente.Knowledge.Entities.Domain.EntityStore do
   @doc "The entities among `ids` that exist, in no particular order (one read, for lists)."
   @callback get_many(Tx.reader(), ids :: [String.t()]) :: [entity()]
 
+  @doc "The area of each entity among `ids` that exists, without loading it (PF34)."
+  @callback areas_of(Tx.reader(), ids :: [String.t()]) :: %{String.t() => String.t()}
+
   @doc "The entity of `area` and `type` whose external identifier is exactly `external_id`, or nil."
   @callback find_by_external_id(
               Tx.reader(),

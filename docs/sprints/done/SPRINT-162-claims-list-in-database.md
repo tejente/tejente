@@ -1,8 +1,8 @@
 ---
 id: SPRINT-162
-title: "The list of claims reads only its page"
+title: The list of claims reads only its page
 slug: claims-list-in-database
-status: queue
+status: done
 priority: 32
 created_at: 2026-12-29
 depends_on: [SPRINT-155, SPRINT-156]
@@ -69,11 +69,11 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] For each filter, order and visibility, the pages, totals and cursors are those of before — comparison test with generated worlds.
-- [ ] A cursor given by the previous release goes on from the same place — test with saved cursors.
-- [ ] A page of 20 loads at most 20 whole claims — count test of the rows decoded.
-- [ ] With 100 000 claims, the report shows fewer buffers and less time than before, both written in `docs/PERFORMANCE.md` — local run of SPRINT-156.
-- [ ] The no-leak battery (ADR-071) passes unchanged.
+- [x] For each filter, order and visibility, the pages, totals and cursors are those of before — comparison test with generated worlds. **Evidence:** `claim_list_answers_test`: 90 claims, 6 members, every filter and 4 orders, saved with the code of before; the review ran it on a copy of the old code.
+- [x] A cursor given by the previous release goes on from the same place — test with saved cursors. **Evidence:** the same test goes on from more than 100 saved cursors.
+- [x] A page of 20 loads at most 20 whole claims — count test of the rows decoded. **Evidence:** PF32 in `claim_list_rows_test`: 20 whole claims at most, in memory for every order and in Postgres.
+- [x] With 100 000 claims, the report shows fewer buffers and less time than before, both written in `docs/PERFORMANCE.md` — local run of SPRINT-156. **Evidence:** 2 133 ms to 314 ms; shared and temporary buffers together 66 733 to about 15 500. The shared ones alone do not go down (15 073), because every claim that passes the filters is still visited: said in `docs/PERFORMANCE.md`.
+- [x] The no-leak battery (ADR-071) passes unchanged. **Evidence:** `no_leak_test` is not in the diff; passed.
 
 ## Verificación
 
@@ -95,13 +95,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
+- CI: not run
+- Review: sprint-reviewer, one pass: no blockers; two wording points, one corrected
+- Merge (commit): none
+- Notes / blockers: Lowering the shared buffers needs the fields as columns with an index that covers them: a migration, for another sprint. A page may come shorter if a claim changes between the two reads; the next cursor is still right. Proposals of one import still read every proposal of the network. `--stale`: knowledge 3785, web 1461 and 1165 passed; accounts, networks and event_bus not run again. Not run: S3, CI
+- Start: 2026-12-29T23:28:27+01:00
+- Branch: perf/sql-reads
+- End: 2026-12-30T00:03:30+01:00

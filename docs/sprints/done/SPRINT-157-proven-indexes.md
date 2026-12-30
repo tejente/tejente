@@ -1,8 +1,8 @@
 ---
 id: SPRINT-157
-title: "Indexes that the large network proves useful"
+title: Indexes that the large network proves useful
 slug: proven-indexes
-status: queue
+status: done
 priority: 42
 created_at: 2026-12-29
 depends_on: [SPRINT-156]
@@ -73,11 +73,11 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Each index added appears in the plan of its query, run as `tejente_app` — report of a local run of SPRINT-156.
-- [ ] `read_after`, `head` and the fragments by vector read no more than ten times the rows they return — the same report.
-- [ ] The lists of handoffs and of works give the same as before with old rows not yet filled, half filled and filled — contract tests.
-- [ ] `MIX_ENV=test mix ddd.check_migrations` passes, with `migrations.lock` updated — CI.
-- [ ] The no-leak battery (ADR-071) passes unchanged.
+- [x] Each index added appears in the plan of its query, run as `tejente_app` — report of a local run of SPRINT-156. **Evidence:** report of a full local run: seven of the eight are in the plan of their query. `work_claims_work` serves the delete of the trigger and not a read: seen in an `EXPLAIN` apart, as `tejente_app`.
+- [x] `read_after`, `head` and the fragments by vector read no more than ten times the rows they return — the same report. **Evidence:** `head` 1 for 1 in the large and the small network, `read_after` 50 for 50 (the small one, apart), fragments by vector 12 for 12.
+- [x] The lists of handoffs and of works give the same as before with old rows not yet filled, half filled and filled — contract tests. **Evidence:** `postgres/query_columns_test.exs`, the three states; only in Postgres, since the memory adapter has nothing to fill.
+- [x] `MIX_ENV=test mix ddd.check_migrations` passes, with `migrations.lock` updated — CI. **Evidence:** local run: `lint, lock, shape, drift, events — no issues`. CI has not run.
+- [x] The no-leak battery (ADR-071) passes unchanged. **Evidence:** `no_leak_test` is not in the diff; passed.
 
 ## Verificación
 
@@ -100,13 +100,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
+- CI: not run
+- Review: sprint-reviewer, one pass, with its own databases (previous release writing, rollback, backup and restore, concurrent writes): no blockers; five minor points, one figure corrected
+- Merge (commit): none
+- Notes / blockers: For the person who reviews it: five migrations, only expand; two triggers and a side table (ADR-146). The old rows are filled by a sixth migration, `20270124100000_query_columns_fill` (asked for by the person after the chain; it replaced a command to run after the deploy). `ADD COLUMN` takes a short exclusive lock with no `lock_timeout`, as the other migrations. The gain of the handoffs is small (3 ms to 0.2 ms) for three columns and three indexes. ADR-147, proposed, waits for a decision on the search by words. Handoffs by writer are left for another sprint. An impossible date in `data` would now make a write fail; the application does not produce one. Not run: S3, CI
+- Start: 2026-12-29T20:10:46+01:00
+- Branch: perf/sql-reads
+- End: 2026-12-29T21:09:24+01:00

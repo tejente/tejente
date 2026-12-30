@@ -246,8 +246,34 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
   # ── how a work is shown ─────────────────────────────────────────────────────────────────────
 
-  @doc "A work as the reader may see it: the links to what they cannot see are left out, without a trace."
+  @doc """
+  What `works` name (the targets of their links and their external systems), read once for all of them, for
+  `view/4` of each one of a list (PF36).
+  """
+  def named_by(%Deps{} = d, works) do
+    ids = fn type ->
+      for(w <- works, %{type: ^type, id: id} <- w.links, uniq: true, do: id)
+    end
+
+    by_id = &Map.new(&1, fn found -> {found.id, found} end)
+    systems? = Enum.any?(works, & &1.system)
+
+    %{
+      claim: by_id.(d.claims.get_many(d.scope, ids.(:claim))),
+      document: by_id.(d.documents.get_many(d.scope, ids.(:document))),
+      gap: by_id.(d.gaps.get_many(d.scope, ids.(:gap))),
+      work: by_id.(d.work.list_rows(d.scope, %{ids: ids.(:work)})),
+      system: by_id.(if(systems?, do: d.external_systems.list(d.scope), else: []))
+    }
+  end
+
+  @doc """
+  A work as the reader may see it: the links to what they cannot see are left out, without a trace. `named`
+  (`named_by/2`) holds what it names; without it, each thing is read on its own.
+  """
   def view(%Deps{} = d, actor, %Work{} = work, opts \\ []) do
+    named = opts[:named]
+
     base = %{
       id: work.id,
       area: work.area,
@@ -262,7 +288,7 @@ defmodule Tejente.Knowledge.Work.Application.Support do
       assignee_agents: assignee_agents(work),
       lease_minutes: work.lease_minutes,
       claim: claim_view(d, work),
-      links: Enum.filter(work.links, &link_visible?(d, actor, &1)),
+      links: Enum.filter(work.links, &shown_link?(d, actor, &1, named)),
       created_at: work.created_at,
       updated_at: work.updated_at,
       closed_at: work.closed_at,
@@ -271,18 +297,31 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
     base =
       Map.merge(base, Context.compact(Map.take(work, Work.detached_fields())))
-      |> named_system(d)
+      |> named_system(d, named)
 
     if opts[:history], do: Map.put(base, :history, work.history), else: base
   end
 
   # XP2: the system that has the work, by its name
-  defp named_system(%{system: id} = view, d) do
-    system = d.external_systems.get(d.scope, id)
+  defp named_system(%{system: id} = view, d, named) do
+    system = if named, do: named.system[id], else: d.external_systems.get(d.scope, id)
     %{view | system: %{id: id, name: (system && system.name) || id}}
   end
 
-  defp named_system(view, _d), do: view
+  defp named_system(view, _d, _named), do: view
+
+  defp shown_link?(d, actor, link, nil), do: link_visible?(d, actor, link)
+
+  # `link_visible?/3` of a target that was already read
+  defp shown_link?(d, actor, %{type: type, id: id}, named) do
+    case {type, named[type][id]} do
+      {_, nil} -> false
+      {:claim, claim} -> Context.can_see?(d, actor, claim)
+      {:document, document} -> Source.readable_document?(d, actor, document)
+      {:gap, %{area: nil}} -> true
+      {_gap_or_work, found} -> Context.can_see_area?(d, actor, found.area)
+    end
+  end
 
   defp assignee_agents(work) do
     for %{id: id, agent: agent} <- work.assignees, do: %{assignee: id, agent: agent}

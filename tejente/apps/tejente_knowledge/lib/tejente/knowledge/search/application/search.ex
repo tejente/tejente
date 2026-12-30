@@ -63,8 +63,14 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     r = retrieve(d, actor, cmd)
 
     if record?, do: record(d, actor, cmd, r)
-    evidence = evidence(d, actor, cmd, r)
+    evidence = Deps.reading(d, fn -> evidence(d, actor, cmd, r) end)
     if record?, do: register_gap(d, actor, cmd, r, evidence)
+
+    # What is left only reads, after the writes of the usage and of the gap: one transaction (PF41).
+    Deps.reading(d, fn -> dress(d, actor, cmd, opts, r, evidence) end)
+  end
+
+  defp dress(d, actor, cmd, opts, r, evidence) do
     doors = doors(d, actor, cmd, r)
 
     %{answered: r.answered, outcome: r.outcome, results: with_pointers(d, actor, r.results)}
@@ -170,7 +176,8 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   defp related_works(d, actor, results, words) do
     claims = MapSet.new(results, & &1.id)
 
-    d.work.list(d.scope, %{states: Work.standing()})
+    # the title is part of the answer: the words are read also when the question has none to compare them with
+    d.work.list_rows(d.scope, %{states: Work.standing(), words?: true})
     |> Enum.filter(&Context.can_see_area?(d, actor, &1.area))
     |> Enum.map(&{relevance(&1, claims, words), &1})
     |> Enum.filter(fn {score, _} -> score > 0 end)
@@ -349,8 +356,18 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   `answered`, `top_score` and `results`.
   """
   def retrieve(%Deps{} = d, actor, cmd) do
-    r = assess(d, actor, cmd)
-    results = Enum.map(r.ranked, fn {c, score} -> hit(d, actor, c, score, r.fused) end)
+    asked = embedded(d, cmd)
+
+    # the question is embedded before: the reads that follow share a transaction (PF41)
+    {r, notices} =
+      Deps.reading(d, fn ->
+        r = assessed(d, actor, cmd, asked)
+        {r, notices(d, actor, Enum.map(r.ranked, &elem(&1, 0)))}
+      end)
+
+    results =
+      Enum.map(r.ranked, fn {c, score} -> hit(c, score, r.fused, notices[c.id]) end)
+
     r |> Map.drop([:ranked, :fused]) |> Map.put(:results, results)
   end
 
@@ -360,11 +377,19 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   (`who_knows`).
   """
   def assess(%Deps{} = d, actor, cmd) do
+    asked = embedded(d, cmd)
+    Deps.reading(d, fn -> assessed(d, actor, cmd, asked) end)
+  end
+
+  # The question of `cmd`, checked, with its vector: the one call outside the server of a search.
+  defp embedded(d, cmd) do
     {question, limit} = validate(cmd)
-
-    # 1. Two retrievals, 2. reciprocal rank fusion.
     [vector] = Context.embed!(d, [question], :query)
+    {question, limit, vector}
+  end
 
+  defp assessed(d, actor, cmd, {question, limit, vector}) do
+    # 1. Two retrievals, 2. reciprocal rank fusion.
     # Only what the actor reads is ranked: a claim they cannot see takes no rank and moves no score.
     areas = Context.readable_areas(d, actor, cmd[:areas])
     {by_meaning, by_terms} = retrievals(d, vector, question, areas, limit)
@@ -375,19 +400,8 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       |> Enum.filter(&Context.can_see?(d, actor, &1))
       |> Map.new(&{&1.id, &1})
 
-    by_meaning = Enum.filter(by_meaning, &Map.has_key?(seen, &1.id))
-    by_terms = Enum.filter(by_terms, &Map.has_key?(seen, &1.id))
-    {fused, order} = fused(d, by_meaning, by_terms)
+    {by_meaning, fused, ranked} = rank(d, {by_meaning, by_terms}, seen, cmd, limit)
     meaning_score = Map.new(by_meaning, &{&1.id, &1.score})
-
-    # 3. Filter, 4. weight by state, sort and cut, 5. annotate.
-    states = states(cmd)
-
-    ranked =
-      order
-      |> Enum.reverse()
-      |> Enum.map(&Map.fetch!(seen, &1))
-      |> cut(fused, states, cmd, limit, fn _ -> true end)
 
     # 6. Usage: answered when an active result is close enough in meaning.
     active =
@@ -424,6 +438,49 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     }
   end
 
+  # 3. Fuse what is seen of both retrievals, 4. filter and weight by state, sort and cut.
+  defp rank(d, {by_meaning, by_terms}, seen, cmd, limit) do
+    by_meaning = Enum.filter(by_meaning, &Map.has_key?(seen, &1.id))
+    by_terms = Enum.filter(by_terms, &Map.has_key?(seen, &1.id))
+    {fused, order} = fused(d, by_meaning, by_terms)
+
+    ranked =
+      order
+      |> Enum.reverse()
+      |> Enum.map(&Map.fetch!(seen, &1))
+      |> cut(fused, states(cmd), cmd, limit, fn _ -> true end)
+
+    {by_meaning, fused, ranked}
+  end
+
+  @doc """
+  The ids `retrieve/3` would answer to each of `questions` with `limit`, in their order, with the same number
+  of reads for one question as for many (`explore answerable`). Nothing is recorded.
+  """
+  def ranked_ids(%Deps{} = _d, _actor, [], _limit), do: []
+
+  def ranked_ids(%Deps{} = d, actor, questions, limit) do
+    cmds = Enum.map(questions, &%{question: &1, limit: limit})
+    questions = Enum.map(cmds, &elem(validate(&1), 0))
+    vectors = Context.embed!(d, questions, :query)
+    areas = Context.readable_areas(d, actor, nil)
+    found = retrievals_each(d, vectors, questions, areas, limit)
+
+    ids =
+      Enum.uniq(for {meaning, terms} <- found, hit <- meaning ++ terms, do: hit.id)
+
+    seen =
+      for c <- d.claims.get_many(d.scope, ids),
+          Context.can_see?(d, actor, c),
+          into: %{},
+          do: {c.id, c}
+
+    for retrieved <- found do
+      {_, _, ranked} = rank(d, retrieved, seen, %{}, limit)
+      Enum.map(ranked, fn {c, _score} -> c.id end)
+    end
+  end
+
   defp validate(cmd) do
     question = String.trim(cmd[:question] || "")
     if question == "", do: Context.fail!(:question_required, "A question is required")
@@ -446,16 +503,31 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   defp retrievals(_d, _vector, _question, [], _limit), do: {[], []}
 
   defp retrievals(d, vector, question, areas, limit) do
-    filter =
-      if areas,
-        do: %{kinds: [:claim], areas: areas, origins: [:text, :alias]},
-        else: %{kinds: [:claim], origins: [:text, :alias]}
-
+    filter = retrieval_filter(areas)
     k = limit * @overfetch
 
     {d.vectors.nearest(d.scope, vector, k, filter),
      d.lexical.search(d.scope, question, k, filter)}
   end
+
+  # `retrievals/5` of each question and its vector, in their order.
+  defp retrievals_each(_d, vectors, _questions, [], _limit),
+    do: Enum.map(vectors, fn _ -> {[], []} end)
+
+  defp retrievals_each(d, vectors, questions, areas, limit) do
+    filter = retrieval_filter(areas)
+    k = limit * @overfetch
+
+    Enum.zip(
+      d.vectors.nearest_each(d.scope, vectors, k, filter),
+      d.lexical.search_each(d.scope, questions, k, filter)
+    )
+  end
+
+  defp retrieval_filter(nil), do: %{kinds: [:claim], origins: [:text, :alias]}
+
+  defp retrieval_filter(areas),
+    do: %{kinds: [:claim], areas: areas, origins: [:text, :alias]}
 
   defp fused(d, by_meaning, by_terms),
     do: d |> fuse({%{}, []}, by_meaning, :meaning) |> then(&fuse(d, &1, by_terms, :terms))
@@ -508,7 +580,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     end)
   end
 
-  defp hit(d, actor, c, score, fused) do
+  defp hit(c, score, fused, notice) do
     %{
       id: c.id,
       text: c.text,
@@ -520,7 +592,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       valid_until: c.valid_until,
       source: %{location: c.source.location, excerpt: c.source[:excerpt]},
       pointer: c.pointer,
-      notice: notice_for(d, actor, c),
+      notice: notice,
       score: score,
       matched_by: fused[c.id].matched_by
     }
@@ -564,27 +636,37 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   end
 
   @doc "Why a claim is not plainly active (state and suspicion causes), or `nil`; same text as in a search result."
-  def notice_for(d, actor, c) do
-    parts =
-      state_notice(d, c) ++
-        Enum.map(c.suspicion_causes, &cause_notice(d, actor, &1))
+  def notice_for(d, actor, c), do: notices(d, actor, [c])[c.id]
 
-    if parts != [], do: parts |> Enum.uniq() |> Enum.join("; ")
+  # `%{claim_id => notice_for/3}`: the open disputes of those in dispute and the roots of every cause are read
+  # once for all the claims.
+  defp notices(d, actor, claims) do
+    disputed = for %{state: :disputed, id: id} <- claims, do: id
+    open = d.disputes.find_open_involving_any(d.scope, disputed)
+
+    ids = for c <- claims, cause <- c.suspicion_causes, uniq: true, do: cause.root
+    roots = d.claims.get_many(d.scope, ids) |> Map.new(&{&1.id, &1})
+
+    Map.new(claims, fn c ->
+      parts =
+        state_notice(open, c) ++
+          Enum.map(c.suspicion_causes, &cause_notice(d, actor, roots[&1.root], &1))
+
+      {c.id, if(parts != [], do: parts |> Enum.uniq() |> Enum.join("; "))}
+    end)
   end
 
-  defp state_notice(d, %{state: :disputed} = c) do
-    case d.disputes.find_open_involving(d.scope, c.id) do
-      [open | _] -> ["disputed (#{open.type}): #{hd(open.reasons)}"]
-      [] -> ["disputed"]
+  defp state_notice(open, %{state: :disputed} = c) do
+    case Enum.find(open, &(&1.claim == c.id or &1.against == c.id)) do
+      nil -> ["disputed"]
+      dispute -> ["disputed (#{dispute.type}): #{hd(dispute.reasons)}"]
     end
   end
 
-  defp state_notice(_d, c), do: List.wrap(Claim.state_mark(c))
+  defp state_notice(_open, c), do: List.wrap(Claim.state_mark(c))
 
   # Only explain causes whose root the actor can see.
-  defp cause_notice(d, actor, cause) do
-    root = d.claims.get(d.scope, cause.root)
-
+  defp cause_notice(d, actor, root, cause) do
     if root && Context.can_see?(d, actor, root),
       do: Notices.describe_cause(cause),
       else: Claim.hidden_cause_mark()

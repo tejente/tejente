@@ -42,12 +42,16 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.SkillUpdate do
   end
 
   defp delayed(d, q, only) do
-    for install <- installs(d, q, only),
-        install.version != nil,
-        skill = d.skills.get(d.scope, install.skill_id),
+    installs = for i <- installs(d, q, only), i.version != nil, do: i
+    ids = installs |> Enum.map(& &1.skill_id) |> Enum.uniq()
+    skills = d.scope |> d.skills.get_many(ids) |> Map.new(&{&1.id, &1})
+    versions = d.scope |> d.skills.versions_of(ids) |> Enum.group_by(& &1.skill_id)
+
+    for install <- installs,
+        skill = skills[install.skill_id],
         skill != nil and not Skill.archived?(skill),
         Skill.system?(skill) or skill.area in q.areas,
-        offered = late(d, skill, install),
+        offered = late(Map.get(versions, skill.id, []), install),
         do: {skill, install, offered}
   end
 
@@ -75,9 +79,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.SkillUpdate do
   end
 
   # What the agent is offered when what it carries is behind it, else nil.
-  defp late(d, skill, install) do
-    versions = d.skills.versions(d.scope, skill.id)
-
+  defp late(versions, install) do
     with standing when standing in [:behind, :retired] <- Tracking.standing(install, versions),
          %{id: id} = offered when id != install.version_id <- Tracking.offered(versions, install) do
       offered

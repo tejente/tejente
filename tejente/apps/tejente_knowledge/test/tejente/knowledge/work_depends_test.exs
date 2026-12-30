@@ -655,6 +655,18 @@ defmodule Tejente.Knowledge.WorkDependsTest do
       assert [_, _] = free(w, "ana", id)
     end
 
+    test "PF13 who is told a work is free is read from the configuration of now" do
+      w = world()
+      %{id: id, legal: legal, photos: photos} = publish(w)
+      close!(w, legal)
+      cut(w, photos)
+
+      {:ok, %{told: [^id]}} =
+        NotifyDependencies.run(Tejente.Knowledge.Test.OldAccess.shared(w.d))
+
+      assert [_] = free(w, "ana", id)
+    end
+
     test "WK36 the periodic process tells what was cut short, and running it again tells nothing" do
       w = world()
       %{id: id, legal: legal, photos: photos} = publish(w)

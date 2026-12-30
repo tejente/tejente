@@ -21,6 +21,19 @@ defmodule Tejente.Knowledge.Documents.Domain.DocumentStore do
               optional(:retained_until) => DateTime.t() | nil
             }) :: [document()]
 
+  @doc """
+  A light row of each document that is not retired, of one area or of all, in insertion order (PF34). Its
+  `description` and `downloads` are read only when the filter says `true` for them.
+  """
+  @callback list_rows(Tx.reader(), %{
+              optional(:area) => String.t() | nil,
+              optional(:description) => boolean(),
+              optional(:downloads) => boolean()
+            }) :: [Tejente.Knowledge.Documents.Domain.DocumentRow.t()]
+
+  @doc "How many documents of `area` are active (AR4)."
+  @callback count_active(Tx.reader(), area :: String.t()) :: non_neg_integer()
+
   @doc "Stores or replaces the document."
   @callback save(Tx.t(), document()) :: :ok
 end

@@ -1,8 +1,8 @@
 ---
 id: SPRINT-156
-title: "See the query plans with a large network"
+title: See the query plans with a large network
 slug: plans-at-volume
-status: queue
+status: done
 priority: 49
 created_at: 2026-12-29
 depends_on: [SPRINT-155]
@@ -73,14 +73,14 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] The script refuses a database whose name does not end in `_bench` — test.
-- [ ] The queries are explained as `tejente_app` with the network set — test that reads the role in the captured session.
-- [ ] The seed with a small size and the report run in the normal suite in less than 10 s — duration of the test.
-- [ ] A full run ends within 15 minutes with the limits above — its output, with duration, highest memory and disk used, written in `docs/PERFORMANCE.md`. If it does not fit, the network is made smaller, not the limit larger.
-- [ ] The container runs with the limits of CPU and memory above — `docker inspect` in the output of the run.
-- [ ] After a run that ends well, one that fails and one interrupted, neither its container nor its data is left, and the other containers and the Postgres on port 5436 go on — the three runs with the small size, done locally and written in the pull request.
-- [ ] With no Docker engine running, the command ends with a clear message and starts nothing — test with a false address of the engine.
-- [ ] `docs/PERFORMANCE.md` says, with its plan, whether the search by words uses its GIN index under row level security, and whether `jsonb @>` can use one — the report of that run.
+- [x] The script refuses a database whose name does not end in `_bench` — test. **Evidence:** PF9 tests (the module and the SQL guard) and `bench_queries.sh --database tejente_dev`, refused.
+- [x] The queries are explained as `tejente_app` with the network set — test that reads the role in the captured session. **Evidence:** PF9 PF10 test: role and network read from the session that sent each query. In the full report 78 queries run as `tejente_app` and 8, none on `knowledge.*`, as `postgres`.
+- [x] The seed with a small size and the report run in the normal suite in less than 10 s — duration of the test. **Evidence:** 5.2 s in the review; the whole file of tests 11.9 s with the later tests of the script.
+- [x] A full run ends within 15 minutes with the limits above — its output, with duration, highest memory and disk used, written in `docs/PERFORMANCE.md`. If it does not fit, the network is made smaller, not the limit larger. **Evidence:** 266 s of 900; container 734 MiB of 2 GB; 2.4 GB of data. In `docs/PERFORMANCE.md`.
+- [x] The container runs with the limits of CPU and memory above — `docker inspect` in the output of the run. **Evidence:** `NanoCpus=2000000000 Memory=2147483648 MemorySwap=2147483648`, port on 127.0.0.1 only.
+- [x] After a run that ends well, one that fails and one interrupted, neither its container nor its data is left, and the other containers and the Postgres on port 5436 go on — the three runs with the small size, done locally and written in the pull request. **Evidence:** small size: good (0), failing (1), INT (130) and TERM (143); containers and volumes as before and 5436 answers. A signal while the container is being created is tested with a fake `docker`.
+- [x] With no Docker engine running, the command ends with a clear message and starts nothing — test with a false address of the engine. **Evidence:** PF11 test with `DOCKER_HOST=tcp://127.0.0.1:1`: `no Docker engine answers`, `nothing was started`.
+- [x] `docs/PERFORMANCE.md` says, with its plan, whether the search by words uses its GIN index under row level security, and whether `jsonb @>` can use one — the report of that run. **Evidence:** section "Row level security and the indexes": neither can enter a GIN as `tejente_app`, also with the sequential scan off.
 
 ## Verificación
 
@@ -103,13 +103,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
+- CI: not run
+- Review: sprint-reviewer: one blocker (a signal during `docker create` left the container), fixed in round 1 of 2 with six minor points; the orchestrator read the fixes and they were not reviewed again
+- Merge (commit): none
+- Notes / blockers: OrbStack was off: the executor started it, as this file allows, and it stays on. `mix test --stale`: 0 failures, before the fixes; after them, only the tests of the measurement. Not run: S3, CI. Found: `review_queue` fails with 2 000 proposals waiting and `explore answerable` / `for_me` do not end in 60 s on the large network (SPRINT-161). If `docker create` takes more than 30 s after a signal, its container could stay, with the label `tejente.bench=1`
+- Start: 2026-12-29T17:19:42+01:00
+- Branch: perf/sql-reads
+- End: 2026-12-29T18:44:05+01:00

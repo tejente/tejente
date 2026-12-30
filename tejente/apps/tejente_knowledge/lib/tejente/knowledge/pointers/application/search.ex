@@ -12,6 +12,9 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
   nobody has approved is found only by its author and by who can approve; one whose area or destination the actor
   does not see is never found, and an area they cannot see is `area_not_found`, as for one that does not exist.
   A pointer comes with no instructions: `get` has them.
+
+  The pointers are read as light rows (`PointerRow`), the area of their destinations in one read, and only
+  those of the page are loaded whole (PF34, PF36).
   """
   alias Tejente.Knowledge.Entities.Domain.Entity
   alias Tejente.Knowledge.Pointers.Application.Support
@@ -24,7 +27,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
-    do: Context.run(fn -> search(d, actor_id, cmd) end)
+    do: Context.run(fn -> Deps.reading(d, fn -> search(d, actor_id, cmd) end) end)
 
   defp search(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
@@ -36,23 +39,38 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
     name = words(cmd[:name])
     text = words(cmd[:text])
 
-    matching =
-      d.pointers.list(d.scope, %{areas: areas, states: state && [state]})
-      |> Enum.filter(
-        &(Support.visible?(d, actor, &1, d.scope) and words_in?(&1.name, name) and
-            words_in?(&1.name <> " " <> &1.description, text) and
-            (is_nil(health) or Support.health(d, &1) == health))
-      )
-      |> Enum.sort_by(&key/1)
+    rows = d.pointers.list_rows(d.scope, %{areas: areas, states: state && [state]})
+    destinations = rows |> Enum.map(& &1.destination) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+    at = d.entities.areas_of(d.scope, destinations)
+
+    wanted? =
+      &(Support.visible_at?(d, actor, &1, at[&1.destination]) and words_in?(&1.name, name) and
+          words_in?(&1.name <> " " <> &1.description, text) and
+          (is_nil(health) or Support.health(d, &1) == health))
+
+    matching = rows |> Enum.filter(wanted?) |> Enum.sort_by(&key/1)
 
     page = Enum.filter(matching, &(is_nil(from) or key(&1) > from))
     {shown, more} = Enum.split(page, limit)
 
     %{
-      pointers: Enum.map(shown, &Support.summary(d, &1)),
+      pointers: d |> load(shown, areas, state, wanted?) |> Enum.map(&Support.summary(d, &1)),
       total: length(matching),
       next_cursor: if(more != [], do: Page.encode(:pointer, key(List.last(shown))))
     }
+  end
+
+  # Only the pointers of the page are loaded whole. One that changed since its row was read is shown only if
+  # it still matches, so nobody is shown what it became and may not see; the page is then shorter.
+  defp load(d, shown, areas, state, wanted?) do
+    ids = Enum.map(shown, & &1.id)
+    whole = Map.new(d.pointers.get_many(d.scope, ids), &{&1.id, &1})
+
+    for id <- ids,
+        pointer = whole[id],
+        (pointer && pointer.area in areas) and (is_nil(state) or pointer.state == state),
+        wanted?.(pointer),
+        do: pointer
   end
 
   defp state!(nil), do: nil
@@ -91,5 +109,5 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
     Enum.all?(words, &String.contains?(folded, &1))
   end
 
-  defp key(%Pointer{name: name, id: id}), do: {Entity.fold(name), id}
+  defp key(%{name: name, id: id}), do: {Entity.fold(name), id}
 end

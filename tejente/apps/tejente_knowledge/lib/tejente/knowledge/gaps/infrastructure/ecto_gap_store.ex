@@ -31,6 +31,8 @@ defmodule Tejente.Knowledge.Gaps.Infrastructure.EctoGapStore do
   end
 
   @impl true
+  def list(_reader, %{areas: []}), do: []
+
   def list(reader, f) do
     Sql.objects(
       """
@@ -39,13 +41,15 @@ defmodule Tejente.Knowledge.Gaps.Infrastructure.EctoGapStore do
         AND ($2::text IS NULL OR area = $2)
         AND ($3::text[] IS NULL OR state = ANY($3))
         AND ($4::text IS NULL OR proposal = $4)
+        AND ($5::text[] IS NULL OR area = ANY($5))
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
         Sql.network(reader),
         f[:area],
         f[:states] && Enum.map(f[:states], &Atom.to_string/1),
-        f[:proposal]
+        f[:proposal],
+        f[:areas]
       ]
     )
   end

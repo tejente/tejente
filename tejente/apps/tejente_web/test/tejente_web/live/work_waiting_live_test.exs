@@ -5,6 +5,7 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
 
   alias Tejente.Knowledge.Cases.Application.Start
   alias Tejente.Knowledge.Claims.Application.Decide
+  alias Tejente.Knowledge.Test.QueryCount
   alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Update}
   alias Tejente.Knowledge.Workflows.Application.Propose
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}
@@ -678,8 +679,6 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
     test "WK45 a burst of notices reads the screen once", %{conn: conn} do
       %{id: id} = waiting!()
       {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
-      count_queries_of(view.pid)
-
       one = queries_after(view, 1)
       assert one > 0
       assert queries_after(view, 25) == one
@@ -696,7 +695,6 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
       views =
         for path <- ["/n/estudio/work", "/n/estudio/work?vista=tablero"] do
           {:ok, view, _} = live(conn, path)
-          count_queries_of(view.pid)
           view
         end
 
@@ -766,35 +764,18 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
 
   # The queries of the screen after `notices` waiting messages.
   defp queries_after(view, notices) do
-    :sys.suspend(view.pid)
-    for _ <- 1..notices, do: refresh(view)
-    :sys.resume(view.pid)
-    render(view)
-    drain(view.pid, 0)
-  end
+    {_, statements} =
+      QueryCount.count(
+        fn ->
+          :sys.suspend(view.pid)
+          for _ <- 1..notices, do: refresh(view)
+          :sys.resume(view.pid)
+          render(view)
+        end,
+        of: view.pid,
+        repos: [:knowledge]
+      )
 
-  defp drain(screen, n) do
-    receive do
-      {:query_of, ^screen} -> drain(screen, n + 1)
-    after
-      0 -> n
-    end
-  end
-
-  defp count_queries_of(screen) do
-    test = self()
-    event = Tejente.Knowledge.Shared.Infrastructure.Repo.config()[:telemetry_prefix] ++ [:query]
-    id = "work-waiting-#{inspect(screen)}"
-
-    :telemetry.attach(
-      id,
-      event,
-      fn _event, _measures, _meta, _config ->
-        if self() == screen, do: send(test, {:query_of, screen})
-      end,
-      nil
-    )
-
-    on_exit(fn -> :telemetry.detach(id) end)
+    length(statements)
   end
 end

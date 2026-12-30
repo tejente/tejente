@@ -40,8 +40,10 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Decision do
   defp proposals(d, q, areas, :all), do: ReviewQueue.open_proposals(d, q.actor, areas)
 
   defp proposals(d, q, areas, items) do
+    seen = ReviewQueue.visible_all(d, q.actor, Enum.map(items, & &1.id))
+
     for %{id: id} <- items,
-        claim = ReviewQueue.visible(d, q.actor, id),
+        claim = seen[id],
         claim && claim.state == :proposed && claim.area in areas,
         do: claim
   end
@@ -49,10 +51,13 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Decision do
   defp disputes(d, q, areas, :all), do: ReviewQueue.open_disputes(d, q.actor, areas)
 
   defp disputes(d, q, areas, items) do
+    found = d.scope |> d.disputes.get_many(Enum.map(items, & &1.id)) |> Map.new(&{&1.id, &1})
+    seen = ReviewQueue.visible_all(d, q.actor, Enum.map(Map.values(found), & &1.claim))
+
     for %{id: id} <- items,
-        x = d.disputes.get(d.scope, id),
+        x = found[id],
         x && x.open,
-        claim = ReviewQueue.visible(d, q.actor, x.claim),
+        claim = seen[x.claim],
         claim && claim.area in areas,
         do: {x, claim}
   end
@@ -69,8 +74,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Decision do
 
   @impl true
   def present(d, _q, items) do
-    batch =
-      for %{raw: {:proposal, _}, id: id} <- items, Decide.batchable?(d, id), do: id
+    batch = Decide.batchable(d, for(%{raw: {:proposal, claim}} <- items, do: claim))
 
     Enum.map(items, &describe(&1, batch))
   end

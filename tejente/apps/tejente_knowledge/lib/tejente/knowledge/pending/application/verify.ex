@@ -14,21 +14,24 @@ defmodule Tejente.Knowledge.Pending.Application.Verify do
   def run(%Deps{trays: nil}), do: {:ok, %{checked: 0, repaired: 0}}
 
   def run(%Deps{} = d) do
-    since = DateTime.add(Context.now(d), -d.config.pending_verify_after_s, :second)
-
-    results =
-      d.scope
-      |> d.trays.list()
-      |> Enum.filter(&(&1.ready and due?(&1.verified_at, since)))
-      |> Enum.sort_by(&stamp(&1.verified_at))
-      |> Enum.take(@per_tick)
-      |> Enum.map(&check(d, &1.key_id))
+    {d, trays} = Deps.deciding(d, &to_check/1)
+    results = Enum.map(trays, &check(d, &1.key_id))
 
     {:ok,
      %{
        checked: Enum.count(results, &(&1 != :skipped)),
        repaired: Enum.count(results, &(&1 == :repaired))
      }}
+  end
+
+  defp to_check(d) do
+    since = DateTime.add(Context.now(d), -d.config.pending_verify_after_s, :second)
+
+    d.scope
+    |> d.trays.list()
+    |> Enum.filter(&(&1.ready and due?(&1.verified_at, since)))
+    |> Enum.sort_by(&stamp(&1.verified_at))
+    |> Enum.take(@per_tick)
   end
 
   defp due?(nil, _since), do: true

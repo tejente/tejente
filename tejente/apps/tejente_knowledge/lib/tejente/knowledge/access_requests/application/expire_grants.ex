@@ -11,11 +11,13 @@ defmodule Tejente.Knowledge.AccessRequests.Application.ExpireGrants do
   def run(%Deps{} = d) do
     now = Context.now(d)
 
-    ended =
-      d.access_requests.list_grants(d.scope, %{states: [:active]})
-      |> Enum.filter(&AccessGrant.ended?(&1, now))
-
+    {d, ended} = Deps.deciding(d, &ended(&1, now))
     {:ok, %{expired: Enum.flat_map(ended, &close(d, &1))}}
+  end
+
+  defp ended(d, now) do
+    d.access_requests.list_grants(d.scope, %{states: [:active]})
+    |> Enum.filter(&AccessGrant.ended?(&1, now))
   end
 
   defp close(d, grant) do

@@ -34,13 +34,42 @@ defmodule Tejente.Knowledge.Entities.Application.Targets do
   What hangs on the entity that the actor sees and is standing: active claims, open works and open gaps, each
   as `%{total, items}` with at most `limit` items, in the order they were linked.
   """
-  def hanging(%Deps{} = d, actor, entity_id, limit) do
-    seen =
-      for %{type: type, target_id: id} <- d.entities.links(d.scope, entity_id),
-          {:ok, target} <- [fetch(d, actor, type, id)],
-          standing?(type, target),
-          do: {type, target}
+  def hanging(%Deps{} = d, actor, entity_id, limit),
+    do: hanging_of(d, actor, [entity_id], limit)[entity_id]
 
+  # `%{entity_id => what hangs on it}`: the links of each entity and then one read for each kind of target,
+  # however many the links.
+  defp hanging_of(d, actor, entity_ids, limit) do
+    links = Map.new(entity_ids, &{&1, d.entities.links(d.scope, &1)})
+    targets = targets(d, links |> Map.values() |> Enum.concat())
+
+    Map.new(links, fn {entity_id, links} ->
+      seen =
+        for %{type: type, target_id: id} <- links,
+            target = targets[{type, id}],
+            visible?(d, actor, type, target),
+            standing?(type, target),
+            do: {type, target}
+
+      {entity_id, by_type(seen, limit)}
+    end)
+  end
+
+  # `%{{type, id} => target}` of the targets of the links that exist.
+  defp targets(d, links) do
+    links
+    |> Enum.group_by(& &1.type, & &1.target_id)
+    |> Enum.flat_map(fn {type, ids} ->
+      for target <- lookup_many(d, type, Enum.uniq(ids)), do: {{type, target.id}, target}
+    end)
+    |> Map.new()
+  end
+
+  defp lookup_many(d, :claim, ids), do: d.claims.get_many(d.scope, ids)
+  defp lookup_many(d, :work, ids), do: d.work.get_many(d.scope, ids)
+  defp lookup_many(d, :gap, ids), do: d.gaps.get_many(d.scope, ids)
+
+  defp by_type(seen, limit) do
     for type <- EntityLink.types(), into: %{} do
       of_type = for {^type, target} <- seen, do: target
 
@@ -75,8 +104,10 @@ defmodule Tejente.Knowledge.Entities.Application.Targets do
 
   defp view(:gap, g), do: %{id: g.id, question: g.question, state: g.state, area: g.area}
 
-  @doc "The counts of `hanging/4`, without the items."
-  def counts(%Deps{} = d, actor, entity_id) do
-    for {type, %{total: total}} <- hanging(d, actor, entity_id, 0), into: %{}, do: {type, total}
+  @doc "The counts of `hanging/4`, without the items, of each of the entities: `%{entity_id => counts}`."
+  def counts(%Deps{} = d, actor, entity_ids) do
+    for {entity_id, hanging} <- hanging_of(d, actor, entity_ids, 0), into: %{} do
+      {entity_id, Map.new(hanging, fn {type, %{total: total}} -> {type, total} end)}
+    end
   end
 end

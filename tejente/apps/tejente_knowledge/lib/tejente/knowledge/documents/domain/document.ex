@@ -6,7 +6,8 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
   `restricted` is set once somebody is named and never goes back by itself: letting a share end,
   or removing every recipient, must not open the document to the whole area.
 
-  A `viewer` is `%{id, roles, sees_area?, owner?, now}`.
+  A `viewer` is `%{id, roles, sees_area?, owner?, now}`. What reads who sees a document, and whether it is
+  pending, also reads a `DocumentRow`.
   """
   @enforce_keys [:id, :area, :title, :depositor]
   defstruct [
@@ -44,7 +45,7 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
   @max_downloads 500
 
   @spec latest(t()) :: version() | nil
-  def latest(%__MODULE__{versions: versions}), do: List.last(versions)
+  def latest(%{versions: versions}), do: List.last(versions)
 
   @doc "Version `number`, or the latest when it is nil."
   @spec version(t(), pos_integer() | nil) :: version() | nil
@@ -97,12 +98,12 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
 
   @doc "Whether the viewer may see and download it (CU2)."
   @spec visible?(t(), map()) :: boolean()
-  def visible?(%__MODULE__{status: :retired}, _viewer), do: false
+  def visible?(%{status: :retired}, _viewer), do: false
 
   def visible?(document, %{sees_area?: false} = viewer),
     do: Enum.any?(current_shares(document, viewer.now), &(&1.outside? and named?(&1, viewer)))
 
-  def visible?(%__MODULE__{restricted: false}, _viewer), do: true
+  def visible?(%{restricted: false}, _viewer), do: true
 
   def visible?(document, viewer),
     do: viewer.owner? or document.depositor == viewer.id or addressed_to?(document, viewer)
@@ -114,7 +115,7 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
 
   @doc "The next instant at which a share of the document lapses, or nil."
   @spec next_share_end(t(), DateTime.t()) :: DateTime.t() | nil
-  def next_share_end(%__MODULE__{} = document, now) do
+  def next_share_end(%{share_with: _} = document, now) do
     document
     |> current_shares(now)
     |> Enum.map(& &1.until)
@@ -154,7 +155,7 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
   def retire(document, by, at),
     do: %{document | status: :retired, retired_by: by, retired_at: at}
 
-  defp current_shares(%__MODULE__{share_with: entries}, now),
+  defp current_shares(%{share_with: entries}, now),
     do: Enum.filter(entries, &(&1.until == nil or DateTime.compare(&1.until, now) == :gt))
 
   defp named?(%{to: to}, viewer), do: to == viewer.id or to in viewer.roles

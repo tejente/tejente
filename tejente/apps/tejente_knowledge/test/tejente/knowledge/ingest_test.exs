@@ -409,6 +409,26 @@ defmodule Tejente.Knowledge.IngestTest do
       assert llm_calls(w) == []
     end
 
+    test "PF13 an import whose sender a shared configuration does not know yet spends no attempt" do
+      w = world()
+      line = "Flat roofs use EPDM."
+
+      sent =
+        ingest(w, "marta", %{
+          area: "projects",
+          mode: :pre_extracted,
+          source: %{location: "local://notes"},
+          claims: [
+            %{text: line, excerpt: line, excerpt_fingerprint: TargetKind.fingerprint(line)}
+          ]
+        })
+
+      {:ok, result} = RunImports.run(Tejente.Knowledge.Test.OldAccess.shared(w.d))
+
+      assert result == %{finished: [sent.job_id], failed: [], pending: []}
+      assert %{attempts: 0} = job(w, sent.job_id)
+    end
+
     test "IN8 extract: false and drafts only keep the file, if the area keeps that type" do
       w = world()
 

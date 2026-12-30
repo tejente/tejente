@@ -34,6 +34,9 @@ end
 # the web's telemetry poller would query outboxes outside the SQL sandbox
 config :tejente_event_bus, lag_metrics: false
 
+# PF40: an external call inside a group of reads fails the test that makes it (elsewhere it is only logged)
+config :tejente_shared, :external_in_read_group, :raise
+
 config :tejente_event_bus, Tejente.EventBus.TestRepo,
   migration_source: "event_bus_schema_migrations",
   priv: "priv/test_repo"

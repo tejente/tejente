@@ -42,7 +42,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Support do
   end
 
   @doc "Who sees a pointer that is not public yet: its author and who can approve in its area."
-  def reviewer?(%Deps{} = d, actor, %Pointer{} = pointer),
+  def reviewer?(%Deps{} = d, actor, %{proposer: _} = pointer),
     do: pointer.proposer == actor.id or approver?(d, actor, pointer.area)
 
   @doc "Who sees a revision that is not approved yet: its author and who can approve in its area."
@@ -93,9 +93,16 @@ defmodule Tejente.Knowledge.Pointers.Application.Support do
   end
 
   @doc "`visible?/4` with the destination already read (nil when there is none)."
-  def visible_to?(%Deps{} = d, actor, %Pointer{} = pointer, destination) do
+  def visible_to?(%Deps{} = d, actor, %Pointer{} = pointer, destination),
+    do: visible_at?(d, actor, pointer, match?(%Entity{}, destination) && destination.area)
+
+  @doc """
+  `visible?/4` of a pointer or a `PointerRow` whose destination is in `area` (nil or false when there is no
+  destination).
+  """
+  def visible_at?(%Deps{} = d, actor, %{area: _, proposer: _} = pointer, destination_area) do
     Context.can_see_area?(d, actor, pointer.area) and
-      match?(%Entity{}, destination) and Context.can_see_area?(d, actor, destination.area) and
+      is_binary(destination_area) and Context.can_see_area?(d, actor, destination_area) and
       (Pointer.public?(pointer) or reviewer?(d, actor, pointer))
   end
 
@@ -207,7 +214,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Support do
   defp offered(_d, _actor, _pointer, _health, current, _opts), do: revision_view(current)
 
   @doc "The health of an active pointer now, with the days of the network (PT30); `nil` for the rest."
-  def health(%Deps{} = d, %Pointer{} = pointer),
+  def health(%Deps{} = d, %{health: _} = pointer),
     do: Pointer.health_at(pointer, Context.now(d), d.config.pointer_freshness_days)
 
   # What `get` adds to a pointer that is broken or stale (PT31).

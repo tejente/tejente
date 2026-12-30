@@ -9,6 +9,8 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
   @type claim :: Tejente.Knowledge.Claims.Domain.Claim.t()
   @type filter :: %{
           optional(:area) => String.t(),
+          # several areas at once; `[]` matches nothing, without a read
+          optional(:areas) => [String.t()],
           optional(:states) => [atom()],
           optional(:expiring_before) => DateTime.t(),
           # expired, or with an end at or before this instant
@@ -17,7 +19,32 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
           # its source keeps this content of the vault
           optional(:vault_ref) => String.t(),
           # it holds a suspicion cause of this dispute
-          optional(:dispute) => String.t()
+          optional(:dispute) => String.t(),
+          # it proposes a change or a move of this claim
+          optional(:about) => String.t(),
+          # this import proposed it
+          optional(:import) => String.t()
+        }
+
+  @typedoc """
+  What `list_rows/2` picks by; an absent key picks all. `areas` bounds what is read; `keep` names one claim
+  returned also when the other keys leave it out, if it is in `areas` (the claim a page goes on from).
+  """
+  @type row_filter :: %{
+          optional(:areas) => [String.t()],
+          optional(:states) => [atom()],
+          optional(:claim_type) => atom(),
+          optional(:author) => String.t(),
+          optional(:tag) => String.t(),
+          # with no end; expired or ended before an instant; ending from an instant to another, both included
+          optional(:ends) =>
+            :never | {:ended, DateTime.t()} | {:within, DateTime.t(), DateTime.t()},
+          # `valid_from`, both included: a claim without it passes neither
+          optional(:from) => DateTime.t(),
+          optional(:until) => DateTime.t(),
+          optional(:keep) => String.t(),
+          # load `text` and the location of `source` too
+          optional(:words?) => boolean()
         }
 
   @doc "The claim, or nil."
@@ -80,6 +107,29 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
 
   @doc "Claims in the order they were first saved, filtered."
   @callback list(Tx.reader(), filter()) :: [claim()]
+
+  @doc """
+  The claims that pass `filter` as light rows, in the order they were first saved: what a list reads of
+  every claim before it loads those of its page (PF31). `areas: []` matches nothing, without a read.
+  """
+  @callback list_rows(Tx.reader(), row_filter()) ::
+              [Tejente.Knowledge.Claims.Domain.ClaimRow.t()]
+
+  @typedoc "Where a list by end goes on: what the last claim read was sorted by."
+  @type expiry_cursor :: {DateTime.t(), term()}
+
+  @doc """
+  The claims of `areas` in any of `states` that end after `from`, soonest end first and ties in the order
+  of their first save, at most `limit`, each with the cursor that goes on after it. `from` is an instant (a
+  claim ending exactly then is left out) or a cursor given before (PF24).
+  """
+  @callback list_by_expiry(
+              Tx.reader(),
+              areas :: [String.t()],
+              states :: [atom()],
+              from :: DateTime.t() | expiry_cursor(),
+              limit :: pos_integer()
+            ) :: [{claim(), expiry_cursor()}]
 
   @doc "Stores the claim and its snapshot."
   @callback save(Tx.t(), claim()) :: :ok

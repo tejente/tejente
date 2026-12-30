@@ -2,6 +2,7 @@ defmodule Tejente.Knowledge.Cases.Infrastructure.EctoCaseStore do
   @moduledoc "Cases: the object in `data`, the area, workflow and state beside it to filter."
   @behaviour Tejente.Knowledge.Cases.Domain.CaseStore
 
+  alias Tejente.Knowledge.Cases.Domain.CaseRow
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
   @impl true
@@ -45,6 +46,49 @@ defmodule Tejente.Knowledge.Cases.Infrastructure.EctoCaseStore do
         filter[:limit]
       ]
     )
+  end
+
+  @impl true
+  def get_many(_reader, []), do: []
+
+  def get_many(reader, ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.cases WHERE network_id = $1 AND id = ANY($2)" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
+  def list_rows(_reader, %{areas: []}), do: []
+
+  def list_rows(reader, filter) do
+    rows =
+      Sql.rows(
+        """
+        SELECT id, area, state, workflow_id, data->'f'->>'name', data->'f'->'created_at'
+        FROM knowledge.cases
+        WHERE network_id = $1
+          AND ($2::text[] IS NULL OR area = ANY($2))
+          AND ($3::text[] IS NULL OR state = ANY($3))
+        """,
+        [
+          Sql.network(reader),
+          filter[:areas],
+          filter[:states] && Enum.map(filter[:states], &Atom.to_string/1)
+        ]
+      )
+
+    for [id, area, state, workflow, name, created] <- rows do
+      %CaseRow{
+        id: id,
+        area: area,
+        state: String.to_existing_atom(state),
+        workflow_id: workflow,
+        name: name,
+        created_at: Codec.decode(created)
+      }
+    end
   end
 
   @impl true

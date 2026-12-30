@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Graph.Infrastructure.EctoDependencyGraph do
   @moduledoc """
   The dependency graph of a network. `walk` goes
   breadth first, one query per level, so each node appears once, by its
-  shortest path. `has_path?` is a recursive query over the given link types.
+  shortest path; `walk_each` does it for many starts with the same queries. `has_path?` is a recursive query over the given link types.
   """
   @behaviour Tejente.Knowledge.Graph.Domain.DependencyGraph
 
@@ -236,24 +236,36 @@ defmodule Tejente.Knowledge.Graph.Infrastructure.EctoDependencyGraph do
   end
 
   @impl true
-  def walk(reader, start, opts), do: level(reader, [start], MapSet.new([start]), 1, opts, [])
+  def walk(reader, start, opts), do: walk_each(reader, [start], opts)[start]
 
-  defp level(_reader, [], _visited, _depth, _opts, out), do: Enum.reverse(out)
+  @impl true
+  def walk_each(reader, starts, opts) do
+    walks = Map.new(starts, &{&1, {[&1], MapSet.new([&1]), []}})
+    level(reader, walks, 1, opts)
+  end
 
-  defp level(_reader, _frontier, _visited, depth, %{depth: max}, out) when depth > max,
-    do: Enum.reverse(out)
+  # `walks`: `start => {frontier, visited, steps}`. One query of the links around every frontier.
+  defp level(reader, walks, depth, opts) do
+    nodes = walks |> Enum.flat_map(fn {_start, {frontier, _, _}} -> frontier end) |> Enum.uniq()
 
-  defp level(reader, frontier, visited, depth, opts, out) do
-    edges = edges_around(reader, frontier, opts)
-    edges = without(reader, edges, Map.get(opts, :except_areas, []))
-    around = by_endpoint(edges, opts.direction)
+    if nodes == [] or depth > opts.depth do
+      Map.new(walks, fn {start, {_, _, out}} -> {start, Enum.reverse(out)} end)
+    else
+      edges = edges_around(reader, nodes, opts)
+      edges = without(reader, edges, Map.get(opts, :except_areas, []))
+      around = by_endpoint(edges, opts.direction)
+      walks = Map.new(walks, fn {start, walk} -> {start, step_out(walk, around, depth)} end)
+      level(reader, walks, depth + 1, opts)
+    end
+  end
 
+  defp step_out({frontier, visited, out}, around, depth) do
     {next, visited, out} =
       Enum.reduce(frontier, {[], visited, out}, fn node, acc ->
         around |> Map.get(node, []) |> Enum.reduce(acc, &visit(&1, depth, &2))
       end)
 
-    level(reader, Enum.reverse(next), visited, depth + 1, opts, out)
+    {Enum.reverse(next), visited, out}
   end
 
   # the links that touch no claim of `areas`

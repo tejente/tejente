@@ -39,9 +39,10 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   @spec run(Deps.t(), map()) ::
           {:ok, %{finished: [String.t()], failed: [String.t()], pending: [String.t()]}}
   def run(%Deps{} = d, _opts \\ %{}) do
+    {d, jobs} = Deps.deciding(d, & &1.imports.runnable(&1.scope))
+
     result =
-      Enum.reduce(d.imports.runnable(d.scope), %{finished: [], failed: [], pending: []}, fn job,
-                                                                                            acc ->
+      Enum.reduce(jobs, %{finished: [], failed: [], pending: []}, fn job, acc ->
         case run_job(d, job) do
           {:finished, id} -> %{acc | finished: acc.finished ++ [id]}
           {:failed, id} -> %{acc | failed: acc.failed ++ [id]}
@@ -421,8 +422,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     done = %{job | status: :done, finished_at: Context.now(d), error: nil}
 
     areas =
-      d.claims.list(d.scope, %{states: [:proposed]})
-      |> Enum.filter(&(&1.import && &1.import.job == job.id))
+      d.claims.list(d.scope, %{states: [:proposed], import: job.id})
       |> Enum.map(& &1.area)
       |> then(&Enum.uniq([job.area | &1]))
 

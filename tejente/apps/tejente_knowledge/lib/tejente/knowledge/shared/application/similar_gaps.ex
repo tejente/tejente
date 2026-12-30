@@ -15,6 +15,8 @@ defmodule Tejente.Knowledge.Shared.Application.SimilarGaps do
   @unassigned "_unassigned"
   @matchable [:open, :proposed, :predicted]
   @canonical [:open, :proposed, :resolved, :closed]
+  # how many of the closest gaps are looked at
+  @near 10
 
   @doc "Lock name for gaps that have no area yet."
   def unassigned, do: @unassigned
@@ -29,8 +31,31 @@ defmodule Tejente.Knowledge.Shared.Application.SimilarGaps do
   """
   def find_similar_gap(%Deps{} = d, question, vector, actor \\ nil, named \\ nil) do
     nearest_gaps(d, vector, {actor, named})
-    |> Enum.find_value(fn gap ->
-      if gap.state in @matchable && same?(d, question, vector, gap), do: gap
+    |> Enum.find(&joins?(d, question, vector, &1))
+  end
+
+  defp joins?(d, question, vector, gap),
+    do: gap.state in @matchable and same?(d, question, vector, gap)
+
+  @doc "`find_similar_gap/4` of each `{question, vector}`, in their order, with two reads for all."
+  def find_similar_gaps(%Deps{} = _d, [], _actor), do: []
+
+  def find_similar_gaps(%Deps{} = d, asked, actor) do
+    vectors = Enum.map(asked, &elem(&1, 1))
+
+    near =
+      d.scope
+      |> d.vectors.nearest_each(vectors, @near, %{kinds: [:gap]})
+      |> Enum.map(&close(d, &1))
+
+    ids = near |> Enum.concat() |> Enum.uniq()
+    gaps = d.scope |> d.gaps.get_many(ids) |> Map.new(&{&1.id, &1})
+
+    Enum.zip_with(asked, near, fn {question, vector}, ids ->
+      ids
+      |> Enum.flat_map(&List.wrap(gaps[&1]))
+      |> Enum.filter(&meets?(d, {actor, nil}, &1))
+      |> Enum.find(&joins?(d, question, vector, &1))
     end)
   end
 
@@ -78,14 +103,15 @@ defmodule Tejente.Knowledge.Shared.Application.SimilarGaps do
   defp meets?(d, {actor, _named}, gap), do: Context.can_see_area?(d, actor, gap.area)
 
   defp nearest_gaps(%Deps{} = d, vector, asker) do
-    near =
-      d.vectors.nearest(d.scope, vector, 10, %{kinds: [:gap]})
-      |> Enum.take_while(&(&1.score >= d.config.gap_similarity))
+    near = close(d, d.vectors.nearest(d.scope, vector, @near, %{kinds: [:gap]}))
 
     d.scope
-    |> d.gaps.get_many(Enum.map(near, & &1.id))
+    |> d.gaps.get_many(near)
     |> Enum.filter(&meets?(d, asker, &1))
   end
+
+  defp close(d, hits),
+    do: hits |> Enum.take_while(&(&1.score >= d.config.gap_similarity)) |> Enum.map(& &1.id)
 
   defp same?(d, question, vector, gap) do
     SameQuestion.same?(

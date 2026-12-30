@@ -8,6 +8,11 @@ defmodule Tejente.Knowledge.Test.Contracts.TrayStoreContract do
 
         alias Tejente.Knowledge.Pending.Domain.Tray
 
+        defp saved_instants(a, key) do
+          next = a.d.trays.get(a.d.scope, key).next_by_source
+          next && Map.new(next, fn {source, at} -> {source, at && same_instants(at)} end)
+        end
+
         describe "TrayStore" do
           test "CT2 keeps a requested tray waiting, lists the trays by key and replaces a request" do
             a = adapters()
@@ -68,6 +73,37 @@ defmodule Tejente.Knowledge.Test.Contracts.TrayStoreContract do
 
             assert {DateTime.compare(due, day(5)), DateTime.compare(verified, day(2))} ==
                      {:eq, :eq}
+          end
+
+          test "PF26 keeps the instants by source, and any other write of the tray forgets them" do
+            a = adapters()
+            s = a.d.scope
+            kept = %{expiring: day(5), work: nil}
+
+            put = fn ->
+              a.d.trays.put(s, tray("k-1", ready: true, next_by_source: kept), [], [])
+            end
+
+            instants = fn -> saved_instants(a, "k-1") end
+
+            written = %{expiring: same_instants(day(5)), work: nil}
+
+            :ok = put.()
+            assert instants.() == written
+
+            # written again with the same instants, as the hourly check does
+            :ok = put.()
+            assert instants.() == written
+
+            :ok = a.d.trays.request(s, tray("k-1"))
+            assert instants.() == nil
+
+            :ok = put.()
+            :ok = a.d.trays.mark_stale(s, "k-1")
+            assert instants.() == nil
+
+            :ok = a.d.trays.put(s, tray("k-1", ready: true), [], [])
+            assert instants.() == nil
           end
 
           test "CT2 marks a tray to be built again, and leaves alone one that does not exist" do
@@ -242,6 +278,38 @@ defmodule Tejente.Knowledge.Test.Contracts.TrayStoreContract do
 
             assert String.split(first_in) |> List.first() ==
                      String.split(first_out) |> List.first()
+          end
+
+          test "CT2 PF12 says whether there is something for the process of the network to do" do
+            a = adapters()
+            s = a.d.scope
+            waiting? = fn now -> a.d.trays.waiting?(s, now) end
+            put = &(:ok = a.d.trays.put(s, tray("k-1", [ready: true] ++ &1), [], []))
+            refute waiting?.(day(1))
+
+            put.([])
+            refute waiting?.(day(28))
+
+            put.(due_at: day(5), verified_at: day(2))
+            refute waiting?.(day(4))
+            assert waiting?.(day(5))
+            assert waiting?.(day(6))
+
+            # past already when it was computed: nothing came due since
+            put.(due_at: day(1), verified_at: day(2))
+            refute waiting?.(day(6))
+
+            put.(due_at: day(1))
+            assert waiting?.(day(6))
+
+            put.([])
+            :ok = a.d.trays.mark_stale(s, "k-1")
+            assert waiting?.(day(1))
+
+            put.([])
+            write(a, &a.d.trays.note(&1, "AccessRequested"))
+            assert waiting?.(day(1))
+            refute a.d.trays.waiting?(other_scope(a), day(1))
           end
 
           test "CT2 keeps the trays and their queue of each network apart" do

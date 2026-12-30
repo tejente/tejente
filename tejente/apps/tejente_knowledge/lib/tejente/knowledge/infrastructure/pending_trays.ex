@@ -11,12 +11,26 @@ defmodule Tejente.Knowledge.Infrastructure.PendingTrays do
   use Supervisor
 
   alias Tejente.Knowledge.Infrastructure.PendingTrays.{Listener, Worker}
+  alias Tejente.Knowledge.Infrastructure.Stores
+  alias Tejente.Knowledge.Pending.Application.ApplyChanges
+  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Shared.Infrastructure.SystemClock
 
   @registry __MODULE__.Registry
   @workers __MODULE__.Workers
 
   @doc "Options override the config: `deps` (`network_id -> Deps`), `poll_ms`, `listen`."
   def start_link(opts \\ []), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @doc """
+  What the process of `network` does when woken (PF12): with nothing waiting, one read of its trays and no
+  `deps` built, so no configuration loaded; `:idle`.
+  """
+  def poll(network, deps) do
+    scope = Scope.new(network)
+    %{trays: trays} = Stores.postgres()
+    ApplyChanges.poll(scope, trays, SystemClock.now(scope), fn -> deps.(network) end)
+  end
 
   @doc "Tells the process of `network` to apply what changed."
   def wake(network, deps) do

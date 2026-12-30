@@ -1,8 +1,8 @@
 ---
 id: SPRINT-161
-title: "Review, counters and skills without a read per item"
+title: Review, counters and skills without a read per item
 slug: review-reads-at-once
-status: queue
+status: done
 priority: 33
 created_at: 2026-12-29
 depends_on: [SPRINT-154, SPRINT-155, SPRINT-160]
@@ -69,10 +69,10 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] The count of the menu makes the same number of reads with 2 and with 12 proposals, and none of texts — count test.
-- [ ] `list_pending`, `review_queue`, the list of skills, `explore` and the three tray sources do not grow between 2 and 12 items — the table of SPRINT-155.
-- [ ] The answers are the same as before in a world with every kind of item — comparison with saved answers.
-- [ ] The no-leak battery (ADR-071) passes unchanged.
+- [x] The count of the menu makes the same number of reads with 2 and with 12 proposals, and none of texts — count test. **Evidence:** `pending_count_queries_test` (PF29) and the table: 12/52 reads to 7/7, no texts and no graph, and equal to the total of the list for four people.
+- [x] `list_pending`, `review_queue`, the list of skills, `explore` and the three tray sources do not grow between 2 and 12 items — the table of SPRINT-155. **Evidence:** the table: `list_pending`, `review_queue`, the list of skills, `likely_gaps`, `popular` and the round of the trays do not grow. **Exception:** `explore answerable` (8/9) and `for_me` (15/16) send one read more for each 6 questions, up to the limit of 12: a choice of the orchestrator after the review, so that no statement comes near the 15 s of a connection.
+- [x] The answers are the same as before in a world with every kind of item — comparison with saved answers. **Evidence:** `review_reads_answers_test`, saved with the code of before; the test also fails if a section it should compare is empty.
+- [x] The no-leak battery (ADR-071) passes unchanged. **Evidence:** `no_leak_test`, its world and `prompts.json` are not in the diff; passed.
 
 ## Verificación
 
@@ -94,13 +94,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
+- CI: not run
+- Review: sprint-reviewer: one blocker (the saved answers left the searches out of the 30-day window, so parts of `explore` were compared empty), fixed in round 1 of 2; the reviewer had already compared those parts on its own, and the orchestrator read the fixes and ran their tests
+- Merge (commit): none
+- Notes / blockers: In the large network, `explore answerable` 8.9 s and `for_me` 11.9 s (before, over 60 s), `review_queue` 5.7 s (before, failed). `explore likely_gaps` is slower, 1.9 to 2.7 s: it loads every active claim of the areas in one statement of 93 000 rows; counting them without loading needs a new read. `pending` still grows by the claims that handoffs are anchored on (no sprint). `--stale`: knowledge 3771, web 2626 passed; `onboarding_migration_test` timed out once and passed alone. Not run: S3, CI
+- Start: 2026-12-29T21:55:49+01:00
+- Branch: perf/sql-reads
+- End: 2026-12-29T23:28:26+01:00

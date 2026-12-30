@@ -6,12 +6,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.HashingEmbedder do
   refuses to mix it with real vectors.
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Embedder
+  alias Tejente.Shared.ReadGroup
 
   @impl true
   def model(_scope), do: "hashing-#{dimensions()}"
 
   @impl true
-  def embed(_scope, texts, _input), do: {:ok, Enum.map(texts, &vector/1)}
+  def embed(_scope, texts, _input) do
+    ReadGroup.external!("the embedder")
+
+    {:ok, Enum.map(texts, &vector/1)}
+  end
 
   @doc false
   def vector(text) do

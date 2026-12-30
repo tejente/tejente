@@ -17,6 +17,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender do
   alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, Message, Signature}
   alias Tejente.Knowledge.Shared.Infrastructure.Http
   alias Tejente.Shared.PublicAddress
+  alias Tejente.Shared.ReadGroup
 
   @timeout 10_000
   @max_answer 16_384
@@ -30,6 +31,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender do
 
   @doc false
   def deliver(_scope, %Message{} = message, opts) do
+    ReadGroup.external!("a webhook")
+
     timeout = Keyword.get(opts, :timeout, @timeout)
     deadline = now() + timeout
     task = Task.async(fn -> safely(fn -> post(message, opts, deadline) end) end)

@@ -12,6 +12,8 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
+  # the most vectors searched by one statement: in a large network each takes some tens of milliseconds
+  @at_once 40
   # A claim owns its text row plus up to three phrasings and the excerpt: 4 rows per claim.
   @overfetch 4
 
@@ -142,20 +144,26 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
   @impl true
   def nearest_each(_scope, [], _k, _filter), do: []
 
-  def nearest_each(scope, vectors, k, filter) do
+  # Each vector is searched on its own inside the statement: in several statements the answer is the same and
+  # none holds its connection past what it may (PF29).
+  def nearest_each(scope, vectors, k, filter),
+    do: vectors |> Enum.chunk_every(@at_once) |> Enum.flat_map(&search_each(scope, &1, k, filter))
+
+  # the texts become vectors once, in the list: cast where they are compared, each would be read for every row
+  defp search_each(scope, vectors, k, filter) do
     rows =
       """
       SELECT q.n, h.claim_id, h.score
-      FROM unnest($2::text[]) WITH ORDINALITY AS q(v, n)
+      FROM unnest($2::text[]::vector[]) WITH ORDINALITY AS q(v, n)
       CROSS JOIN LATERAL (
         SELECT claim_id, max(score) AS score, min(seq) AS first FROM (
-          SELECT COALESCE(claim_id, id) AS claim_id, seq, 1 - (embedding <=> q.v::vector) AS score
+          SELECT COALESCE(claim_id, id) AS claim_id, seq, 1 - (embedding <=> q.v) AS score
           FROM knowledge.vector_index
           WHERE network_id = $1
             AND ($3::text[] IS NULL OR area = ANY($3))
             AND ($4::text[] IS NULL OR kind = ANY($4))
             AND COALESCE(origin, 'text') = ANY($5::text[])
-          ORDER BY embedding <=> q.v::vector
+          ORDER BY embedding <=> q.v
           LIMIT $6
         ) hits
         GROUP BY claim_id

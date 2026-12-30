@@ -7,24 +7,23 @@ defmodule Tejente.Knowledge.Shared.Application.AreaUsage do
 
   Returns `%{claims, proposals, gaps, disputes, imports, documents, empty?}`.
   """
+  alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Shared.Application.Deps
-
-  # Later than any deadline: `list_due` then returns every open dispute.
-  @forever ~U[9999-12-31 00:00:00Z]
 
   @spec run(Deps.t(), String.t()) :: map()
   def run(%Deps{} = d, area) do
-    claims = d.claims.list(d.scope, %{area: area})
-    claim_area = Map.new(claims, &{&1.id, &1.area})
+    claims =
+      for %{area: ^area} = group <- d.claims.count_by_area(d.scope, Claim.states()), do: group
+
+    gaps = d.gaps.count_by_area(d.scope, [area], [:open, :predicted, :proposed])
 
     counts = %{
-      claims: length(claims),
-      proposals: Enum.count(claims, &(&1.state == :proposed)),
-      gaps: length(d.gaps.list(d.scope, %{area: area, states: [:open, :predicted, :proposed]})),
-      disputes:
-        Enum.count(d.disputes.list_due(d.scope, @forever), &(claim_area[&1.claim] == area)),
+      claims: Enum.sum_by(claims, & &1.count),
+      proposals: Enum.sum_by(Enum.filter(claims, &(&1.state == :proposed)), & &1.count),
+      gaps: Enum.sum_by(gaps, & &1.count),
+      disputes: d.disputes.count_open_in(d.scope, area),
       imports: Enum.count(d.imports.runnable(d.scope), &(&1.area == area)),
-      documents: Enum.count(d.documents.list(d.scope, %{area: area}), &(&1.status == :active))
+      documents: d.documents.count_active(d.scope, area)
     }
 
     Map.put(

@@ -63,9 +63,18 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   def run(%Deps{} = d, actor_id, cmd, _opts \\ %{}),
     do: Context.run(fn -> decide(d, actor_id, cmd) end)
 
-  @doc "DQ4: whether the proposal `id` may be approved together with others."
-  def batchable?(%Deps{} = d, id),
-    do: not one_by_one?(d, TargetKind.kind_of(id), id)
+  @doc """
+  The ids of the proposals among `claims` that may go in a batch approval (PN8, DQ4): neither a change or a
+  move, nor one that others depend on. One walk of the graph for all.
+  """
+  def batchable(%Deps{} = d, claims) do
+    plain = Enum.reject(claims, &(&1.state == :proposed and &1.kind in [:change, :move]))
+    walk = %{direction: :down, depth: 1, types: [:depends_on, :uses]}
+    proposed = for c <- plain, c.state == :proposed, do: c.id
+    walks = d.graph.walk_each(d.scope, proposed, walk)
+
+    for c <- plain, Map.get(walks, c.id, []) == [], do: c.id
+  end
 
   # whatever is not a clear no writes nothing
   defp simulate?(cmd), do: cmd[:dry_run] not in [nil, false]

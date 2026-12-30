@@ -10,6 +10,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
   def postgres do
     %{
       uow: Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork,
+      reads: Tejente.Knowledge.Shared.Infrastructure.EctoReadGroup,
       events: Tejente.Knowledge.Shared.Infrastructure.EctoEventStore,
       idempotency: Tejente.Knowledge.Shared.Infrastructure.EctoIdempotencyStore,
       upload_claims: Tejente.Knowledge.Shared.Infrastructure.EctoUploadClaims,

@@ -20,6 +20,17 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
   def targets(%Deps{} = d, rows),
     do: works(d, Enum.map(rows, & &1.depends_on))
 
+  @doc """
+  `load/2` with light rows of the works depended on: enough to say whether a work waits and whether the
+  reader sees what it waits for, without loading them.
+  """
+  def load_states(%Deps{} = d, ids) do
+    rows = d.dependencies.of_works(d.scope, ids)
+    wanted = rows |> Enum.map(& &1.depends_on) |> Enum.uniq()
+    targets = Map.new(d.work.list_rows(d.scope, %{ids: wanted}), &{&1.id, &1})
+    {Enum.group_by(rows, & &1.work_id), targets}
+  end
+
   def works(%Deps{} = d, ids),
     do: d.scope |> d.work.get_many(Enum.uniq(ids)) |> Map.new(&{&1.id, &1})
 
@@ -36,12 +47,15 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
 
   def waiting?(_d, _work, _reader), do: false
 
-  @doc "Which of the `works` wait, as a set of ids, in two reads."
-  def waiting_ids(_d, []), do: MapSet.new()
+  @doc """
+  Which of the `works` wait, as a set of ids, in two reads. A list of rows gives `load_states/2` as `load`.
+  """
+  def waiting_ids(d, works, load \\ &load/2)
+  def waiting_ids(_d, [], _load), do: MapSet.new()
 
-  def waiting_ids(%Deps{} = d, works) do
+  def waiting_ids(%Deps{} = d, works, load) do
     open = Enum.filter(works, &(&1.state == :open))
-    {rows, targets} = load(d, Enum.map(open, & &1.id))
+    {rows, targets} = load.(d, Enum.map(open, & &1.id))
 
     for work <- open,
         Dependencies.waiting?(work, Map.get(rows, work.id, []), targets),
@@ -65,7 +79,7 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
   def same?(_seen, _shown), do: false
 
   @doc "Whether the reader sees the work."
-  def seen?(%Deps{} = d, actor, %Work{area: area}), do: Context.can_see_area?(d, actor, area)
+  def seen?(%Deps{} = d, actor, %{area: area}), do: Context.can_see_area?(d, actor, area)
   def seen?(_d, _actor, _work), do: false
 
   @doc "`waiting` and, for a standing work, `waiting_on_hidden`."

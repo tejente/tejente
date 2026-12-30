@@ -16,29 +16,27 @@ defmodule Tejente.Knowledge.Claims.Application.ExpireClaims do
 
   defp expire_claims(d) do
     now = Context.now(d)
-    horizon = IsoDuration.add(now, IsoDuration.new!(d.config.expiry_warning))
+    {d, candidates} = Deps.deciding(d, &candidates(&1, now))
     ctx = Context.new(d, Context.scheduler())
-
-    candidates =
-      d.claims.list(d.scope, %{
-        states: [:active, :suspect],
-        expiring_before: DateTime.add(horizon, 1, :millisecond)
-      })
 
     Enum.reduce(candidates, %{warned: [], expired: []}, &handle(d, ctx, now, &1, &2))
   end
 
+  # to expire or to warn: one already warned and not due yet is nothing to do
+  defp candidates(d, now) do
+    horizon = IsoDuration.add(now, IsoDuration.new!(d.config.expiry_warning))
+
+    d.claims.list(d.scope, %{
+      states: [:active, :suspect],
+      expiring_before: DateTime.add(horizon, 1, :millisecond)
+    })
+    |> Enum.filter(&(due?(&1, now) or not warned?(&1)))
+  end
+
   defp handle(d, ctx, now, candidate, acc) do
-    cond do
-      due?(candidate, now) ->
-        add_if(acc, :expired, candidate.id, expire(d, ctx, candidate, now))
-
-      not warned?(candidate) ->
-        add_if(acc, :warned, candidate.id, warn(d, ctx, candidate))
-
-      true ->
-        acc
-    end
+    if due?(candidate, now),
+      do: add_if(acc, :expired, candidate.id, expire(d, ctx, candidate, now)),
+      else: add_if(acc, :warned, candidate.id, warn(d, ctx, candidate))
   end
 
   defp add_if(acc, key, id, true), do: Map.update!(acc, key, &(&1 ++ [id]))

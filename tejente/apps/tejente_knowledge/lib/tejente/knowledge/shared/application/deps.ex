@@ -115,6 +115,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
   defstruct [
     :scope,
     :uow,
+    # groups the reads of one operation in one transaction (PF38)
+    :reads,
     :events,
     :claims,
     :gaps,
@@ -175,10 +177,43 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :network_status,
     :network_data,
     :trays,
+    # set only on deps a round of the scheduler shared (PF13): loads them again
+    :current,
     config: @default_config
   ]
 
   @type t :: %__MODULE__{scope: Scope.t()}
+
+  @doc """
+  Runs `fun`, which only reads, with its reads sharing one transaction (PF38, ADR-149): no write, no unit of
+  work and no call outside the server inside it. Deps with no read group run it as it is.
+  """
+  @spec reading(t(), (-> result)) :: result when result: term()
+  def reading(%__MODULE__{reads: nil}, fun), do: fun.()
+  def reading(%__MODULE__{reads: reads, scope: scope}, fun), do: reads.run(scope, fun)
+
+  @doc """
+  PF13, the one rule of a process of the scheduler: what a round shared may say whether there is something to do,
+  and nothing is written, told or dropped with it. `find` only reads; when the deps are shared and it finds
+  `something?`, the configuration of now is loaded and `find` runs again with it. Answers the deps and what was
+  found, the ones to act with. Called with no transaction open and no lock held: it loads.
+  """
+  @spec deciding(t(), (t() -> found), (found -> boolean())) :: {t(), found} when found: var
+  def deciding(%__MODULE__{} = d, find, something? \\ &(&1 != [])) do
+    found = find.(d)
+
+    if d.current && something?.(found) do
+      d = current(d)
+      {d, find.(d)}
+    else
+      {d, found}
+    end
+  end
+
+  @doc "The deps with the configuration as it is now (PF13): `d` itself unless a round of the scheduler shared it."
+  @spec current(t()) :: t()
+  def current(%__MODULE__{current: nil} = d), do: d
+  def current(%__MODULE__{current: load}), do: load.()
 
   @doc """
   Starting values; tune them with real use. The runtime may override

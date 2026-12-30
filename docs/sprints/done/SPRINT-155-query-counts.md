@@ -1,8 +1,8 @@
 ---
 id: SPRINT-155
-title: "Count the queries of each operation"
+title: Count the queries of each operation
 slug: query-counts
-status: queue
+status: done
 priority: 50
 created_at: 2026-12-29
 depends_on: []
@@ -67,11 +67,11 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Every operation named in the context is in the table with 2 and 12 items — the test of the table.
-- [ ] Adding one read per item to an operation makes its test fail and names the repeated query — a test of the helper with a made-up operation.
-- [ ] The four existing tests that count pass with the shared helper and the same numbers.
-- [ ] `docs/PERFORMANCE.md` has the numbers of the commit and which operations grow — reading it against the test.
-- [ ] The added tests take less than 60 s together with `nice -n 15` and 4 schedulers — duration printed by the local run.
+- [x] Every operation named in the context is in the table with 2 and 12 items — the test of the table. **Evidence:** `query_counts_test.exs`: 42 rows, names equal to `Operations.all()`; passed with 5 seeds, and with 3 more in the review.
+- [x] Adding one read per item to an operation makes its test fail and names the repeated query — a test of the helper with a made-up operation. **Evidence:** `query_count_test.exs`, PF6: `repeated 2x -> 12x: SELECT data FROM knowledge.claims ...`.
+- [x] The four existing tests that count pass with the shared helper and the same numbers. **Evidence:** they pass with `QueryCount`, assertions unchanged; checked in the review against `a956b6d`.
+- [x] `docs/PERFORMANCE.md` has the numbers of the commit and which operations grow — reading it against the test. **Evidence:** written on the product code of `7dc2882`; the review compared the rows with the test and added up the idle minute.
+- [x] The added tests take less than 60 s together with `nice -n 15` and 4 schedulers — duration printed by the local run. **Evidence:** 3.8 s and 0.03 s.
 
 ## Verificación
 
@@ -93,13 +93,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
+- CI: not run
+- Review: sprint-reviewer, one pass: no blockers; its three notes on the text of `PERFORMANCE.md` were applied by the orchestrator
+- Merge (commit): none
+- Notes / blockers: `mix test --stale` of the web app (first run, so all of it): 1552 and 1087 passed. Knowledge: only the files touched. Not run: S3, `outbox_e2e`. `whoami`, `index_claim_aliases` and `pointer_health` grow and no sprint of the queue fixes them. There are 18 scheduled processes, not 17
+- Start: 2026-12-29T16:53:25+01:00
+- Branch: perf/sql-reads
+- End: 2026-12-29T17:19:41+01:00

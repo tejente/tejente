@@ -19,10 +19,11 @@ defmodule Tejente.Knowledge.Disputes.Application.EscalateDisputes do
 
   defp escalate(d) do
     now = Context.now(d)
+    {d, overdue} = Deps.deciding(d, & &1.disputes.list_due(&1.scope, now))
     ctx = Context.new(d, Context.scheduler())
 
     escalated =
-      for due <- d.disputes.list_due(d.scope, now),
+      for due <- overdue,
           step = escalate_one(d, ctx, due, now),
           do: step
 

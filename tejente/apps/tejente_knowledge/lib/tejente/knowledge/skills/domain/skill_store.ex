@@ -17,6 +17,9 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillStore do
   @doc "The skill, or nil."
   @callback get(Tx.reader(), id :: String.t()) :: skill() | nil
 
+  @doc "The skills of `ids`, unknown ids skipped, in no order (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [skill()]
+
   @doc "The skill of `area` called `name`, or nil."
   @callback find(Tx.reader(), area :: String.t(), name :: String.t()) :: skill() | nil
 
@@ -38,6 +41,9 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillStore do
   @doc "Every version of the skill, in publication order."
   @callback versions(Tx.reader(), skill_id :: String.t()) :: [version()]
 
+  @doc "Every version of any of the skills, in publication order (one read, for lists)."
+  @callback versions_of(Tx.reader(), skill_ids :: [String.t()]) :: [version()]
+
   @doc "Versions of the given areas (`nil` = every area) and states (`nil` = every state), in publication order."
   @callback list_versions(Tx.reader(), %{
               optional(:areas) => [String.t()] | nil,
@@ -57,6 +63,9 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillStore do
 
   @doc "What every agent carries of the skill, in creation order."
   @callback installs(Tx.reader(), skill_id :: String.t()) :: [install()]
+
+  @doc "What every agent carries of any of the skills, in creation order (one read, for lists)."
+  @callback installs_for(Tx.reader(), skill_ids :: [String.t()]) :: [install()]
 
   @doc "What one agent (member and key) carries, of every skill, in creation order."
   @callback installs_of(Tx.reader(), actor :: String.t(), key_id :: String.t()) :: [install()]

@@ -9,6 +9,13 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.QuestionCache do
   @doc "The cached phrasings, or nil."
   @callback get(Scope.t(), claim_id :: String.t(), version :: pos_integer()) :: [String.t()] | nil
 
+  @doc """
+  The cached phrasings of each `{claim_id, version}` that has any, in one read; empty without a read.
+  """
+  @callback get_many(Scope.t(), [{String.t(), pos_integer()}]) :: %{
+              {String.t(), pos_integer()} => [String.t(), ...]
+            }
+
   @doc "Caches the phrasings of a claim version."
   @callback save(
               Scope.t(),

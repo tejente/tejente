@@ -24,18 +24,27 @@ defmodule Tejente.Knowledge.Search.Application.IndexAliases do
   @spec run(Deps.t(), String.t(), map()) :: {:ok, map()} | {:error, term()}
   def run(%Deps{} = d, claim_id, _opts \\ %{}), do: Context.run(fn -> index(d, claim_id) end)
 
+  @doc "Whether the claim is to be indexed: it is there, active, and its aliases are not of its version."
+  @spec missing?(Deps.t(), String.t()) :: boolean()
+  def missing?(%Deps{} = d, id) do
+    claim = d.claims.get(d.scope, id)
+    claim == nil or skip(d, claim) == nil
+  end
+
   defp index(d, id) do
     claim = d.claims.get(d.scope, id) || Context.fail!(:not_found, "Claim #{id} not found")
 
+    case skip(d, claim) do
+      nil -> write_unless_stopped(d, claim)
+      why -> %{claim: id, indexed: 0, dropped: 0, skipped: why}
+    end
+  end
+
+  defp skip(d, claim) do
     cond do
-      claim.kind != :claim or claim.state != :active ->
-        %{claim: id, indexed: 0, dropped: 0, skipped: :not_active}
-
-      d.lexical.alias_version(d.scope, claim.id) == claim.version ->
-        %{claim: id, indexed: 0, dropped: 0, skipped: :current}
-
-      true ->
-        write_unless_stopped(d, claim)
+      claim.kind != :claim or claim.state != :active -> :not_active
+      d.lexical.alias_version(d.scope, claim.id) == claim.version -> :current
+      true -> nil
     end
   end
 

@@ -9,6 +9,8 @@ defmodule TejenteWeb.Mail do
   (`Mail.Environment` builds it from the variables of the server; for Resend, `api_key:`, and `post:` for
   tests: `(url, headers, body) -> {:ok, status, body} | {:error, reason}`).
   """
+  alias Tejente.Shared.ReadGroup
+
   require Logger
 
   @type message :: %{to: String.t(), subject: String.t(), text: String.t(), html: String.t()}
@@ -31,6 +33,7 @@ defmodule TejenteWeb.Mail do
 
   @spec deliver(message()) :: :ok | {:error, :mail_unavailable | :mail_failed}
   def deliver(message) do
+    ReadGroup.external!("the mailer")
     config = config()
     adapter = config[:adapter] || TejenteWeb.Mail.None
     adapter.deliver(message, config)
@@ -42,6 +45,7 @@ defmodule TejenteWeb.Mail do
   """
   @spec check_delivery(message()) :: :ok | {:error, :mail_unavailable | reason()}
   def check_delivery(message) do
+    ReadGroup.external!("the mailer")
     config = config()
     adapter = config[:adapter] || TejenteWeb.Mail.None
 

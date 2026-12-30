@@ -175,6 +175,7 @@ end
 defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Claims.Domain.ClaimStore
+  alias Tejente.Knowledge.Claims.Domain.ClaimRow
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
@@ -250,15 +251,57 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
     |> Map.fetch!(:claims)
     |> OMap.values()
     |> Enum.filter(fn c ->
-      asked?(f[:area], c.area) and
-        asked?(f[:source_location], c.source[:location]) and
-        asked?(f[:vault_ref], c.source[:vault_ref]) and
-        doubted?(c, f[:dispute]) and
+      placed?(c, f) and sourced?(c, f) and doubted?(c, f[:dispute]) and proposed?(c, f) and
         (!f[:states] or c.state in f[:states]) and
         ends?(c, f[:expiring_before], [:lt]) and
         (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
     end)
   end
+
+  defp sourced?(c, f),
+    do:
+      asked?(f[:source_location], c.source[:location]) and
+        asked?(f[:vault_ref], c.source[:vault_ref])
+
+  defp proposed?(c, f),
+    do: asked?(f[:about], c.about) and asked?(f[:import], c.import && c.import[:job])
+
+  @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f) do
+    for c <- r |> Env.db() |> Map.fetch!(:claims) |> OMap.values(),
+        one_of?(f[:areas], c.area),
+        c.id == f[:keep] or picked?(c, f),
+        do: ClaimRow.of(c, f[:words?] == true)
+  end
+
+  defp picked?(c, f),
+    do: (!f[:states] or c.state in f[:states]) and described?(c, f) and dated?(c, f)
+
+  defp described?(c, f),
+    do:
+      asked?(f[:claim_type], c.type) and asked?(f[:author], c.author) and
+        (!f[:tag] or f[:tag] in (c.tags || []))
+
+  defp dated?(c, f),
+    do:
+      ends_as?(c, f[:ends]) and since?(c.valid_from, f[:from], [:gt, :eq]) and
+        since?(c.valid_from, f[:until], [:lt, :eq])
+
+  defp ends_as?(_c, nil), do: true
+  defp ends_as?(c, :never), do: c.valid_until == nil
+  defp ends_as?(c, {:ended, at}), do: c.state == :expired or ends?(c, at, [:lt])
+
+  defp ends_as?(c, {:within, from, to}),
+    do: ends?(c, from, [:gt, :eq]) and ends?(c, to, [:lt, :eq])
+
+  defp since?(_at, nil, _orders), do: true
+  defp since?(nil, _bound, _orders), do: false
+  defp since?(at, bound, orders), do: DateTime.compare(at, bound) in orders
+
+  defp placed?(c, f), do: asked?(f[:area], c.area) and one_of?(f[:areas], c.area)
+  defp one_of?(wanted, value), do: is_nil(wanted) or value in wanted
 
   defp asked?(wanted, value), do: is_nil(wanted) or wanted == value
 
@@ -273,6 +316,24 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
 
   @impl true
   def ids(r, states), do: r |> list(%{states: states}) |> Enum.map(& &1.id)
+
+  # The place of a claim in the order of first saves is its `seq`.
+  @impl true
+  def list_by_expiry(r, areas, states, %DateTime{} = from, limit),
+    do: list_by_expiry(r, areas, states, {from, :last}, limit)
+
+  def list_by_expiry(r, areas, states, {from, seq}, limit) do
+    after_key = {DateTime.to_unix(from, :microsecond), seq}
+
+    for {c, n} <- r |> Env.db() |> Map.fetch!(:claims) |> OMap.values() |> Enum.with_index(),
+        c.area in areas and c.state in states and c.valid_until != nil,
+        # an atom sorts after every number: nothing of the instant given comes
+        {DateTime.to_unix(c.valid_until, :microsecond), n} > after_key do
+      {c, {c.valid_until, n}}
+    end
+    |> Enum.sort_by(fn {_, {until, n}} -> {DateTime.to_unix(until, :microsecond), n} end)
+    |> Enum.take(limit)
+  end
 
   @impl true
   def save(tx, claim) do
@@ -446,7 +507,8 @@ defmodule Tejente.Knowledge.Test.InMemory.GapStore do
     Env.db(r).gaps
     |> OMap.values()
     |> Enum.filter(fn g ->
-      (!f[:area] or g.area == f[:area]) and (!f[:states] or g.state in f[:states]) and
+      (!f[:area] or g.area == f[:area]) and (!f[:areas] or g.area in f.areas) and
+        (!f[:states] or g.state in f[:states]) and
         (!f[:proposal] or g.proposal == f[:proposal])
     end)
     |> Enum.map(&if(f[:vector] == false, do: %{&1 | vector: nil}, else: &1))
@@ -478,8 +540,16 @@ defmodule Tejente.Knowledge.Test.InMemory.DisputeStore do
   def get(r, id), do: OMap.get(Env.db(r).disputes, id)
 
   @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).disputes, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
   def find_open_involving(r, claim),
     do: r |> all() |> Enum.filter(&(&1.open and (&1.claim == claim or &1.against == claim)))
+
+  @impl true
+  def find_open_involving_any(r, claims),
+    do: r |> all() |> Enum.filter(&(&1.open and (&1.claim in claims or &1.against in claims)))
 
   @impl true
   def involving(r, claims),
@@ -488,6 +558,13 @@ defmodule Tejente.Knowledge.Test.InMemory.DisputeStore do
   @impl true
   def list_due(r, now),
     do: r |> all() |> Enum.filter(&(&1.open and DateTime.compare(&1.escalates_at, now) != :gt))
+
+  @impl true
+  def count_open_in(r, area) do
+    claims = Tejente.Knowledge.Test.InMemory.ClaimStore.list(r, %{area: area})
+    ids = MapSet.new(claims, & &1.id)
+    Enum.count(all(r), &(&1.open and &1.claim in ids))
+  end
 
   @impl true
   def save(tx, dispute),
@@ -622,6 +699,16 @@ defmodule Tejente.Knowledge.Test.InMemory.DocumentStore do
     do: status == :active and until != nil and DateTime.compare(until, at) != :gt
 
   @impl true
+  def list_rows(r, f) do
+    for document <- list(r, %{area: f[:area]}),
+        document.status != :retired,
+        do: Tejente.Knowledge.Documents.Domain.DocumentRow.of(document, f)
+  end
+
+  @impl true
+  def count_active(r, area), do: Enum.count(list(r, %{area: area}), &(&1.status == :active))
+
+  @impl true
   def save(tx, document),
     do: Env.update_db(tx, &%{&1 | documents: OMap.put(&1.documents, document.id, document)})
 end
@@ -747,6 +834,15 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
   @impl true
   def count_by_area(r, areas, states) do
     list(r, %{areas: areas, states: states}) |> Enum.frequencies_by(& &1.area)
+  end
+
+  @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f) do
+    for work <- list(r, Map.take(f, [:areas, :states])),
+        f[:ids] == nil or work.id in f[:ids],
+        do: Tejente.Knowledge.Work.Domain.WorkRow.of(work, f[:words?] == true)
   end
 
   @impl true
@@ -1045,6 +1141,9 @@ defmodule Tejente.Knowledge.Test.InMemory.Graph do
   end
 
   @impl true
+  def walk_each(r, starts, o), do: Map.new(starts, &{&1, walk(r, &1, o)})
+
+  @impl true
   def walk(r, start, o) do
     db = Env.db(r)
     out = Map.get(o, :except_areas, [])
@@ -1281,6 +1380,9 @@ defmodule Tejente.Knowledge.Test.InMemory.LexicalIndex do
     end)
   end
 
+  @impl true
+  def search_each(scope, queries, k, f), do: Enum.map(queries, &search(scope, &1, k, f))
+
   @doc "Any word of the query, ignoring case and accents; score = how many of them the text has."
   @impl true
   def search(scope, query, k, f) do
@@ -1414,6 +1516,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   def get(r, id), do: OMap.get(Env.db(r).skills, id)
 
   @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).skills, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
   def find(r, area, name),
     do: Env.db(r).skills |> OMap.values() |> Enum.find(&(&1.area == area and &1.name == name))
 
@@ -1457,6 +1563,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
     do: Env.db(r).skill_versions |> OMap.values() |> Enum.filter(&(&1.skill_id == skill_id))
 
   @impl true
+  def versions_of(r, skill_ids),
+    do: Env.db(r).skill_versions |> OMap.values() |> Enum.filter(&(&1.skill_id in skill_ids))
+
+  @impl true
   def list_versions(r, f) do
     Env.db(r).skill_versions
     |> OMap.values()
@@ -1490,6 +1600,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   @impl true
   def installs(r, skill_id),
     do: Env.db(r).skill_installs |> OMap.values() |> Enum.filter(&(&1.skill_id == skill_id))
+
+  @impl true
+  def installs_for(r, skill_ids),
+    do: Env.db(r).skill_installs |> OMap.values() |> Enum.filter(&(&1.skill_id in skill_ids))
 
   @impl true
   def save_install(tx, install) do
@@ -1567,9 +1681,16 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
     Env.db(r).pointers
     |> OMap.values()
     |> Enum.filter(
-      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states))
+      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states) and
+          (f[:destinations] == nil or &1.destination in f.destinations))
     )
   end
+
+  @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f),
+    do: Enum.map(list(r, f), &Tejente.Knowledge.Pointers.Domain.PointerRow.of/1)
 
   @impl true
   def save(tx, pointer),
@@ -1582,6 +1703,15 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   def revisions(r, pointer_id),
     do:
       Env.db(r).pointer_revisions |> OMap.values() |> Enum.filter(&(&1.pointer_id == pointer_id))
+
+  @impl true
+  def get_revisions(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).pointer_revisions, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
+  def revisions_of(r, pointer_ids),
+    do:
+      Env.db(r).pointer_revisions |> OMap.values() |> Enum.filter(&(&1.pointer_id in pointer_ids))
 
   @impl true
   def list_revisions(r, f) do
@@ -1667,6 +1797,9 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
   @impl true
   def count_of_type(r, area, type),
     do: Enum.count(OMap.values(Env.db(r).entities), &(&1.area == area and &1.type == type))
+
+  @impl true
+  def areas_of(r, ids), do: Map.new(get_many(r, ids), &{&1.id, &1.area})
 
   @impl true
   def save(tx, entity) do
@@ -2142,6 +2275,16 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
     do:
       (is_nil(c.ended_at) or DateTime.compare(c.ended_at, period.since) != :lt) and
         (is_nil(c.created_at) or DateTime.compare(c.created_at, period.until) != :gt)
+
+  @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).cases, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f),
+    do: Enum.map(list(r, f), &Tejente.Knowledge.Cases.Domain.CaseRow.of/1)
 
   @impl true
   def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})

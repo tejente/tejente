@@ -40,10 +40,14 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
 
   # WF40: losing access ends the subscription for good, with or without something to send
   defp end_lost(d) do
-    for follow <- d.follows.all(d.scope), not sees?(d, follow) do
+    {d, lost} = Deps.deciding(d, &lost/1)
+
+    for follow <- lost do
       :ok = write(d, &d.follows.remove(&1, follow.id))
     end
   end
+
+  defp lost(d), do: Enum.reject(d.follows.all(d.scope), &sees?(d, &1))
 
   defp sees?(d, follow) do
     actor = Context.resolve(d, follow.recipient)

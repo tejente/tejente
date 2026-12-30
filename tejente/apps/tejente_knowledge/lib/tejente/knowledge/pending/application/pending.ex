@@ -31,21 +31,43 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   def run(%Deps{} = d, actor_id, cmd, opts),
     do: Context.run(fn -> pending(d, actor_id, cmd, opts) end)
 
+  # The reads share a transaction (PF41): the tray or the tables, and then the answer. A tray that is not
+  # usable is asked for in between, outside it: that writes, and it is asked for before the tables are read,
+  # so that one is built also when reading them takes longer than a group may.
   defp pending(d, actor_id, cmd, opts) do
     limit = Page.limit!(cmd[:limit], @default, @max)
     from = Page.cursor!(:pending_tool, cmd[:cursor], &position?/1)
+
+    case Deps.reading(d, fn -> prepare(d, actor_id, cmd, opts, {from, limit}) end) do
+      {:answered, answer} ->
+        answer
+
+      {:direct, ask, w} ->
+        if ask, do: :ok = d.trays.request(d.scope, ask)
+
+        Deps.reading(d, fn ->
+          answer(d, w, {false, direct(d, w.q, w.sources)}, cmd, opts, {from, limit})
+        end)
+    end
+  end
+
+  # Answers from the tray, or says that the tables have to be read and whether to ask for a tray.
+  defp prepare(d, actor_id, cmd, opts, at) do
     q = Trays.query(d, actor_id, opts)
     sources = Trays.held(q, opts[:sources] || Sources.all())
     types = Enum.map(sources, & &1.type())
     :ok = types!(cmd[:types], opts[:sources] || Sources.all())
     :ok = area!(cmd[:area], q)
+    w = %{q: q, sources: sources, types: types}
 
-    {from_tray?, items} =
-      case tray(d, q, types, opts) do
-        {:ok, items} -> {true, items}
-        :direct -> {false, direct(d, q, sources)}
-      end
+    case tray(d, q, types, opts) do
+      {:ok, items} -> {:answered, answer(d, w, {true, items}, cmd, opts, at)}
+      {:direct, ask} -> {:direct, ask, w}
+    end
+  end
 
+  defp answer(d, w, {from_tray?, items}, cmd, opts, {from, limit}) do
+    %{q: q, sources: sources, types: types} = w
     cmd = Map.put(cmd, :phase_works, phase_works(d, q, cmd[:phase]))
 
     listed = if cmd[:types] in [nil, []], do: types, else: Enum.filter(types, &(&1 in cmd.types))
@@ -99,10 +121,11 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
         do: work.id
   end
 
-  defp tray(%{trays: nil}, _q, _types, _opts), do: :direct
+  # `{:ok, items}` from a usable tray, else `{:direct, profile}`: the profile to ask a tray for, or nil.
+  defp tray(%{trays: nil}, _q, _types, _opts), do: {:direct, nil}
 
   defp tray(d, q, types, opts) do
-    if opts[:sources], do: :direct, else: stored(d, q, types)
+    if opts[:sources], do: {:direct, nil}, else: stored(d, q, types)
   end
 
   defp stored(d, q, types) do
@@ -110,12 +133,11 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
 
     cond do
       not current?(d, q, tray) ->
-        :ok = d.trays.request(d.scope, Trays.profile(d, q))
-        :direct
+        {:direct, Trays.profile(d, q)}
 
       # the process is behind: what is new would be missing
       d.trays.lag(d.scope) > d.config.pending_max_lag_s ->
-        :direct
+        {:direct, nil}
 
       true ->
         {:ok, d.scope |> d.trays.items(q.key.id) |> Enum.filter(&(&1.type in types))}

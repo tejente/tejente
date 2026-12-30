@@ -16,11 +16,26 @@ defmodule Tejente.Knowledge.Search.Application.IndexClaimAliases do
   def run(%Deps{} = d) do
     if d.config[:index_aliases] do
       batch = d.config[:alias_batch] || @default_batch
-      results = d.scope |> d.claims.ids([:active]) |> pick(batch) |> Enum.map(&index_one(d, &1))
-      {:ok, summarize(results)}
+      ids = d.scope |> d.claims.ids([:active]) |> pick(batch)
+      {d, missing} = Deps.deciding(d, &missing(&1, ids))
+      summary = missing |> Enum.map(&index_one(d, &1)) |> summarize()
+      # the others have theirs already, or are not to be indexed
+      others = length(ids) - length(missing)
+
+      {:ok, %{summary | checked: length(ids), skipped: summary.skipped + others}}
     else
       {:ok, %{checked: 0, indexed: 0, skipped: 0, failed: 0}}
     end
+  end
+
+  defp missing(d, ids),
+    do: if(d.config[:index_aliases], do: Enum.filter(ids, &missing?(d, &1)), else: [])
+
+  # a claim that cannot be read is left to `index_one`, which counts it
+  defp missing?(d, id) do
+    IndexAliases.missing?(d, id)
+  rescue
+    _ -> true
   end
 
   # A failing claim is counted, not raised: the tick must survive a provider error.

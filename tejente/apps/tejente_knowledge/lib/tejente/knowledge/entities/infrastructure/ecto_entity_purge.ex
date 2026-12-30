@@ -79,6 +79,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "handoffs" => {:purged, "handoffs anchored to a deleted claim or about an entity"},
     "work_items" =>
       {:unlinked, "works lose their link to a deleted claim and keep everything else"},
+    "work_claims" =>
+      {:unlinked,
+       "which work links to which claim, ids only: the trigger of the works removes them as they are unlinked"},
     "work_notes" =>
       {:none, "what a person wrote on a work, as its description: their own text, it stays"},
     "guide_examples" =>

@@ -2,6 +2,7 @@ defmodule TejenteWeb.NetScopeTest do
   # WB4: the network of a screen. Members get in as their actor in that network; anyone else is sent back.
   use TejenteWeb.Test.ConnCase, async: false
 
+  alias Tejente.Knowledge.Test.QueryCount
   alias Tejente.Networks.Networks.Application.SuspendNetwork
   alias TejenteWeb.Test.McpHelpers
 
@@ -90,7 +91,6 @@ defmodule TejenteWeb.NetScopeTest do
   test "PF3 notices of the network that arrive together refresh the screen once", %{conn: conn} do
     net = McpHelpers.create_network("estudio")
     {:ok, view, _html} = conn |> user_in(net, "ana", []) |> live(~p"/n/estudio")
-    count_queries_of(view.pid)
 
     one = queries_after(view, [{:network_changed, net}])
     assert one > 0
@@ -102,36 +102,19 @@ defmodule TejenteWeb.NetScopeTest do
 
   # The screen finds all the messages waiting, as when they arrive while it is busy.
   defp queries_after(view, messages) do
-    :sys.suspend(view.pid)
-    Enum.each(messages, &send(view.pid, &1))
-    :sys.resume(view.pid)
-    render(view)
-    drain_queries(0)
-  end
+    {_, statements} =
+      QueryCount.count(
+        fn ->
+          :sys.suspend(view.pid)
+          Enum.each(messages, &send(view.pid, &1))
+          :sys.resume(view.pid)
+          render(view)
+        end,
+        of: view.pid,
+        repos: [:knowledge]
+      )
 
-  defp drain_queries(n) do
-    receive do
-      :query_of_the_screen -> drain_queries(n + 1)
-    after
-      0 -> n
-    end
-  end
-
-  defp count_queries_of(screen) do
-    test = self()
-    event = Tejente.Knowledge.Shared.Infrastructure.Repo.config()[:telemetry_prefix] ++ [:query]
-    id = "net-scope-#{inspect(test)}"
-
-    :telemetry.attach(
-      id,
-      event,
-      fn _event, _measures, _meta, _config ->
-        if self() == screen, do: send(test, :query_of_the_screen)
-      end,
-      nil
-    )
-
-    on_exit(fn -> :telemetry.detach(id) end)
+    length(statements)
   end
 
   test "UX1 the network name leads to the list of the user's networks", %{conn: conn} do

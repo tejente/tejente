@@ -33,6 +33,15 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityStore do
   end
 
   @impl true
+  def areas_of(_reader, []), do: %{}
+
+  def areas_of(reader, ids) do
+    "SELECT id, area FROM knowledge.entities WHERE network_id = $1 AND id = ANY($2)"
+    |> Sql.rows([Sql.network(reader), ids])
+    |> Map.new(fn [id, area] -> {id, area} end)
+  end
+
+  @impl true
   def find_by_external_id(reader, area, type, external_id) do
     case Sql.objects(
            """

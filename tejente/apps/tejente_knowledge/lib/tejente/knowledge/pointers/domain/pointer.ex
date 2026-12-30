@@ -80,7 +80,7 @@ defmodule Tejente.Knowledge.Pointers.Domain.Pointer do
 
   @doc "Whether everybody who sees the area and the destination knows of it: only an `active` pointer is public."
   @spec public?(t()) :: boolean()
-  def public?(%__MODULE__{state: state}), do: state == :active
+  def public?(%{state: state}), do: state == :active
 
   @doc """
   Edits `name` and/or `description` directly (PT3): `changes` may carry either; `ctx`: `by`, `at`. Returns the
@@ -224,17 +224,18 @@ defmodule Tejente.Knowledge.Pointers.Domain.Pointer do
   `:stale` or `:ok`; `nil` for one that is not active (PT30).
   """
   @spec health_at(t(), DateTime.t(), pos_integer()) :: :ok | :broken | :stale | nil
-  def health_at(%__MODULE__{state: :active, health: :broken}, _now, _days), do: :broken
+  def health_at(%{state: :active, health: :broken}, _now, _days), do: :broken
 
-  def health_at(%__MODULE__{state: :active} = pointer, now, days) do
+  def health_at(%{state: :active} = pointer, now, days) do
     if DateTime.diff(now, fresh_since(pointer)) > days * 86_400, do: :stale, else: :ok
   end
 
-  def health_at(%__MODULE__{}, _now, _days), do: nil
+  def health_at(%{health: _}, _now, _days), do: nil
 
   @doc "When the freshness of the pointer is counted from: the last verification, or else its approval."
   @spec fresh_since(t()) :: DateTime.t()
-  def fresh_since(%__MODULE__{} = p), do: p.last_verified_at || p.decided_at || p.created_at
+  def fresh_since(%{last_verified_at: _} = p),
+    do: p.last_verified_at || p.decided_at || p.created_at
 
   @doc """
   Someone checked that the pointer resolves (PT29): it is `ok` from now, not broken any more, and whatever was

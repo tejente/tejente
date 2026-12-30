@@ -12,8 +12,10 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   use Tejente.Knowledge.Test.Contracts.AreaCountsContract
   use Tejente.Knowledge.Test.Contracts.PathReadsContract
   use Tejente.Knowledge.Test.Contracts.AreaReadsContract
+  use Tejente.Knowledge.Test.Contracts.ReviewReadsContract
   use Tejente.Knowledge.Test.Contracts.WorkCountContract
   use Tejente.Knowledge.Test.Contracts.TrayStoreContract
+  use Tejente.Knowledge.Test.Contracts.ClaimExpiryContract
   use Tejente.Knowledge.Test.Contracts.WorkStoreContract
   use Tejente.Knowledge.Test.Contracts.WorkNoteStoreContract
   use Tejente.Knowledge.Test.Contracts.DependencyStoreContract
@@ -45,6 +47,7 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   import Tejente.Knowledge.Test.Contracts.Helpers,
     only: [access_request: 2, access_request: 1, write: 2]
 
+  alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Test.Contracts.Helpers
   alias Tejente.Knowledge.Test.InMemory.Clock
   alias Tejente.Knowledge.Test.Postgres
@@ -87,6 +90,15 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
 
     assert rows.() == followed
     assert Enum.sum_by(followed, & &1.count) == 4
+  end
+
+  # `save` takes at least one phrasing, so such a row is written by hand
+  test "PF28 gives nothing for a cached entry with no phrasing" do
+    a = adapters()
+    :ok = a.d.questions.save(a.d.scope, "claim_1", 1, ["one?"])
+    Repo.query!("UPDATE knowledge.question_cache SET questions = '[]'::jsonb")
+
+    assert a.d.questions.get_many(a.d.scope, [{"claim_1", 1}]) == %{}
   end
 
   # the double lets a person hold several open requests (see `InMemory.AccessStore`): only the table refuses

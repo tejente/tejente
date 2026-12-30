@@ -5134,3 +5134,239 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Limit:** a system with a stored address or trust that moves to a type that is not `system` keeps both. The
   release before refuses to edit such an entity (`webhook_url does not apply`), except to give it a system type
   again: it matters only in a rolling deploy or a rollback.
+
+## ADR-145: An idle network loads no configuration, and the ticks of a round share it
+
+- **Date:** 2026-12-29
+- **Status:** Accepted by the sprint SPRINT-158; it touches who receives notices, so a person reviews it. Amends
+  ADR-073 (the poll) and ADR-127 (when the processes tick)
+- **Context:** A network where nothing happened loaded its whole configuration at every poll of its trays (every
+  5 s on every node) and at the tick of each of the 18 scheduled processes: about 30 loads a minute.
+
+### Decision
+
+- **The poll asks before loading** (PF12): changes waiting, a tray not ready, or an instant of a tray that has
+  passed since it was computed. One read, as the tenant role like any other.
+- **A tray whose instant has passed is computed at the next poll.** Until now the poll computed it only if a
+  change waited too: otherwise `pending` read the tables and asked for it, or `pending_verify` found it within
+  the hour. An instant that was already past when the tray was computed does not count, or it would be computed
+  at every poll.
+- **One round of ticks, one configuration** (PF13): `Scheduler.Round` keeps the deps of each network while ticks
+  are under way or waiting their turn, at most 30 s from before their load. Who asks while it loads waits for
+  that load. It is dropped when the last tick ends or dies, when the run of a network does not end well and after
+  `access_expiry` closes a grant, the only scheduled process that writes what the configuration carries.
+- **The ticks of one interval fall on the same instants of the node**, or their rounds would drift apart and
+  each would load on its own. The interval does not change; a tick waits from half of it to one and a half after
+  the one before, and the first one after a start too.
+- **Never for a request** (ADR-126): only `Scheduler.tick/2` reaches the round. `ConfigCache`, the trays
+  processes, the mail of each workflow subscription and the screens load their own, as before.
+- **One rule for every process** (`Deps.deciding/3`): a shared configuration may say whether there is something
+  to do, and nothing is written, told or dropped with it. A process looks with it and, when it finds something,
+  loads the configuration of now, with no transaction open and no lock held, and looks again with that one. Most of
+  what these processes do is not tried again (a notice dropped, a delivery dropped, an owner told once, a claim
+  marked as warned, the subscribers of an event), so the rule does not ask which of them could be.
+
+| Process | What it does with a configuration |
+|---|---|
+| `deliver_notices` | current: it drops the notices of what is not seen any more |
+| `expire_claims` | current: who hears of the event is filtered, and `expiry_warning` sets the horizon; a claim already warned is nothing to do |
+| `escalate_disputes` | current: steward, owner, deadline of the area and subscribers |
+| `purge_subscriptions` | shared: it deletes by date, no configuration decides |
+| `run_imports` | current: an actor or an area it does not know would spend an attempt |
+| `index_claim_aliases` | current once a claim lacks its aliases: whether they are on, and what calls the model |
+| `expire_documents` | current: the event and the notices of the retirement |
+| `expire_handoffs` | current: the event of the removal |
+| `work_overdue`, `case_overdue` | current: the owner of the area is told once |
+| `work_dependencies` | current: who is told is written as told |
+| `skill_follow` | current: audience, who sees the area and its owner; only a skill with something to tell counts |
+| `pointer_health` | current when a pointer may age, be told or get its gap, or lacks its vector; if none, the pass writes nothing with the shared one |
+| `access_expiry` | current: the event and the handoff to who had the grant |
+| `pending_verify` | current: a tray rebuilt with who was there before would hold what they cannot read |
+| `expire_secrets` | shared: it destroys by date and writes the audit, no configuration decides; it works inside one transaction |
+| `workflow_mails` | current to end a subscription; each mail reads the configuration again, as before (ADR-125) |
+| `external_notices` | current: the area of the case (or the delivery is dropped for good) and the owner told of an unanswered phase; expiring, requeueing and purging go by date |
+
+### Consequences
+
+- What a shared configuration cannot see yet, up to 30 s (a new area, owner, audience or a longer
+  `expiry_warning`), is found by the next tick: nothing was written for it.
+- A process with something that stays to be done loads at each of its ticks: an import that waits for the AI, a
+  claim that cannot be indexed, a pointer past its days whose owner answered and did not verify it.
+- A change made while a process runs, after it loaded, counts in its next run, as when each run loaded its own.
+- A tick that ends more than half an interval after its instant skips to the one after: with 60 s, one that ends
+  35 s late runs again at 120 s.
+- A configuration that is not valid is told at each poll only when the trays have something to do; the scheduled
+  processes keep telling it at every tick.
+- The round is of one node. No migration. To go back, revert.
+
+## ADR-146: What a list filters by is also kept by triggers where an index can be entered
+
+- **Date:** 2026-12-29
+- **Status:** Accepted by the sprint SPRINT-157; it changes tables of production, so a person reviews it
+- **Context:** Under row level security only leakproof conditions enter an index. `->>` and `@>` are not, so the
+  list of handoffs and the open works of the claims a search found read every row of the network, with or without
+  an index on the expression (`docs/PERFORMANCE.md`, "Plans at volume").
+
+### Decision
+
+- **Columns for the handoffs** (`sender`, `recipient`, `expires_at`) and **a side table for the claims of a
+  work** (`work_claims`), beside `data`, which stays the object.
+- **Triggers write them, not the application.** The release before knows nothing of them and keeps writing during
+  and after a deploy or a rollback; with triggers no row it writes is missed, and no flag has to say when the
+  fill is complete on several nodes.
+- **An unfilled row says so** (`expires_at` NULL, `claims_linked` NULL) and the query also reads it from `data`,
+  through an index of its own. Right with none, part or all of the rows filled; fast once filled.
+- **The fill is a migration** (`20270124100000_query_columns_fill`), so a deploy needs no command after it. Row
+  level security holds back the owner of the tables too and nothing in this schema lists the networks: they are
+  read in one short transaction that lifts it for the owner (`NO FORCE`, then `FORCE` again), which nobody else
+  sees; it takes an exclusive lock on the table while it reads,
+  asked for a second at a time and up to 60 times, so that a long read does not hold back everybody else. The rows are written as each network, in batches
+  of 500. A row that cannot be filled is logged and does not stop the deploy.
+
+### Rejected
+
+- **Generated columns** (`GENERATED ALWAYS AS … STORED`): no trigger and no fill, but adding one rewrites the
+  table under an `ACCESS EXCLUSIVE` lock, against zero-downtime migrations; the end of a handoff cannot be one
+  anyway (reading a timestamp from text is not immutable).
+- **A command of the operator** for the fill: it was built first, and a step after the deploy is one somebody
+  forgets.
+- **Written by the application**, read only when full: rows of the release before would be left behind.
+- **Marking the operators leakproof** or loosening row level security: a decision of security.
+
+### Consequences
+
+- Every write of a handoff or a work fires a trigger; a save that does not change the links of a work writes
+  nothing in `work_claims`. The triggers read the shape `Codec` gives `data`: a change of that shape changes them.
+- The handoffs somebody wrote in (`writer`, the limit by hour) still read every handoff of the network:
+  containment in a list of messages would need a second side table. Left for another sprint.
+- To go back, run the release before: it ignores the columns, the table and the triggers may stay.
+
+## ADR-147: The search by words cannot enter its GIN index under row level security
+
+- **Date:** 2026-12-29
+- **Status:** **Proposed**. Nothing is changed by it
+- **Context:** The GIN index of `lexical_index.tsv` is not used by the role of the application: `@@`
+  (`ts_match_vq`) is not leakproof, so it cannot enter an index under row level security, also when every other
+  index is dropped. The owner, with no policy, uses it (a rare word: 0.45 ms against 42 ms). The plan is a
+  `Seq Scan` of the rows of every network: in the large network of the measurement 107 908 rows and about
+  0.9 s for a search. A btree led by `network_id` already exists (`lexical_index_area`,
+  `lexical_index_claim`); the planner takes it when a network is a small part of the table and not here, where
+  one network is most of it, so no other btree by `network_id` alone would help.
+
+### Options
+
+1. **Leave it.** The cost grows with the words of all the networks only while the planner prefers the scan.
+2. **A table of words** (`network_id`, word, row id) with a btree, written with `lexical_index`: equality of text
+   is leakproof, so it enters under row level security; no security change. It costs rows and writes (one per
+   distinct word of each text), a backfill, and the ranking has to be written again over it.
+3. **Partition `lexical_index` by network** (hash): the scan reads one partition. It rewrites the table.
+4. **A `SECURITY DEFINER` function** that filters by the network of the setting and then uses the GIN, or
+   marking `ts_match_vq` leakproof. Both are decisions of security: the first moves a barrier into one function,
+   the second needs a superuser and lets an error message or a timing of that function see rows of others.
+
+`btree_gin` with (`network_id`, `tsv`) only narrows to the network, as the btree does: `@@` still does not enter.
+
+### Proposal
+
+Measure option 2 in a sprint of its own before choosing; not option 4 without a review of security.
+
+## ADR-148: A tray keeps the next instant of each of its sources
+
+- **Date:** 2026-12-29
+- **Status:** Accepted by the sprint SPRINT-159; a wrong instant would hide something pending until the hourly
+  check, so a person reviews it. Amends ADR-073 (applying a change)
+- **Context:** A change computed again the sources that follow it and then asked every source that waits for the
+  clock for its next instant, to keep the earliest. For expiring claims that read every active and suspect claim
+  of the areas, for each tray, and nearly any event reaches one of those sources.
+
+### Decision
+
+- **One instant for each source** (PF23), in `pending_trays.next_by_source`; `due_at` stays the earliest, so
+  the poll (ADR-145), `pending` and `pending_verify` read what they read. A change asks again only the sources
+  that follow its type. A source that waits for the clock therefore declares in `events/0` every type after
+  which its next instant may come earlier, not only those that change its items.
+- **The claims by end** (PF24). The warning is one for the network, but in months it is as long as the months it
+  spans: the first claim to end is not always the first to warn. Once one claim is found, the calendar says which
+  later ends would warn before it (the warning depends on the date of the end and keeps its time, and none
+  further than the longest warning can), and the read jumps to the next of them. The pages double from 5 up to
+  500 while nothing ends the search, which is what claims the member does not see cost (PF25). The range is on the columns `valid_until` and `state`, so under
+  row level security it still enters `claims_expiry`.
+- **A column that cannot go stale** (PF26). The release before this one writes the tray without knowing the
+  column, and it may write it with the same `verified_at`, fingerprint and `due_at` while another instant
+  changed, so no comparison with the rest of the row would tell. Each write of this release changes the column
+  (it carries a new id) and a trigger empties it on any update that leaves it as it was. A tray without it asks
+  every source once, at its next change.
+
+### Consequences
+
+- Migration expand only: one nullable column and one trigger on `pending_trays`. To roll back the release,
+  nothing to do: the one before ignores the column and the trigger empties it when it writes.
+- A change that no event tells and that moves an instant earlier is found by the next rebuild or the hourly
+  check, as for the items.
+- A claim the member does not see that ends before the first one seen is still read: a member who sees none
+  reads every claim not yet warned of the areas, in pages that double up to 500. With a warning in months or
+  years, claims on the few later days that may warn earlier are read too, at most a page for each of those days
+  when they are seen.
+- Known and from before: with a warning in months, the instant of a claim not yet in the warning
+  (`end - span`) can already be past, and `came_due?` ignores one that was past when the tray was computed, so
+  that claim is found by the next change or the hourly check.
+
+
+## ADR-149: The reads of one operation share a read only transaction
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-164; it touches the isolation between networks, so a person reviews
+  it. Builds on ADR-031 and ADR-075
+- **Context:** A read outside a unit of work opens a transaction of its own to run as the app role with the
+  network set: `begin`, the setting, the query, the reset and `commit`, five statements for one answer. An
+  operation that reads thirty things does it thirty times.
+
+### Decision
+
+- **A port** (PF38). `Deps.reading(d, fn -> … end)` runs a stretch through the port `ReadGroup`; its Ecto
+  adapter is `Sql.read_only/2`, the one in memory only marks the stretch. One repo (`knowledge`), one network.
+- **Read only, by PostgreSQL** (PF38). The setting that opens the group also sets `transaction_read_only`, in
+  the same statement and before any query: a write inside is refused by the database. A unit of work and the
+  queries across networks, which would change the role or the network of the transaction, are refused by `Sql`.
+- **The same isolation** (PF39). The role, the network and `transaction_read_only` are local to the
+  transaction, so nothing stays in the connection, behind a pooler in transaction mode too. Policies,
+  `TenantGuard` and the reset are the ones of before. A group joins the unit of work or the group of its
+  network, and raises inside those of another. Inside any other transaction of the repo it opens nothing (it
+  would make that one read only). A process started inside it takes its own connection and its own setting.
+- **Nothing outside the server** (PF40). The adapters that call a model, a judge, an embedder, a vault, a
+  webhook, the notifier or the mailer, and the doubles of the tests, first ask
+  `Tejente.Shared.ReadGroup.external!/1`. In the tests it raises, naming the call. In production it only logs a
+  warning: a mistake there holds a connection longer, which is no reason to fail a request that works.
+
+### When to group and when not
+
+Group a stretch that only reads, sends only short queries and whose errors are not caught inside it. Do not
+group:
+
+- anything that writes, also a write made on the way (asking for a tray, the usage of a question, a gap);
+- a stretch with a call outside the server;
+- queries of seconds each: the group holds its connection and has, as a whole, the time limit of one query
+  (15 s), where each read on its own had it;
+- a stretch that goes on after a read fails (a `rescue` with a fallback): the transaction is aborted and every
+  read after it fails;
+- `FOR UPDATE` or an advisory lock of rows to write, which a read only transaction refuses;
+- reads that start processes which read;
+- the repos of `networks` and `accounts`: their reads are sent bare, so a transaction would add statements.
+
+A group is not a picture of one instant: the isolation level stays `READ COMMITTED`.
+
+### Consequences
+
+- Grouped: `search` (retrieval and its notices; the evidence; the rest of the answer), `pending` and the
+  headline of `whoami`, `explore` `to_review` (the review queue, with the search by vectors apart),
+  `list_claims`, `list_pending`, `custody list`, `work search`, `workflow case-search`, `pointer search`,
+  `entity search` and `skill list`.
+- Statements, in the network of 12 areas of `docs/PERFORMANCE.md`: `search` 82 to 42, `review_queue` 96 to 40,
+  `pending` without a tray 243 to 63 and from its tray 146 to 34, the lists 10–71 to 6–19. Reads do not change.
+- An operation that was slow in many short queries could now end at the limit of its group. The review queue
+  and `pending`, the largest, were measured far under it in the large network of the bench.
+- `list_pending` is grouped whole, with its search by vectors of possible answers for at most 20 items: 1.8 s in
+  that network. If it grows, that search goes out of the group, as in the review queue.
+- `pending` with no usable tray (one behind for too long, or sources chosen by the caller) has 15 s for all its
+  reads together, where each one had them: 0.4 s in that network.
+- No migration and no change of the API. To go back, revert: nothing is stored.

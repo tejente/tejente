@@ -2,6 +2,7 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoDocumentStore do
   @moduledoc "Documents in custody: the object in `data`, filter columns beside it."
   @behaviour Tejente.Knowledge.Documents.Domain.DocumentStore
 
+  alias Tejente.Knowledge.Documents.Domain.DocumentRow
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
   @impl true
@@ -47,6 +48,63 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoDocumentStore do
         f[:sha256] && Codec.encode([%{sha256: f[:sha256]}])
       ]
     )
+  end
+
+  # One expansion of `data` for all the fields read of it. `description` and `downloads` only when asked:
+  # they are most of what a document weighs.
+  @impl true
+  def list_rows(reader, f) do
+    rows =
+      Sql.rows(
+        """
+        SELECT d.seq, d.id, d.area, d.status, x.title, x.depositor, x.restricted, x.share_with,
+               x.retain_until, x.tags, x.versions, CASE WHEN $3 THEN x.description END,
+               CASE WHEN $4 THEN x.downloads END
+        FROM knowledge.documents d
+        CROSS JOIN LATERAL jsonb_to_record(d.data->'f') AS x(
+          title text, depositor text, restricted boolean, share_with jsonb, retain_until jsonb,
+          tags jsonb, versions jsonb, description text, downloads jsonb)
+        WHERE d.network_id = $1 AND ($2::text IS NULL OR d.area = $2) AND d.status <> 'retired'
+        """,
+        [Sql.network(reader), f[:area], f[:description] == true, f[:downloads] == true]
+      )
+
+    rows |> Enum.sort_by(&hd/1) |> Enum.map(&row(&1, f))
+  end
+
+  defp row([_seq, id, area, status, title, depositor, restricted, shares, until, tags | rest], f) do
+    [versions, description, downloads] = rest
+    asked = %{description: description, downloads: Codec.decode(downloads) || []}
+
+    struct!(
+      DocumentRow,
+      Map.merge(
+        %{
+          id: id,
+          area: area,
+          status: String.to_existing_atom(status),
+          title: title,
+          depositor: depositor,
+          restricted: restricted == true,
+          share_with: Codec.decode(shares) || [],
+          retain_until: Codec.decode(until),
+          tags: Codec.decode(tags) || [],
+          versions: Codec.decode(versions) || []
+        },
+        Map.take(asked, for({field, true} <- f, field in [:description, :downloads], do: field))
+      )
+    )
+  end
+
+  @impl true
+  def count_active(reader, area) do
+    [[count]] =
+      Sql.rows(
+        "SELECT count(*) FROM knowledge.documents WHERE network_id = $1 AND area = $2 AND status = 'active'",
+        [Sql.network(reader), area]
+      )
+
+    count
   end
 
   @impl true

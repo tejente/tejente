@@ -38,9 +38,11 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
       d.deliveries.purge(tx, DateTime.add(now, -@keep_days, :day))
     end)
 
+    # what is composed, dropped and told below is decided with the configuration of now (PF13)
+    {d, systems} = Deps.deciding(d, & &1.deliveries.due(&1.scope, now))
     run = %{d: d, deadline: System.monotonic_time(:second) + @send_seconds}
     # {system, how many of it were sent in this run}
-    waiting = d.scope |> d.deliveries.due(now) |> Enum.map(&{&1, 0})
+    waiting = Enum.map(systems, &{&1, 0})
 
     result = pump(run, waiting, %{}, %{sent: 0, failed: 0})
     # after the calls, so what was just dropped is told in this run

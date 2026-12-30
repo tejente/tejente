@@ -1,8 +1,8 @@
 ---
 id: SPRINT-163
-title: "The other lists read only their page"
+title: The other lists read only their page
 slug: other-lists-in-database
-status: queue
+status: done
 priority: 31
 created_at: 2026-12-29
 depends_on: [SPRINT-161, SPRINT-162]
@@ -68,10 +68,10 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] For each list, filter, order and visibility, the pages, totals and cursors are those of before — comparison tests.
-- [ ] A page of 20 loads at most 20 whole objects, and the counter of documents none — count tests of the rows decoded.
-- [ ] The filter of keywords of documents still finds title, file name, description and tags — the CU37 tests pass unchanged.
-- [ ] The no-leak battery (ADR-071) passes unchanged.
+- [x] For each list, filter, order and visibility, the pages, totals and cursors are those of before — comparison tests. **Evidence:** `list_answers_test`, saved with the code of `13711af`, in memory and in Postgres, for documents, works, cases, pointers, the counter, `area_usage` and `related_works`; the review compared four more generated worlds. The list of entities is as it was.
+- [x] A page of 20 loads at most 20 whole objects, and the counter of documents none — count tests of the rows decoded. **Evidence:** `list_rows_test` (PF35, PF36): 20 whole objects for each list, and none for the counter.
+- [x] The filter of keywords of documents still finds title, file name, description and tags — the CU37 tests pass unchanged. **Evidence:** no CU37 test is in the diff; passed.
+- [x] The no-leak battery (ADR-071) passes unchanged. **Evidence:** `no_leak_test` is not in the diff; passed.
 
 ## Verificación
 
@@ -93,13 +93,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
+- CI: not run
+- Review: sprint-reviewer: one blocker (the related works of a question with no long word came without title, and the Ask screen failed), fixed in round 1 of 2 with a test of the screen; the executor went through every other place where a light row is used; the orchestrator read the fix, with no second review
+- Merge (commit): none
+- Notes / blockers: Left out, as the plan allows: the list of entities (2 reads, 0.1 s with 5 000). In the large network, pointers 1 358 to 25 ms, works 484 to 185, cases 115 to 14, documents 50 to 40. A page may come shorter if an item changes between the two reads. `--stale`: knowledge 3798, web 1483 and 1165 passed. Not run: S3, CI
+- Start: 2026-12-30T00:03:31+01:00
+- Branch: perf/sql-reads
+- End: 2026-12-30T01:11:38+01:00

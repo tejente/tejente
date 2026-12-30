@@ -1321,6 +1321,16 @@ defmodule Tejente.Knowledge.FollowsTest do
       assert [%{actor: "marta"}] = items(w, "marta")
     end
 
+    test "PF13 a subscription is not ended for what a shared configuration does not know yet" do
+      w = world()
+      workflow!(w)
+      subscribe!(w, "marta", ["case.started"])
+
+      {:ok, _} = SendMails.run(Tejente.Knowledge.Test.OldAccess.shared(w.d))
+
+      assert [%{recipient: "marta"}] = follows(w)
+    end
+
     test "WF40 losing access between the event and the run sends nothing and ends the subscription" do
       w = world()
       workflow!(w, "secret", nil, "marta")

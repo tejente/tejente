@@ -7,6 +7,8 @@ defmodule Tejente.Knowledge.Gaps.Domain.GapStore do
   @type gap :: Tejente.Knowledge.Gaps.Domain.Gap.t()
   @type filter :: %{
           optional(:area) => String.t() | nil,
+          # several areas at once; `[]` matches nothing, without a read
+          optional(:areas) => [String.t()],
           optional(:states) => [atom()],
           optional(:proposal) => String.t(),
           optional(:vector) => boolean()

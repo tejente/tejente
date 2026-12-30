@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
   """
   @behaviour Tejente.Knowledge.Pending.Domain.TrayStore
 
+  alias Tejente.Knowledge.Pending.Domain.Tray
   alias Tejente.Knowledge.Test.InMemory.{Clock, Env, Locks}
 
   # A change with no event of its own is placed after the events there were when it was noted, as the
@@ -39,7 +40,7 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
   def mark_stale(scope, key_id) do
     Env.update_net(scope, fn net ->
       if Map.has_key?(net.trays, key_id),
-        do: put_in(net.trays[key_id].ready, false),
+        do: update_in(net.trays[key_id], &%{&1 | ready: false, next_by_source: nil}),
         else: net
     end)
   end
@@ -141,6 +142,12 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
     if MapSet.member?(dropped, applied + 1),
       do: advance(applied + 1, MapSet.delete(dropped, applied + 1)),
       else: {applied, dropped}
+  end
+
+  @impl true
+  def waiting?(scope, now) do
+    changes(scope, 1) != [] or
+      Enum.any?(list(scope), &(not &1.ready or Tray.came_due?(&1, now)))
   end
 
   @impl true

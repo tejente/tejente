@@ -24,12 +24,11 @@ defmodule Tejente.Knowledge.Pointers.Application.Indexing do
     _, _ -> failed(id)
   end
 
-  @doc "Indexes the active pointers that have no vector (approved before, or whose embedding failed)."
-  @spec backfill(Deps.t(), [Pointer.t()]) :: :ok
-  def backfill(%Deps{} = d, pointers) do
+  @doc "The ids of the pointers that have no vector (approved before, or whose embedding failed)."
+  @spec missing(Deps.t(), [Pointer.t()]) :: [String.t()]
+  def missing(%Deps{} = d, pointers) do
     ids = Enum.map(pointers, & &1.id)
-    for id <- ids -- d.vectors.indexed(d.scope, ids), do: refresh(d, id)
-    :ok
+    ids -- d.vectors.indexed(d.scope, ids)
   end
 
   defp index(d, pointer) do
