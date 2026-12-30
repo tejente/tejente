@@ -8,8 +8,8 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
   @doc "The form, or nil."
   def form(%Deps{} = d, reader, id), do: if(askable?(id), do: d.forms.get(reader, id))
 
-  # no id holds a NUL or bytes that are no text, and Postgres raises when asked for one
-  defp askable?(id),
+  @doc "No id holds a NUL or bytes that are no text, and Postgres raises when asked for one."
+  def askable?(id),
     do: is_binary(id) and String.valid?(id) and not String.contains?(id, <<0>>)
 
   def sees?(d, actor, area_id), do: Context.can_see_area?(d, actor, area_id)
@@ -85,14 +85,19 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
 
   @doc "A submission and its form, for who decides in the area (FM12)."
   def submission!(d, actor, id, reader) do
-    sent = if askable?(id), do: d.forms.get_submission(reader, id)
+    {sent, form} = sent_seen!(d, actor, id, reader)
+    _ = decider!(d, actor, form.id, reader)
+    {sent, form}
+  end
 
+  @doc "A submission and its form, for who sees the area: whether they may read it is asked apart."
+  def sent_seen!(d, actor, id, reader) do
+    sent = if askable?(id), do: d.forms.get_submission(reader, id)
     form = sent && form(d, reader, sent.form_id)
 
     if is_nil(form) or not sees?(d, actor, form.area),
       do: Context.fail!(:not_found, "Submission #{id} not found")
 
-    _ = decider!(d, actor, form.id, reader)
     {sent, form}
   end
 

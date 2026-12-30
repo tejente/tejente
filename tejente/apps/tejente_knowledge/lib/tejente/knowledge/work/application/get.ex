@@ -6,7 +6,9 @@ defmodule Tejente.Knowledge.Work.Application.Get do
   included) and `next_cursor` while there are older ones, which `cursor` asks for.
   It adds `waiting`, `depends_on`, `dependents` (and `waiting_on_hidden`, WK38), only of what the actor sees.
   The work of a phase adds `case` (`id`, `phase`, `branches`, `requires_approval`): what closing it asks for.
+  That of a case a form opened adds `form` (FM47, FM48), with the data only for who may read it.
   """
+  alias Tejente.Knowledge.Forms.Application.Beside
   alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Work.Application.{Support, Waiting}
@@ -31,9 +33,15 @@ defmodule Tejente.Knowledge.Work.Application.Get do
       |> Map.merge(waits)
       |> Map.merge(notes(d, work, cmd))
 
-    case d.closing.asks(d, work) do
+    view =
+      case d.closing.asks(d, work) do
+        nil -> view
+        asks -> Map.put(view, :case, asks)
+      end
+
+    case work.case_id && Beside.of_case(d, actor, work.case_id) do
       nil -> view
-      asks -> Map.put(view, :case, asks)
+      form -> Map.put(view, :form, form)
     end
   end
 

@@ -1,9 +1,10 @@
 defmodule Tejente.Knowledge.Forms.Application.GetSubmission do
   @moduledoc """
-  form submission-get (FM17): one submission with the fields of the version it came with, for who decides in
-  the area. `cmd`: `id`.
+  form submission-get (FM17, FM48): one submission with the fields of the version it came with, for who
+  decides in the area and whoever has a work of the case it opened while that work is open (`Beside`).
+  `cmd`: `id`.
   """
-  alias Tejente.Knowledge.Forms.Application.Support
+  alias Tejente.Knowledge.Forms.Application.{Beside, Support}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -13,7 +14,7 @@ defmodule Tejente.Knowledge.Forms.Application.GetSubmission do
 
   defp get(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
-    {sent, form} = Support.submission!(d, actor, cmd[:id], d.scope)
+    {sent, form} = Beside.readable!(d, actor, cmd[:id], d.scope)
     version = d.forms.get_version(d.scope, form.id, sent.version)
 
     sent
