@@ -78,6 +78,7 @@ path="$server/bin:/usr/bin:/bin"
 [ ! -f "$server/state/nodocker" ] || path="$server/bin"
 env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" \
   TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
+  TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" \
   sh -s <"$server/script" || status=$?
 if [ -n "$cut" ]; then echo "Connection to $host closed by remote host." >&2; exit 255; fi
 exit "$status"

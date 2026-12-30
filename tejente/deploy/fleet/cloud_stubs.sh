@@ -95,7 +95,8 @@ case "$method $path" in
       [ -f "$file" ] || continue
       on="$(jq -r '.droplet_id // empty' "$file")"
       [ -n "$on" ] && [ -f "$cloud/droplets/$on" ] || on=null
-      jq -c --argjson on "$on" '. + {ip: .ip_address, droplet: (if $on == null then null else {id: $on} end)}' "$file"
+      jq -c --argjson on "$on" '. + {ip: .ip_address, region: {slug: .region, name: "Frankfurt 1"},
+        droplet: (if $on == null then null else {id: $on} end)}' "$file"
     done | jq -cs '{reserved_ips: ., links: {}}')"
     if [ -f "$cloud/two_pages" ]; then
       case "$path" in *page=1) all='{"reserved_ips":[],"links":{"pages":{"next":"x"}}}' ;; esac

@@ -2448,6 +2448,17 @@ echo tejente-prod_db >"$S/state/volumes"
 cloud_run c1 "$(printf '%s\n' y shop)" destroy shop
 kept "with a volume of Tejente, nor"
 stand_in_off "$S/state/volumes"
+# with no docker on the PATH, its volumes are looked for on the disk
+touch "$S/state/nodocker"
+mv "$S/bin/docker" "$WORK/docker.was"
+mkdir -p "$S/docker/volumes/tejente-prod_db"
+cloud_run c1 "$(printf '%s\n' y shop)" destroy shop
+kept "with no docker and a volume of Tejente on the disk"
+chmod 000 "$S/docker/volumes"
+cloud_run c1 "$(printf '%s\n' y shop)" destroy shop
+kept "with no docker and volumes that cannot be read"
+chmod 700 "$S/docker/volumes"
+rmdir "$S/docker/volumes/tejente-prod_db"
 cloud_run c1 "$(printf '%s\n' y shop)" destroy shop
 check "with nothing installed there is nothing to back up" "$STATUS:$(droplets):$(many ips)" 0:0:0
 contains "  saying so" "$OUT" "nothing to back up"
@@ -2577,6 +2588,27 @@ touch "$CLOUD/no_ip_list"
 cloud_run c3 shop destroy shop
 kept "a list of reserved IPs that is not answered"
 contains "  is a doubt" "$OUT" "did not say which reserved IPs"
+echo "== a reserved IP on no droplet, when the record does not say the address"
+instance free c4 rc4
+touch "$CLOUD/cut_ip"
+cloud_run c4 "$(droplet_answers '')" create shop
+stand_in_off "$CLOUD/cut_ip"
+jq -c 'del(.droplet_id)' "$CLOUD/ips/$IP" >"$WORK/free.json" && cp "$WORK/free.json" "$CLOUD/ips/$IP"
+cloud_run c4 shop destroy shop
+contains "it is warned of, in the region of the instance" "$OUT" "reserved IPs on no droplet in fra1, which cost money: $IP"
+kept "an address that may be of this instance"
+contains "  and is a doubt" "$OUT" "may be the one of shop"
+touch "$CLOUD/no_ip_list"
+cloud_run c4 shop destroy shop
+kept "a list that is not answered, with no address of the server"
+contains "  is a doubt too" "$OUT" "did not list its reserved IPs"
+stand_in_off "$CLOUD/no_ip_list"
+mkdir "$F/instances/other"
+jq -n --arg ip "$IP" '{name: "other", account: "cloud", address: $ip, step: "done"}' >"$F/instances/other/instance.json"
+git -C "$F" add instances/other && git -C "$F" commit -qm "another instance has that address" && git -C "$F" push -q
+cloud_run c4 shop destroy shop
+check "the address of another instance is not a doubt" "$STATUS:$(droplets):$(many ips)" 0:0:1
+contains "  and shop is destroyed" "$OUT" "shop is destroyed"
 restore
 echo team-0002 >"$CLOUD/uuid"
 cloud_run base "$(printf '%s\n' y shop 'archive anyway')" destroy shop

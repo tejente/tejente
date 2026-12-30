@@ -2327,16 +2327,26 @@ named_firewalls() { # sets FIREWALLS
   # shellcheck disable=SC2016  # variables of jq
   FIREWALLS="$(printf '%s' "$LISTED" | jq -r --arg name "tejente-$name" '.[] | select(.name == $name) | .id' | plain)"
 }
-free_addresses() { # sets FREE
+free_addresses() { # sets FREE; 1: it cannot be told, which is said
   FREE=""
-  list_all server /v2/reserved_ips reserved_ips || {
+  # shellcheck disable=SC2016  # variables of jq
+  { list_all server /v2/reserved_ips reserved_ips &&
+    FREE="$(printf '%s' "$LISTED" | jq -r --arg region "$REGION" '[.[] | select(.droplet == null and .region.slug == $region)
+      | .ip] | join(" ")' 2>/dev/null)"; } || {
+    FREE=""
     warn "DigitalOcean did not list its reserved IPs: see Networking > Reserved IPs for one that $name left, which
 costs money"
-    return 0
+    return 1
   }
-  # shellcheck disable=SC2016  # variables of jq
-  FREE="$(printf '%s' "$LISTED" | jq -r --arg region "$REGION" '[.[] | select(.droplet == null and .region.slug == $region)
-    | .ip] | join(" ")' | plain)"
+  FREE="$(printf '%s' "$FREE" | plain)"
+}
+# whether another instance of the folder has that address in its record: it is then not of this one
+address_of_another() { # <address>
+  for a_record in instances/*/instance.json; do
+    [ -f "$a_record" ] && [ "$a_record" != "instances/$name/instance.json" ] || continue
+    [ "$(jq -r '.address // ""' "$a_record" 2>/dev/null)" != "$1" ] || return 0
+  done
+  return 1
 }
 # the SSH keys that reach root on a new droplet: whoever writes the folder can add one
 show_keys() {
@@ -2844,7 +2854,7 @@ again. If it is of another, give this instance another name"
 does not know. Remove it in the panel (Networking > Firewalls), and run this again$(kept ". Nothing was created")"
   fi
   if [ "$STEP_NAME" = server ] && plan_does create digitalocean_reserved_ip; then
-    free_addresses
+    free_addresses || true
     [ -z "$FREE" ] || warn "there are reserved IPs on no droplet in $REGION, which cost money: $FREE. A run that was
 cut may have left one of them: see Networking > Reserved IPs"
   fi
@@ -3069,6 +3079,12 @@ installed_script() {
     'if command -v docker >/dev/null 2>&1; then' \
     '  volumes="$(docker volume ls -q)" || exit 3' \
     '  case "$volumes" in *tejente-prod_*) exit 0 ;; esac' \
+    'else' \
+    '  V="${TEJENTE_DOCKER_VOLUMES:-/var/lib/docker/volumes}"' \
+    '  if [ -e "$V" ]; then' \
+    '    volumes="$(ls -A "$V")" || exit 3' \
+    '    case "$volumes" in *tejente*) exit 0 ;; esac' \
+    '  fi' \
     'fi' \
     'echo nothing=yes'
   script_end
@@ -3221,9 +3237,24 @@ is released"
     reserved IP: the state does not have them, or DigitalOcean does not show them to this token"
   fi
   if [ -n "$STEP_NAME" ] && [ -z "$removes_address" ]; then
-    free_addresses
+    # with a droplet there was an address: one that this does not remove may go on being billed
+    had_droplet="$droplet_id$UNKNOWN$address"
+    listed_free=yes
+    free_addresses || listed_free=""
     [ -z "$FREE" ] || warn "there are reserved IPs on no droplet in $REGION, which cost money: $FREE. One may be of
 this instance: see Networking > Reserved IPs"
+    if [ -n "$had_droplet" ] && [ -z "$listed_free" ]; then
+      doubt "DigitalOcean did not list its reserved IPs: the one of $name may be left, and costs money"
+    fi
+    # a reserved IP has no name: the record tells them apart, when it has the address or another instance does
+    for ip in $FREE; do
+      if [ -n "$address" ]; then
+        [ "$ip" = "$address" ] || continue
+      elif [ -z "$had_droplet" ] || address_of_another "$ip"; then
+        continue
+      fi
+      doubt "the reserved IP $ip is on no droplet and may be the one of $name: it costs money"
+    done
   fi
   # there is a server to back up when the plan removes it, or one is there that the state does not know
   there="$removes_droplet$UNKNOWN"
