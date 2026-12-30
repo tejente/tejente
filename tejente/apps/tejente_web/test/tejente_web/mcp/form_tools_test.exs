@@ -116,10 +116,10 @@ defmodule TejenteWeb.Mcp.FormToolsTest do
     assert code(w, w.other, %{"action" => "get", "id" => "form_nope"}) == "not_found"
   end
 
-  test "FM19 a refused submit and its log carry none of the data", w do
+  test "FM19 no log carries the data of a submission, at debug either", w do
     id = published(w)
     level = Logger.level()
-    Logger.configure(level: :info)
+    Logger.configure(level: :debug)
     on_exit(fn -> Logger.configure(level: level) end)
 
     log =
@@ -133,10 +133,15 @@ defmodule TejenteWeb.Mcp.FormToolsTest do
         end
 
         ok(w, w.other, %{"action" => "submit", "id" => id, "data" => %{"name" => "Zyxvalue"}})
+        ok(w, w.boss, %{"action" => "submissions", "id" => id})
       end)
 
-    refute log =~ "Zyxvalue"
-    refute log =~ "12345678"
+    Logger.configure(level: level)
+    # the request and its queries are there to be looked at
+    assert log =~ "POST /n/#{w.network}/mcp"
+    assert log =~ "form_submissions"
+
+    for text <- ["Zyxvalue", "12345678", "zyxfield"], do: refute(log =~ text)
   end
 
   test "FM9 an unknown action and a missing argument are said", w do

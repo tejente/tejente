@@ -101,6 +101,8 @@ config :phoenix,
     "pin",
     # XS11: the address of an external system may hold a key
     "address",
+    # FM19 (ADR-150): what a member sends through a form is the `data` argument of the MCP call
+    "data",
     "token",
     "code",
     "code_verifier",

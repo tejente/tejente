@@ -164,7 +164,7 @@ defmodule Tejente.Knowledge.FormsDomainTest do
     end
   end
 
-  test "FM6 a submission is processed, marked as spam or deleted, and deleting removes its data" do
+  test "FM8 a submission is processed, marked as spam or deleted, and deleting removes its data" do
     s =
       Submission.new(%{
         id: "submission_1",

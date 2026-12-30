@@ -5404,6 +5404,14 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   nothing; once removed, what was sent stays until the network is deleted and nobody can read or delete it.
 - The purge of an entity does not look into submissions: they are what somebody sent, not derived from the
   entity, and are removed with `submission-delete`.
-- The MCP endpoint logs no argument. A page that takes a submission has to keep its values out of the
-  parameter logs of Phoenix and LiveView.
+- At the debug level Phoenix logs the parameters of the MCP endpoint, so `data` is one of the
+  `filter_parameters`: the key, wherever it is and in any key that contains it, is written as `[FILTERED]`. A
+  page that takes a submission has to send its values under such a key, or add its own.
+
+### Known limits
+
+- Spam in a suspended network is not purged while it is suspended, since the processes run for active networks
+  only: its data is removed when the network is active again, however long after the 30 days.
+- An agent with an `approve` delegation in the area decides there as anywhere else: it publishes and reads,
+  processes and deletes what was sent.
 

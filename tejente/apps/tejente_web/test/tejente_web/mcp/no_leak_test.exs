@@ -567,20 +567,24 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
         Map.drop(a, ["doors", "guidance"]) == Map.drop(b, ["doors", "guidance"]) and
         Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion)))
 
-  # FM14 (ADR-150): the published form of a discoverable area is listed to every member, with its name and the
-  # area and nothing else; the rest of the list is the same
+  # FM14 (ADR-150): `list` gives every member the published form of a discoverable area, and that only: at most
+  # one more entry per area, the published one of the world by id and name, with nothing else in it. The rest of
+  # the answer, `nextCursor` included, is the same.
+  @listed_forms [
+    %{"area" => "comercial", "id" => "<com_formpub>", "name" => "Zurbaran form"},
+    %{"area" => "direccion", "id" => "<dir_formpub>", "name" => "Narwhal form"}
+  ]
+
   defp only_a_published_form?(
          "form list" <> _,
-         %{"body" => %{"forms" => a}} = x,
-         %{"body" => b} = y
+         %{"body" => %{"forms" => forms} = a} = x,
+         %{"body" => %{"forms" => others} = b} = y
        ) do
-    added = a -- b["forms"]
+    added = forms -- others
 
-    x["error?"] == y["error?"] and a -- added == b["forms"] and
-      Enum.all?(added, fn form ->
-        form["area"] in ~w(comercial direccion) and
-          Map.keys(form) -- ~w(area description id name) == []
-      end)
+    added == Enum.uniq(added) and added -- @listed_forms == [] and forms -- added == others and
+      Map.delete(a, "forms") == Map.delete(b, "forms") and
+      Map.delete(x, "body") == Map.delete(y, "body")
   end
 
   defp only_a_published_form?(_label, _a, _b), do: false
@@ -666,6 +670,43 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
       end)
 
     assert unexpected == [], report(unexpected)
+  end
+
+  # the battery asks by id for the draft of a hidden area only: the published one answers who does not see it,
+  # which is meant (FM13), so what it answers is pinned here instead of compared
+  test "NL1 FM13 the published form of an invisible area gives who sends its fields and nothing else",
+       %{
+         port: port
+       } do
+    w = World.build(port, areas: @all, visibility: @hidden, content: %{fin: :full, nom: :full})
+
+    for {zone, word} <- [fin: "Quetzal", nom: "Ocelot"] do
+      id = w.ids["#{zone}_formpub"]
+
+      assert World.ok(World.as(w, "asker", "form", %{"action" => "get", "id" => id})) == %{
+               "id" => id,
+               "name" => "#{word} form",
+               "fields" => [
+                 %{
+                   "key" => "note",
+                   "label" => "#{word} note",
+                   "type" => "short_text",
+                   "required" => false
+                 }
+               ]
+             }
+
+      submit = %{
+        "action" => "submit",
+        "requestId" => unique("n"),
+        "id" => id,
+        "data" => %{"note" => "n"}
+      }
+
+      sent = World.ok(World.as(w, "asker", "form", submit))
+      assert Enum.sort(Map.keys(sent)) == ~w(formId submissionId submittedAt)
+      assert sent["formId"] == id
+    end
   end
 
   @grant_pictures ["pending diagram", "pending diagram area comercial"]
