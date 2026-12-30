@@ -3,7 +3,7 @@ id: SPRINT-170
 title: "A fleet folder keeps accounts and instances, shared by Git and with no secret"
 slug: fleet-folder
 status: queue
-priority: 35
+priority: 45
 created_at: 2026-12-29
 depends_on: []
 base_branch: dev

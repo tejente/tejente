@@ -3,7 +3,7 @@ id: SPRINT-171
 title: "tejente-fleet creates an instance on a server of your own"
 slug: fleet-own-server
 status: queue
-priority: 34
+priority: 44
 created_at: 2026-12-29
 depends_on: [SPRINT-169, SPRINT-170]
 base_branch: dev

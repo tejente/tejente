@@ -3,7 +3,7 @@ id: SPRINT-169
 title: "tejente makes nightly encrypted backups in another place"
 slug: scheduled-offsite-backups
 status: queue
-priority: 36
+priority: 46
 created_at: 2026-12-29
 depends_on: []
 base_branch: dev

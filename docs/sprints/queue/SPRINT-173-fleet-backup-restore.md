@@ -3,7 +3,7 @@ id: SPRINT-173
 title: "tejente-fleet checks a backup and rebuilds an instance from it"
 slug: fleet-backup-restore
 status: queue
-priority: 32
+priority: 42
 created_at: 2026-12-29
 depends_on: [SPRINT-172]
 base_branch: dev

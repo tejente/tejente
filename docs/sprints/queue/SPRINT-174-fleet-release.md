@@ -3,7 +3,7 @@ id: SPRINT-174
 title: "tejente-fleet is published with each release, with its guide and its real test"
 slug: fleet-release
 status: queue
-priority: 31
+priority: 41
 created_at: 2026-12-29
 depends_on: [SPRINT-173]
 base_branch: dev
