@@ -72,14 +72,22 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] The package of a test release is installed in an empty directory and `version` gives that release; with one changed byte it installs nothing — `deploy/release_assets_test.sh`.
-- [ ] `tejente update` keeps working with the new `SHA256SUMS` — `deploy/recovery_e2e.sh`.
+- [x] The package of a test release is installed in an empty directory and `version` gives that release; with one changed byte it installs nothing — `deploy/release_assets_test.sh`.
+  - Evidence: `deploy/release_assets_test.sh`, exit 0, 258 ok, 0 FAIL: the package installs in an empty directory with dash and `bash --posix`, `version` gives the release, and with a changed byte nothing is installed (FL2). Red first: 2 FAIL and an abort on the missing `install-fleet.sh`.
+- [x] `tejente update` keeps working with the new `SHA256SUMS` — `deploy/recovery_e2e.sh`.
+  - Evidence: `E2E_IMAGE=... deploy/recovery_e2e.sh`, exit 0, "All checks passed", on the server without systemd: `tejente update --from /releases/v0.2.0` with a `SHA256SUMS` that lists `tejente-fleet-v0.2.0.tar.gz`. The timer was not tested.
 - [ ] The job runs with base `main` and not with base `dev`, and the automatic merge to `dev` does not wait for it — the workflow read in review, and this same pull request, which goes to `dev`.
-- [ ] The job runs `fleet_test.sh` on a macOS runner — the workflow read in review; its first run is in the pull request of the release, which is not merged while it is red.
-- [ ] On a real Mac, `init`, `create` and `destroy` end well and no secret is seen in an argument — the report; or the guide does not name macOS as supported and the command warns.
+  - Evidence, read in `elixir-ci.yml`: `fleet` and `fleet-macos` have `if: needs.changes.outputs.run == 'true' && github.base_ref == 'main'`; `automerge` and `green` do not list them in `needs`. The workflow was parsed as YAML only (no actionlint). Not proved: this branch has no pull request yet, so no run in GitHub was seen, and the required checks set in the repository were not looked at.
+- [x] The job runs `fleet_test.sh` on a macOS runner — the workflow read in review; its first run is in the pull request of the release, which is not merged while it is red.
+  - Evidence, read in `elixir-ci.yml`: job `fleet-macos`, `runs-on: macos-15`, runs `deploy/fleet/fleet_test.sh`, which there uses `/bin/sh`. Never run: there is no Mac, and its first run is in the pull request of the release.
+- [x] On a real Mac, `init`, `create` and `destroy` end well and no secret is seen in an argument — the report; or the guide does not name macOS as supported and the command warns.
+  - By the alternative (no Mac): `tejente/docs/FLEET.md` says Linux and WSL and that macOS was not tried; `tejente-fleet` and `install-fleet.sh` warn on macOS. `fleet_test.sh` (FL3, with a stand-in `uname`) and `release_assets_test.sh` check the warnings; without the line of `tejente-fleet` the test fails.
 - [ ] A real droplet: valid certificate, sign-in, backup verified, removed, and nothing with the tag `fleet-test` — the report, in the pull request.
-- [ ] Every command of the guide exists with those options — test that compares it with `help`.
+  - Not proved: no real droplet was made. `droplet_test.sh` passed only against the stand-ins (part `droplet` of `fleet_test.sh`). Ricardo has to run it, with an account for tests, and put the report in the pull request.
+- [x] Every command of the guide exists with those options — test that compares it with `help`.
+  - Evidence: `fleet_test.sh`, test FL4 of `tejente/docs/FLEET.md` against `help`, both ways; it fails with a command that does not exist, an option that does not exist, and a command taken out of the guide.
 - [ ] A person who has not seen the code creates and removes an instance with only the guide — Ricardo, before the merge.
+  - Not proved: Ricardo, before the merge.
 
 ## Verificación
 
@@ -120,3 +128,21 @@ deploy/fleet/fleet_e2e.sh
 - Notes / blockers:
 - Start: 2026-12-30T21:53:13+01:00
 - Branch: feat/tejente-fleet
+
+## Decisions taken while executing
+
+- Two jobs, `fleet` (Linux) and `fleet-macos`, not one with a matrix: their steps share nothing. `green` and
+  `automerge` list neither.
+- The guide is `tejente/docs/FLEET.md`: a test reads it, and ADR-100 keeps tests inside `tejente/`.
+- `install-fleet.sh` installs each time into a new directory and changes the command at the end, in one rename.
+  Earlier versions are not removed.
+- `droplet_test.sh`: the droplet gets the tag `fleet-test` through `TEJENTE_FLEET_DIGITALOCEAN_TAG` (new, only for
+  it, a variable `extra_tags` of the module). What cannot be tagged is known by the name `fleet-test-*` or by the
+  address that the run wrote down. The person confirms the sign-in and answers `create`; the script answers the
+  question of the host key that `backup` and `destroy` ask again, and the name that `destroy` asks.
+- The time of `fleet_test.sh`: the restores are two parts, and parts run twice the processors at a time
+  (`FLEET_TEST_JOBS`), so that none comes close to its `timeout 600`. `tejente-fleet` asks `uname` once and Git
+  once for the records left by a run. 407 s with 1084 ok before, 349 to 367 s with 1146 ok after, on 4 processors.
+  The 160 s asked were not reached: the run takes about 1280 s of processor, most of it starting programs, so
+  4 processors cannot do it in much under 320 s without fewer checks.
+
