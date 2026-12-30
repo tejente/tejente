@@ -1,11 +1,12 @@
 defmodule Tejente.Knowledge.Forms.Application.Publish do
   @moduledoc """
   form publish (FM5, FM7): who decides in the area puts the draft in force, and it also resumes a paused
-  form. An area holds one published or paused form: another is refused naming the one to archive first.
+  form. An area holds one published or paused form: another is refused naming the one to archive first. A
+  draft with a destination is checked against the workflow of the area (FM36).
 
   `cmd`: `request_id`, `id` and `resume: true` to only resume (FM26). Returns `{:ok, %{form_id, state, version}}`.
   """
-  alias Tejente.Knowledge.Forms.Application.Support
+  alias Tejente.Knowledge.Forms.Application.{Destinations, Support}
   alias Tejente.Knowledge.Forms.Domain.{Form, FormVersion}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -34,7 +35,8 @@ defmodule Tejente.Knowledge.Forms.Application.Publish do
       published = put_in_force(d, tx, form, published, actor, at)
       :ok = d.forms.save(tx, published)
       Support.emit(ctx, tx, "FormPublished", published, %{version: published.version})
-      %{form_id: published.id, state: published.state, version: published.version}
+      result = %{form_id: published.id, state: published.state, version: published.version}
+      Destinations.warned(d, tx, result, published, published.version)
     end)
   end
 
@@ -68,6 +70,7 @@ defmodule Tejente.Knowledge.Forms.Application.Publish do
 
   defp put_in_force(d, tx, form, published, actor, at) do
     draft = d.forms.get_version(tx, form.id, form.draft)
+    :ok = Destinations.check!(d, tx, Context.must_area(d, form.area), draft.destination)
     :ok = d.forms.save_version(tx, FormVersion.publish(draft, actor.id, at))
     %{published | name: draft.name, description: draft.description}
   end

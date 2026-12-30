@@ -1,18 +1,18 @@
 defmodule Tejente.Knowledge.Forms.Application.Update do
   @moduledoc """
-  form update (FM6, FM12): `name`, `description`, `fields` and `privacy` change the draft, making one over
+  form update (FM6, FM12): `name`, `description`, `fields`, `privacy` and `destination` change the draft, making one over
   the published version when there is none; who writes in the area does it, and nothing changes for who
   sends until `publish`. `visibility` and `daily_limit` belong to the form and count at once: only who
   decides changes them.
 
   `cmd`: `request_id`, `id` and what changes. Returns `{:ok, %{form_id, state, draft_version}}`.
   """
-  alias Tejente.Knowledge.Forms.Application.Support
+  alias Tejente.Knowledge.Forms.Application.{Destinations, Support}
   alias Tejente.Knowledge.Forms.Domain.{Form, FormVersion}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
-  @content [:name, :description, :privacy, :fields]
+  @content [:name, :description, :privacy, :fields, :destination]
   @settings [:visibility, :daily_limit]
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
@@ -34,7 +34,7 @@ defmodule Tejente.Knowledge.Forms.Application.Update do
       do:
         Context.fail!(
           :invalid_input,
-          "update needs something to change: name, description, fields, privacy, visibility or dailyLimit"
+          "update needs something to change: name, description, fields, privacy, destination, visibility or dailyLimit"
         )
 
     ctx = Context.new(d, actor)
@@ -47,7 +47,10 @@ defmodule Tejente.Knowledge.Forms.Application.Update do
       :ok = d.forms.save(tx, form)
       type = if content == %{}, do: "FormSettingsChanged", else: "FormUpdated"
       Support.emit(ctx, tx, type, form, Context.compact(%{version: form.draft}))
-      Context.compact(%{form_id: form.id, state: form.state, draft_version: form.draft})
+      result =
+        Context.compact(%{form_id: form.id, state: form.state, draft_version: form.draft})
+
+      Destinations.warned(d, tx, result, form, form.draft || form.version)
     end)
   end
 

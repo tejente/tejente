@@ -163,6 +163,7 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
         description: v.description,
         privacy: v.privacy,
         fields: fields_view(v.fields),
+        destination: v.destination,
         author: v.author,
         created_at: v.created_at,
         published_by: v.published_by,

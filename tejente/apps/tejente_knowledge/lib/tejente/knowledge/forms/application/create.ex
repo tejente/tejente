@@ -1,9 +1,10 @@
 defmodule Tejente.Knowledge.Forms.Application.Create do
   @moduledoc """
   form create (FM9, FM15): who writes in an area prepares a form there, a draft. `copy_of` starts from the
-  name, texts and fields of another form of an area the actor sees; no submission is copied.
+  name, texts and fields of another form of an area the actor sees; no submission is copied, and a copy
+  into another area has no destination (FM37).
 
-  `cmd`: `request_id`, `area`, `name`, `fields`, `description`, `privacy`, `copy_of`. Returns
+  `cmd`: `request_id`, `area`, `name`, `fields`, `description`, `privacy`, `destination`, `copy_of`. Returns
   `{:ok, %{form_id, area, state}}`.
   """
   alias Tejente.Knowledge.Forms.Application.Support
@@ -11,7 +12,7 @@ defmodule Tejente.Knowledge.Forms.Application.Create do
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
-  @content [:name, :description, :privacy, :fields]
+  @content [:name, :description, :privacy, :fields, :destination]
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, _opts \\ %{}) do
@@ -25,7 +26,7 @@ defmodule Tejente.Knowledge.Forms.Application.Create do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     area = area!(d, actor, cmd[:area])
-    base = base(d, actor, cmd[:copy_of])
+    base = base(d, actor, cmd[:copy_of], area.id)
     changes = cmd |> Map.take(@content) |> Context.compact()
     ctx = Context.new(d, actor)
 
@@ -69,12 +70,13 @@ defmodule Tejente.Knowledge.Forms.Application.Create do
     Context.must_area(d, id)
   end
 
-  defp base(_d, _actor, nil), do: %{}
+  defp base(_d, _actor, nil, _area), do: %{}
 
   # what the published version says, or the draft of a form never published
-  defp base(d, actor, id) do
+  defp base(d, actor, id, area) do
     source = Support.seen!(d, actor, id, d.scope)
     version = d.forms.get_version(d.scope, source.id, source.version || source.draft)
-    Map.take(version, @content)
+    content = Map.take(version, @content)
+    if source.area == area, do: content, else: Map.delete(content, :destination)
   end
 end

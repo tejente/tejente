@@ -1,9 +1,9 @@
 defmodule Tejente.Knowledge.Forms.Domain.FormVersion do
   @moduledoc """
-  A version of a form (FM6): its name, description, fields and privacy text. A `draft` is edited in place;
+  A version of a form (FM6): its name, description, fields, privacy text and destination (FM35). A `draft` is edited in place;
   once `published` it never changes, and each submission keeps the number it came with. Pure.
   """
-  alias Tejente.Knowledge.Forms.Domain.Field
+  alias Tejente.Knowledge.Forms.Domain.{Destination, Field}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @enforce_keys [:form_id, :number, :area, :author, :created_at]
@@ -18,6 +18,7 @@ defmodule Tejente.Knowledge.Forms.Domain.FormVersion do
     :created_at,
     :published_by,
     :published_at,
+    :destination,
     fields: [],
     state: :draft
   ]
@@ -39,7 +40,8 @@ defmodule Tejente.Knowledge.Forms.Domain.FormVersion do
 
     if is_nil(texts.name), do: throw({:invalid, "A form needs a name"})
 
-    with {:ok, fields} <- fields(changes[:fields], Map.get(base, :fields)) do
+    with {:ok, fields} <- fields(changes[:fields], Map.get(base, :fields)),
+         {:ok, destination} <- destination(base, changes, fields) do
       {:ok,
        struct!(
          __MODULE__,
@@ -49,7 +51,8 @@ defmodule Tejente.Knowledge.Forms.Domain.FormVersion do
            area: attrs.area,
            author: attrs.by,
            created_at: attrs.at,
-           fields: fields
+           fields: fields,
+           destination: destination
          })
        )}
     end
@@ -59,6 +62,12 @@ defmodule Tejente.Knowledge.Forms.Domain.FormVersion do
 
   def publish(%__MODULE__{} = v, by, at),
     do: %{v | state: :published, published_by: by, published_at: at}
+
+  # what `changes` does not name is kept, and checked again over the fields that are left
+  defp destination(base, changes, fields) do
+    raw = Map.get(changes, :destination, Map.get(base, :destination))
+    Destination.validate(raw, fields)
+  end
 
   defp fields(nil, [_ | _] = kept), do: {:ok, kept}
   defp fields(raw, _kept), do: Field.validate(raw)

@@ -38,6 +38,7 @@ defmodule Tejente.Knowledge.Forms.Application.Get do
       description: shown.description,
       privacy: shown.privacy,
       fields: Support.fields_view(shown.fields),
+      destination: shown.destination,
       version: form.version,
       draft_version: form.draft,
       visibility: form.visibility,
