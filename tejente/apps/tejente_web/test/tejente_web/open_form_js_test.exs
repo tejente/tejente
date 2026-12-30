@@ -86,6 +86,12 @@ defmodule TejenteWeb.OpenFormJsTest do
     answer = reply(409, {error: "form_changed", message: "CHANGED", html: "FORM v2", focus: null})
     await press()
     out.changed = state()
+    const before = {field: focusable.focused, message: message.focused}
+    answer = reply(422, {error: "invalid", message: "CHECK", html: "FORM v3", focus: "field-name"})
+    await press()
+    out.wrong = {
+      ...state(), field: focusable.focused - before.field, taken: message.focused - before.message
+    }
     answer = reply(200, {html: "RECEIVED"})
     await press()
     out.received = state()
@@ -120,6 +126,8 @@ defmodule TejenteWeb.OpenFormJsTest do
     end
 
     assert %{"page" => "FORM v2", "message" => "CHANGED"} = out["changed"]
+    # the first wrong field keeps the focus, and the message is said without taking it
+    assert %{"page" => "FORM v3", "message" => "CHECK", "field" => 1, "taken" => 0} = out["wrong"]
     assert %{"page" => "RECEIVED", "message" => ""} = out["received"]
 
     assert out["body"] == %{

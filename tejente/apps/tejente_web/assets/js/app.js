@@ -52,7 +52,9 @@ window.addEventListener("tejente:copy", event => {
 })
 
 // the server moves the focus to what needs it, such as the first field of a form that is wrong (FM34)
-window.addEventListener("phx:focus", event => document.getElementById(event.detail.id)?.focus())
+// a frame later: after a submit, LiveView gives the focus back to the button once the reply is applied
+window.addEventListener("phx:focus", event =>
+  requestAnimationFrame(() => document.getElementById(event.detail.id)?.focus()))
 
 // the forms of the onboarding that create an account or an invitation
 submitOnce(document, window)

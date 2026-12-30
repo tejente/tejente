@@ -8,10 +8,11 @@ const message = document.getElementById("open-form-message")
 const post = poster()
 const answerOf = answerReader(root)
 
-const say = text => {
+// announced by its role; it takes the focus unless a wrong field keeps it
+const say = (text, focus = true) => {
   message.textContent = text
   message.hidden = !text
-  if (text) message.focus()
+  if (text && focus) message.focus()
 }
 
 // `#<network>.<token>`; anything else is not a link to a form.
@@ -64,7 +65,7 @@ const bind = (request, form) => {
     // a form that changed or a field that is wrong comes drawn again, with what was written
     if (answer.html) show(request, answer.html, answer.focus)
     else button.disabled = false
-    say(answer.message)
+    say(answer.message, !(answer.html && answer.focus))
   })
 }
 
