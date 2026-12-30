@@ -127,7 +127,13 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(200, {"firewalls": every("firewalls"), "links": {}})
 
     def all_ips(self, query, body):
-        found = [{"ip": name, "droplet": None, "region": {"slug": "fra1"}} for name in os.listdir(path("ips"))]
+        found = []
+        for name in os.listdir(path("ips")):
+            droplet = read("ips", name)["droplet_id"]
+            if droplet is not None and read("droplets", droplet) is None:
+                droplet = None
+            on = None if droplet is None else {"id": int(droplet)}
+            found.append({"ip": name, "droplet": on, "region": {"slug": "fra1"}})
         self.answer(200, {"reserved_ips": found, "links": {}})
 
     def keys(self, query, body):

@@ -58,6 +58,7 @@ done
 case "$url" in "$api"/v2/*) ;; *) echo "REAL ADDRESS: $url" >>"$cloud/leaked"; echo "curl: (7) refused" >&2; exit 7 ;; esac
 path="${url#"$api"}"
 answer() { printf '%s\n%s' "$2" "$1"; exit 0; }
+[ ! -f "$cloud/outage" ] || case "$url" in */v2/droplets*) exit 7 ;; esac
 who=unknown
 [ "$token" != "$server_token" ] || who=server
 [ "$token" != "$dns_token" ] || who=dns
@@ -87,7 +88,20 @@ case "$method $path" in
     [ -n "$on" ] && [ -f "$cloud/droplets/$on" ] || answer 200 '{"reserved_ip":{"droplet":null}}'
     answer 200 "{\"reserved_ip\":{\"droplet\":{\"id\":$on}}}"
     ;;
-  "GET /v2/reserved_ips"*) answer 200 "$(list reserved_ips "$cloud/ips")" ;;
+  "GET /v2/reserved_ips"*)
+    [ ! -f "$cloud/no_ip_list" ] || answer 500 '{"message":"Server Error"}'
+    # an address is on a droplet while that droplet is there; in two pages when the test asks
+    all="$(for file in "$cloud"/ips/*; do
+      [ -f "$file" ] || continue
+      on="$(jq -r '.droplet_id // empty' "$file")"
+      [ -n "$on" ] && [ -f "$cloud/droplets/$on" ] || on=null
+      jq -c --argjson on "$on" '. + {ip: .ip_address, droplet: (if $on == null then null else {id: $on} end)}' "$file"
+    done | jq -cs '{reserved_ips: ., links: {}}')"
+    if [ -f "$cloud/two_pages" ]; then
+      case "$path" in *page=1) all='{"reserved_ips":[],"links":{"pages":{"next":"x"}}}' ;; esac
+    fi
+    answer 200 "$all"
+    ;;
   "GET /v2/account/keys"*) answer 200 "$(jq -cs '{ssh_keys: ., links: {}}' "$cloud/keys")" ;;
   "POST /v2/account/keys"*)
     printf '%s' "$body" | jq -r .public_key >"$cloud/key.pub"
@@ -102,6 +116,7 @@ case "$method $path" in
     case "$query" in
       name=*) filter='.name == $v' ;;
       tag_name=*) filter='.tags | index($v) != null' ;;
+      per_page=*) filter=true ;;
       *) answer 422 '{}' ;;
     esac
     answer 200 "$(list droplets "$cloud/droplets" | jq -c --arg v "$value" ".droplets |= map(select($filter))")"
@@ -193,7 +208,7 @@ case "$action" in
     for address in $(printf '%s' "$state" | jq -r 'keys[]'); do
       object="$(printf '%s' "$state" | jq -c --arg a "$address" '.[$a]')"
       id="$(printf '%s' "$object" | jq -r .id)"
-      [ ! -f "$cloud/$(place "$address")/$id" ] ||
+      [ ! -f "$cloud/$(place "$address")/$id" ] || { [ "$module" = dns ] && [ -z "$(ls "$cloud/domains")" ]; } ||
         kept="$(printf '%s' "$kept" | jq -c --arg a "$address" --argjson o "$object" '.[$a] = $o')"
     done
     wanted="digitalocean_droplet.server digitalocean_reserved_ip.server digitalocean_firewall.server"
@@ -228,6 +243,7 @@ case "$action" in
   show) base64 -d "$file" | jq -c .plan ;;
   apply)
     echo "$module" >>"$cloud/applies"
+    [ ! -f "$cloud/outage_after_apply" ] || : >"$cloud/outage"
     [ ! -f "$cloud/fail_apply_$module" ] || fail "the API said no"
     plan="$(base64 -d "$file")"
     state="$(printf '%s' "$plan" | jq -c .state)"
@@ -237,6 +253,8 @@ case "$action" in
       after="$(printf '%s' "$change" | jq -c .after)"
       id="$(printf '%s' "$change" | jq -r '.before.id // empty')"
       if [ "$what" = delete ]; then
+        # all but the droplet goes, and the apply fails
+        case "$address" in *droplet*) [ ! -f "$cloud/fail_keeping_droplet" ] || continue ;; esac
         mv "$cloud/$(place "$address")/$id" "$cloud/gone/$(place "$address")-$id"
         state="$(printf '%s' "$state" | jq -c --arg a "$address" 'del(.[$a])')"
       else
@@ -255,19 +273,23 @@ case "$action" in
           *record*) object="$(printf '%s' "$object" | jq -c '. + {fqdn: (if .name == "@" then .domain else .name + "." + .domain end)}')" ;;
         esac
         printf '%s\n' "$object" >"$cloud/$(place "$address")/$id"
-        if [ -f "$cloud/slow" ]; then
-          : >"$cloud/in_apply"
-          sleep 3
-          echo "$address: Still creating..."
-          echo "$address: Creation complete"
-        fi
+        # cut before the state has the reserved address
+        case "$address" in *reserved_ip*) [ ! -f "$cloud/cut_ip" ] || { echo "connection lost" >&2; exit 1; } ;; esac
         # cut after the droplet was made and before the state said so
         [ ! -f "$cloud/cut_after_droplet" ] || { echo "connection lost" >&2; exit 1; }
         state="$(printf '%s' "$state" | jq -c --arg a "$address" --argjson o "$object" '.[$a] = $o')"
       fi
+      # a slow apply: the tests send their signal now, and it goes on talking to a terminal that may be closed
+      if [ -z "${slept:-}" ] && { [ -f "$cloud/slow" ] || [ -f "$cloud/slow_delete_$module" ]; }; then
+        slept=yes
+        : >"$cloud/in_apply"
+        sleep 1
+      fi
+      [ ! -f "$cloud/slow" ] && [ ! -f "$cloud/slow_delete_$module" ] || echo "$address: Still busy..."
       save "$state"
       [ ! -f "$cloud/fail_after_droplet" ] || fail "the API said no after the droplet"
     done
+    [ "$module" != server ] || [ ! -f "$cloud/fail_keeping_droplet" ] || fail "the API said no to the droplet"
     ;;
   output) printf '%s' "$state" | jq -rj '.["digitalocean_reserved_ip.server"].ip_address // ""' ;;
   *) fail "the stand-in does not take $action" ;;
@@ -310,11 +332,23 @@ cloud_account() { # <computer> <name> [dns token]
   [ "$STATUS" = 0 ] || { echo "FAIL the account $2: $OUT"; failed=1; }
 }
 new_fleet_of_droplets() { # <computer> [dns token]: F its folder and FB its remote
-  computer "$1"
   F="$WORK/$1/fleet" FB="$WORK/$1.git"
+  if [ $# -eq 1 ] && [ -d "$WORK/template" ]; then
+    mkdir -p "$WORK/$1"
+    cp -a "$WORK/template/home" "$WORK/template/fleet" "$WORK/$1/"
+    cp -a "$WORK/template/remote.git" "$FB"
+    git -C "$F" remote set-url origin "$FB"
+    return 0
+  fi
+  computer "$1"
   git init -q --bare "$FB"
   git clone -q "$FB" "$F" 2>/dev/null
   cloud_account "$1" cloud "${2-$DNS_TOKEN}"
+  [ $# -ne 1 ] || {
+    mkdir "$WORK/template"
+    cp -a "$WORK/$1/home" "$F" "$WORK/template/"
+    cp -a "$FB" "$WORK/template/remote.git"
+  }
 }
 new_droplet_server() { # <name of the stand-in> <domain>: the server that the reserved address leads to
   new_server "$1" "$IP"

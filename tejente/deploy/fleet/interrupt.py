@@ -3,13 +3,14 @@
 its whole process group once a file or a non-empty directory is there: what Ctrl-C or a closed terminal do, for the
 tests of tejente-fleet.
 
-    interrupt.py <INT|TERM|HUP> <path to wait for> <command>...
+    interrupt.py <INT|TERM|HUP|QUIT> <path to wait for> <command>...
 
 With HUP what the command writes has no reader any more when the signal arrives, as with a terminal that closed.
 Prints the output and then `exit <status>`. Only the group that it made is signalled.
 """
 
 import os
+import resource
 import signal
 import subprocess
 import sys
@@ -20,7 +21,9 @@ name, marker, command = sys.argv[1], sys.argv[2], sys.argv[3:]
 
 def foreground():
     os.setsid()
-    for number in (signal.SIGINT, signal.SIGHUP, signal.SIGPIPE, signal.SIGTERM):
+    # QUIT dumps core: nothing is written
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    for number in (signal.SIGINT, signal.SIGHUP, signal.SIGPIPE, signal.SIGTERM, signal.SIGQUIT):
         signal.signal(number, signal.SIG_DFL)
 
 
@@ -40,7 +43,7 @@ with open(marker + ".output", "w+b") as output:
             break
         time.sleep(0.1)
     if process.poll() is None:
-        time.sleep(1)
+        time.sleep(0.2)
         if hang_up:
             process.stdout.close()
             process.stderr.close()

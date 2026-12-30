@@ -199,6 +199,7 @@ STUB
   cat >"$S/bin/docker" <<'STUB'
 #!/bin/sh
 case "$1" in
+  volume) [ ! -f "$SERVER/state/volumes" ] || cat "$SERVER/state/volumes" ;;
   ps)
     [ ! -f "$SERVER/state/dockerdown" ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
     [ -f "$SERVER/state/stopped" ] || printf 'a\nb\nc\n'
