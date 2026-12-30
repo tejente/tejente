@@ -285,7 +285,7 @@ defmodule TejenteWeb.FormFillLive do
     <header class="cj-form-head">
       <h1 class="cj-page-title cj-form-text">{@form.name}</h1>
       <p :if={@form[:description]} id="form-description" class="cj-page-intro cj-form-text">
-        {@form.description}
+        <span class="cj-form-lines">{@form.description}</span>
       </p>
     </header>
     <Cajetin.notice :if={@changed} id="form-changed" kind={:warn}>
@@ -308,7 +308,9 @@ defmodule TejenteWeb.FormFillLive do
         value={@typed.values[field.key]}
         error={@errors[field.key]}
       />
-      <p :if={@form[:privacy]} id="form-privacy" class="cj-small cj-form-text">{@form.privacy}</p>
+      <p :if={@form[:privacy]} id="form-privacy" class="cj-small cj-form-text">
+        <span class="cj-form-lines">{@form.privacy}</span>
+      </p>
       <div class="cj-actions">
         <button
           type="submit"

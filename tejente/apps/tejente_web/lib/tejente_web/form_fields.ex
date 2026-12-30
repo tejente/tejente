@@ -38,7 +38,9 @@ defmodule TejenteWeb.FormFields do
         {@field.label}
         <span :if={@field.required} class="cj-required">({gettext("required")})</span>
       </label>
-      <p :if={@field[:help]} id={@id <> "-help"} class="cj-hint cj-form-text">{@field.help}</p>
+      <p :if={@field[:help]} id={@id <> "-help"} class="cj-hint cj-form-text">
+        <span class="cj-form-lines">{@field.help}</span>
+      </p>
       <.control
         type={@field.type}
         id={@id}

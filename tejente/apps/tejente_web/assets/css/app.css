@@ -175,6 +175,8 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 /* A quiet button that is a link has no background: it must not inherit the white of solid buttons. */
 .cj a.cj-btn-quiet { color: var(--cj-action); }
 .cj a.cj-btn-quiet:hover { color: var(--cj-action-hover); }
+.cj a.cj-btn-ghost { color: var(--cj-action); }
+.cj a.cj-btn-ghost:hover { color: var(--cj-action-hover); }
 .cj-btn[disabled], .cj-btn[aria-disabled="true"] { background: #9aa4b2; cursor: not-allowed; }
 .cj-btn-quiet { background: transparent; color: var(--cj-action); text-decoration: underline; padding: 0; height: 44px; }
 .cj-btn-quiet:hover { background: transparent; color: var(--cj-action-hover); }
@@ -677,6 +679,7 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-filter-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .cj-filter-bar .cj-field { flex: 1 1 150px; gap: 4px; font-size: 14px; }
 .cj-filter-bar .cj-field select { min-height: 44px; padding: 0 10px; }
+.cj-filter-bar .cj-field input[type="date"] { box-sizing: border-box; height: 44px; min-height: 44px; padding: 0 10px; }
 .cj-count-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 32px; }
 .cj a.cj-filter-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; border: 1px solid var(--cj-ink); background: #fff; padding: 2px 8px; font-size: 13px; color: var(--cj-ink); text-decoration: none; }
 .cj a.cj-filter-chip:hover { background: var(--cj-selected); }
@@ -870,16 +873,16 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-secret { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .cj-wrap { overflow-wrap: anywhere; }
 
-/* Forms (FM34): long words and addresses wrap, so nothing overflows at 390 px; what people wrote keeps its lines. */
+/* Forms (FM34): long words and addresses wrap, so nothing overflows at 390 px; what people wrote keeps its lines, in a span with nothing of the template in it. */
 .cj-form-page { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 720px; margin: 0 auto; }
 .cj-form-head { display: flex; flex-direction: column; gap: 6px; }
 .cj-form-title { margin: 0; font-size: 18px; font-weight: 700; }
-.cj-form-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
-.cj-form-text code { white-space: normal; }
+.cj-form-text { margin: 0; overflow-wrap: anywhere; }
+.cj-form-lines { white-space: pre-line; }
 .cj-form-field input, .cj-form-field textarea, .cj-form-field select { width: 100%; box-sizing: border-box; }
 .cj-required { font-weight: 400; font-size: 13px; }
-.cj-form-row { grid-template-columns: minmax(0, 1fr); }
-.cj-form-row a { display: flex; align-items: center; min-height: 44px; }
+.cj-entry-row { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.cj-entry-row a { display: flex; align-items: center; min-height: 44px; }
 .cj-form-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .cj-form-values { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 .cj-form-values dd { margin: 0; }

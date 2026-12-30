@@ -2,7 +2,7 @@
   <p id="open-form-network" class="cj-label cj-form-text">{@network_name.name}</p>
   <h1 class="cj-page-title cj-form-text">{@view.name}</h1>
   <p :if={@view[:description]} id="form-description" class="cj-page-intro cj-form-text">
-    {@view.description}
+    <span class="cj-form-lines">{@view.description}</span>
   </p>
 </header>
 <p :if={@view[:full_until]} id="open-form-full" class="cj-notice cj-warn" role="status">
@@ -27,7 +27,9 @@
   />
   <div id="form-privacy" class="cj-small">
     <p class="cj-label">{gettext("About your data")}</p>
-    <p class="cj-form-text">{@view[:privacy] || default_privacy(@network_name.name)}</p>
+    <p class="cj-form-text">
+      <span class="cj-form-lines">{@view[:privacy] || default_privacy(@network_name.name)}</span>
+    </p>
   </div>
   <div class="cj-actions">
     <button type="submit" class="cj-btn">{gettext("Send")}</button>

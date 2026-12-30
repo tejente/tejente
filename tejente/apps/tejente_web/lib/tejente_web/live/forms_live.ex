@@ -547,11 +547,13 @@ defmodule TejenteWeb.FormsLive do
     <section :if={@fill != []} id="forms-fill" class="cj-card" aria-labelledby="forms-fill-title">
       <h2 id="forms-fill-title" class="cj-key-header">{gettext("Forms to fill in")}</h2>
       <ul class="cj-today-list">
-        <li :for={form <- @fill} id={"fill-#{form.id}"} class="cj-key-row cj-form-row">
+        <li :for={form <- @fill} id={"fill-#{form.id}"} class="cj-key-row cj-entry-row">
           <p class="cj-today-title cj-form-text">
             <.link navigate={~p"/n/#{@network}/forms/#{form.id}"}>{form.name}</.link>
           </p>
-          <p :if={form[:description]} class="cj-today-text cj-form-text">{form.description}</p>
+          <p :if={form[:description]} class="cj-today-text cj-form-text">
+            <span class="cj-form-lines">{form.description}</span>
+          </p>
         </li>
       </ul>
     </section>
@@ -564,7 +566,7 @@ defmodule TejenteWeb.FormsLive do
     >
       <h2 id="forms-managed-title" class="cj-key-header">{gettext("Forms you manage")}</h2>
       <ul class="cj-today-list">
-        <li :for={form <- @managed} id={"managed-#{form.id}"} class="cj-key-row cj-form-row">
+        <li :for={form <- @managed} id={"managed-#{form.id}"} class="cj-key-row cj-entry-row">
           <p class="cj-today-title cj-form-text">
             <.link patch={here(@network, %{"form" => form.id})}>{form.name}</.link>
           </p>
@@ -840,7 +842,7 @@ defmodule TejenteWeb.FormsLive do
     <dl :if={@sent[:data]} class="cj-form-values">
       <div :for={field <- @fields}>
         <dt class="cj-label">{field.label}</dt>
-        <dd class="cj-form-value">{FormInput.show(@sent.data.values[field.key])}</dd>
+        <dd class="cj-form-value">{FormInput.show(@sent.data.values[field.key], field.type)}</dd>
       </div>
     </dl>
     <div :if={not @read_only and @sent.state != :deleted} class="cj-actions">

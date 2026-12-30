@@ -52,7 +52,7 @@ defmodule TejenteWeb.FormLinks do
         <p :if={@desk.links == []} id="no-links">{gettext("It has no open link.")}</p>
       </div>
       <ul :if={@desk.links != []} class="cj-today-list">
-        <li :for={link <- @desk.links} id={"link-#{link.id}"} class="cj-key-row cj-form-row">
+        <li :for={link <- @desk.links} id={"link-#{link.id}"} class="cj-key-row cj-entry-row">
           <p class="cj-today-title cj-form-text">{link.name}</p>
           <p class="cj-small cj-form-meta">
             <.state_mark state={link.state} />
