@@ -119,6 +119,17 @@ defmodule TejenteWeb.Mcp.AdminToolsTest do
              })
   end
 
+  test "AR1 a new area id of more than 200 characters is refused, naming the limit", %{call: call} do
+    assert %{error?: true, body: %{"error" => %{"message" => message}}} =
+             call.("admin", "manage_areas", %{
+               "action" => "create",
+               "id" => String.duplicate("a", 201),
+               "owner" => "role:writer"
+             })
+
+    assert message =~ "200"
+  end
+
   test "MAN10 a bad owner says how a role is written", %{call: call} do
     assert %{error?: true, body: %{"error" => %{"code" => "invalid_owner", "message" => message}}} =
              call.("admin", "manage_areas", %{

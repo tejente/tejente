@@ -182,6 +182,9 @@ defmodule TejenteWeb.Mcp.AdminErrors do
 
   def render(:invalid_id), do: {"invalid_id", "The area id must be a slug (a-z, 0-9, -)."}
 
+  def render(:id_too_long),
+    do: {"id_too_long", "The id of a new area has at most 200 characters."}
+
   def render(:reserved_id),
     do: {"reserved_id", "That area id was retired and is reserved for ever."}
 
