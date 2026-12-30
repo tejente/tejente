@@ -35,7 +35,7 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
   fi
   status=0 pids=()
   for shell in dash bash; do
-    for part in base safety recovery create; do
+    for part in base safety recovery create corrections; do
       under="$shell"
       [ "$shell" != bash ] || under="bash --posix"
       SHELL_UNDER_TEST="$under" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
@@ -1475,7 +1475,7 @@ fi
 
 # ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
 
-if [ "$PART" = create ]; then
+if [ "$PART" = create ] || [ "$PART" = corrections ]; then
 # shellcheck source-path=SCRIPTDIR source=server_stubs.sh
 . "$FLEET_DIR/server_stubs.sh"
 mkdir "$WORK/age"
@@ -1507,7 +1507,8 @@ answers() { # <address> <user> <domain> [more]...
   shift 3
   printf '%s\n' "$address" "$user" "$domain" "$EMAIL" "$OR_KEY" hetzner backblaze y y "$@"
 }
-resume() { printf '%s\n' "$OR_KEY" "$@"; }
+# of a later one: yes to the server shown, the key when nothing is installed yet, then whatever follows
+resume() { printf '%s\n' y "$OR_KEY" "$@"; }
 do_create() { # <name> <input>
   run c "$F" "$2
 ." create "$1"
@@ -1530,6 +1531,9 @@ times_in() { grep -cF -- "$2" <<<"$1" || true; }
 
 new_fleet_of_servers c
 
+fi
+
+if [ "$PART" = create ]; then
 echo "== create, from a clean server"
 new_server one 192.0.2.10
 ONE="$S"
@@ -1601,27 +1605,27 @@ check "the services do not get healthy: it stops at the installation" "$STATUS:$
 env_two="$(sha256sum "$S/opt/.env" | cut -c1-64)"
 rm "$S/state/fail_start"
 echo after >"$S/state/cut_install"
-do_create blog ''
+do_create blog y
 check "cut after installing: run again, it asks for no key" "$STATUS:$(field_of blog step)" 1:domain
 rm "$S/state/cut_install"
 echo after >"$S/state/cut_password"
-do_create blog ''
+do_create blog y
 check "cut before showing: nothing was shown" "$STATUS:$(field_of blog step):$(times_in "$OUT" AGE-SECRET-KEY-)" 1:recovery:0
 rm "$S/state/cut_password"
-do_create blog $'no'
+do_create blog $'y\nno'
 check "shown and not stored: it stops, and the step is not recorded" "$STATUS:$(field_of blog step)" 1:recovery
 shown="$(password_of "$S")"
 check "  having shown it" "$(times_in "$OUT" "$shown")" 1
 echo before >"$S/state/cut_backups"
-do_create blog $'yes'
+do_create blog $'y\nyes'
 check "cut at the backups, after it was stored" "$STATUS:$(field_of blog step)" 1:shown
 contains "  it was shown again, having not been confirmed" "$OUT" "$shown"
 echo after >"$S/state/cut_backups"
-do_create blog ''
+do_create blog y
 check "cut after the backups" "$STATUS:$(field_of blog step)" 1:shown
 lacks "  and what was stored is not shown again" "$OUT" "$shown"
 rm "$S/state/cut_backups"
-do_create blog ''
+do_create blog y
 check "run again, it ends" "$STATUS:$(field_of blog step)" 0:done
 [ "$STATUS" = 0 ] || echo "$OUT"
 check "  installed once, with the same .env byte for byte" \
@@ -1638,7 +1642,7 @@ check "it stops at the backups" "$STATUS:$(field_of nosd step)" 1:shown
 contains "  saying why" "$OUT" "does not run systemd"
 contains "  and how to go on" "$OUT" "create nosd"
 touch "$S/state/systemd"
-do_create nosd ''
+do_create nosd y
 check "  and goes on when it does" "$STATUS:$(field_of nosd step)" 0:done
 
 echo "== what stops it before anything changes"
@@ -1765,6 +1769,169 @@ done
 check "none" "$found" ""
 lacks "nor the key of OpenRouter or of the stores in any output" "$(cat "$ALL_OUTPUT")" "sk-or-a"
 check "nothing left in the temporary directory of any server" "$(find "$WORK"/servers/*/tmp -mindepth 1)" ""
+fi
+
+if [ "$PART" = corrections ]; then
+echo "== the domain can be corrected until Tejente is installed"
+new_server typo 192.0.2.20
+touch "$S/state/systemd"
+echo 192.0.2.20 >"$S/state/dns4_right.example.org"
+do_create typo "$(answers 192.0.2.20 root tyop.example.org q)"
+check "stopped at a mistyped domain" "$STATUS:$(field_of typo domain):$(field_of typo step)" 1:tyop.example.org:host
+do_create typo "$(resume d 'not a domain' d right.example.org yes)"
+check "run again, it is changed there" "$STATUS:$(remote_field typo domain):$(remote_field typo step)" 0:right.example.org:done
+contains "  refusing what is not a domain" "$OUT" "it is not a domain"
+contains "  and installed with the new one" "$(cat "$S/opt/.env")" "TEJENTE_PUBLIC_URL='https://right.example.org'"
+
+echo "== a later run shows the server and asks before it sends anything"
+new_server again 192.0.2.21
+touch "$S/state/fail_install"
+echo 192.0.2.21 >"$S/state/dns4_again.example.org"
+do_create again "$(answers 192.0.2.21 root '')"
+rm "$S/state/fail_install"
+phases="$(wc -l <"$S/state/phases")"
+do_create again n
+check "a no sends nothing" "$STATUS:$(wc -l <"$S/state/phases")" "1:$phases"
+contains "  having shown the address" "$OUT" "root@192.0.2.21"
+contains "  and the fingerprint of the host key" "$OUT" "$(ssh-keygen -l -f "$S/state/hostkey.pub" | awk '{ print $2 }')"
+
+echo "== a clone that is behind"
+new_server behind 192.0.2.22
+echo 192.0.2.22 >"$S/state/dns4_behind.example.org"
+computer d
+git clone -q "$FB" "$WORK/d/fleet"
+do_create behind "$(answers 192.0.2.22 root '' no)"
+EXTRA+=(TEJENTE_FLEET_KEY="$(cat "$WORK"/c/home/.config/tejente-fleet/secrets/*.fleet-key)"
+  TEJENTE_FLEET_OWN_DEST1_WRITE_KEY_ID="$WRITE_ID" TEJENTE_FLEET_OWN_DEST1_WRITE_SECRET="$WRITE_SECRET")
+touch "$S/state/systemd"
+run d "$WORK/d/fleet" $'y\nyes\n' create behind
+check "another computer goes on with it" "$STATUS:$(remote_field behind step)" 0:done
+[ "$STATUS" = 0 ] || echo "$OUT"
+run c "$F" '' create behind
+check "and the first, now behind, finds it done" "$STATUS:$(field_of behind step)" 0:done
+contains "  saying so" "$OUT" "nothing to do"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
+
+echo "== variables of the user with the names of the script"
+# every program of the computer writes down its environment
+SPY="$WORK/spy"
+mkdir "$SPY"
+for tool in ssh ssh-keyscan ssh-keygen git jq sed awk od tr base64 head cat grep mktemp mv rm sleep uname sha256sum \
+  find mkdir cut sort wc date chmod; do
+  real="$(PATH="$SSH_BIN:$BIN:/usr/bin:/bin" command -v "$tool")"
+  printf '#!/bin/sh\n/usr/bin/env >>"%s"\nexec "%s" "$@"\n' "$WORK/environment" "$real" >"$SPY/$tool"
+  chmod +x "$SPY/$tool"
+done
+new_server exported 192.0.2.23
+touch "$S/state/systemd"
+echo 192.0.2.23 >"$S/state/dns4_exported.example.org"
+for name in SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest PASSWORD OPENROUTER password \
+  IDENTITY made found SAID QUOTED q_rest c_rest c_done h_said identity PENDING_1_VALUE PENDING_5_VALUE; do
+  EXTRA+=("$name=exported-by-the-user")
+done
+WITH_PATH="$SPY:$SSH_BIN"
+: >"$WORK/environment"
+do_create exported "$(answers 192.0.2.23 root '' yes)"
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+WITH_PATH="$SSH_BIN"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
+check "  and the programs were seen" "$([ -s "$WORK/environment" ] && echo yes)" yes
+found=""
+for secret in "$(password_of "$S")" "$OR_KEY" "$(recovery_of exported)" "$WRITE_SECRET" \
+  "$(cat "$WORK"/c/home/.config/tejente-fleet/secrets/*.fleet-key)"; do
+  ! grep -qF -- "$secret" "$WORK/environment" || found="$found yes"
+done
+check "no program got a secret by its environment" "$found" ""
+rm "$WORK/environment"
+
+echo "== what a server says"
+new_server loud 192.0.2.24
+touch "$S/state/systemd" "$S/state/noisy" "$S/state/banner"
+echo 192.0.2.24 >"$S/state/dns4_loud.example.org"
+do_create loud "$(answers 192.0.2.24 root '' yes)"
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  no control character reaches the terminal" \
+  "$(($(printf '%s' "$OUT" | LC_ALL=C tr -cd '\000-\010\013-\037\177' | wc -c)))" 0
+contains "  and the installer is shown" "$OUT" "Tejente is running."
+contains "  with its own words" "$OUT" "red"
+contains "  and the banner" "$OUT" "of the server"
+contains "  and the backups" "$OUT" "scheduled"
+new_server louder 192.0.2.25
+touch "$S/state/fail_install"
+echo 192.0.2.25 >"$S/state/dns4_louder.example.org"
+do_create louder "$(answers 192.0.2.25 root '')"
+check "a step that fails is still seen as failed" "$STATUS:$(field_of louder step)" 1:domain
+rm "$S/state/fail_install"
+
+echo "== list tells apart what answers"
+S="$WORK/servers/loud"
+rm "$S/state/banner" "$S/state/noisy"
+touch "$S/state/dockerdown"
+run c "$F" '' list
+contains "Docker down" "$(grep '^loud ' <<<"$OUT")" "docker down"
+rm "$S/state/dockerdown" "$S/bin/docker"
+touch "$S/state/nodocker"
+run c "$F" '' list
+contains "Docker not installed" "$(grep '^loud ' <<<"$OUT")" "no docker"
+rm "$S/state/nodocker"
+printf 'date=2026-12-31T03:00:00Z\nresult=failed\nlast_ok=2026-12-30T03:00:00Z\n' >"$S/opt/backup.status"
+printf '#!/bin/sh\nexit 0\n' >"$S/bin/docker"
+chmod +x "$S/bin/docker"
+run c "$F" '' list
+contains "a failed backup, with the last good one" "$(grep '^loud ' <<<"$OUT")" \
+  "FAILED 2026-12-31T03:00:00Z, last good 2026-12-30T03:00:00Z"
+touch "$S/state/flood"
+started=$SECONDS
+run c "$F" '' list
+check "an answer with no end does not stop list" "$STATUS:$([ $((SECONDS - started)) -lt 30 ] && echo soon)" 0:soon
+check "  nor fills the output" "$([ "${#OUT}" -lt 100000 ] && echo short)" short
+rm "$S/state/flood"
+
+echo "== an account with no destination of backups"
+computer e
+F="$WORK/e/fleet" FB="$WORK/e.git"
+git init -q --bare "$FB"
+git clone -q "$FB" "$F" 2>/dev/null
+run e "$F" "$(printf '%s\n' own server example.org "$SSH_KEY" '' ''; echo .)" init
+e_create() {
+  run e "$F" "$2
+." create "$1"
+}
+new_server alone 192.0.2.26
+ALONE="$S"
+touch "$S/state/systemd"
+echo 192.0.2.26 >"$S/state/dns4_alone.example.org"
+e_create alone "$(printf '%s\n' 192.0.2.26 root '' "$EMAIL" "$OR_KEY" y y yes)"
+check "create ends without backups" "$STATUS:$(field_of alone step):$([ -e "$S/opt/backup.conf" ] || echo none)" \
+  0:done:none
+contains "  saying so" "$OUT" "has NO backups"
+contains "  and what to do" "$OUT" "tejente-fleet create alone"
+new_server hand 192.0.2.27
+HAND="$S"
+touch "$S/state/systemd"
+echo 192.0.2.27 >"$S/state/dns4_hand.example.org"
+e_create hand "$(printf '%s\n' 192.0.2.27 root '' "$EMAIL" "$OR_KEY" y y yes)"
+e_create alone ''
+contains "with still no destination there is nothing to do" "$OUT" "nothing to do"
+run e "$F" "$(printf '%s\n' own '' n y backups https://s3.example.org '' '' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" \
+  "$READ_SECRET" ''; echo .)" init
+check "the account gets a destination" "$STATUS" 0
+e_create alone y
+check "create run again configures the backups" "$STATUS:$([ -s "$ALONE/state/backup.age" ] && echo made)" 0:made
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  without installing again" "$(wc -l <"$ALONE/state/installs" | tr -d ' ')" 1
+e_create alone ''
+contains "  and then there is nothing to do" "$OUT" "nothing to do"
+echo "BACKUP_AT='05:00'" >"$HAND/opt/backup.conf"
+e_create hand y
+check "backups set by hand on the server are left as they are" "$STATUS:$(cat "$HAND/opt/backup.conf")" \
+  "0:BACKUP_AT='05:00'"
+e_create hand ''
+contains "  and not asked about again" "$OUT" "nothing to do"
+F="$WORK/c/fleet" FB="$WORK/c.git"
+
 fi
 
 echo "== no secret anywhere it should not be"

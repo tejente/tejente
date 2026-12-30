@@ -42,6 +42,9 @@ refuse() { echo "ssh: connect to host $host port $port: Connection refused" >&2;
 server="$(cat "$hosts/${host}_$port")"
 [ ! -f "$server/state/down" ] || refuse
 [ ! -f "$server/state/hang" ] || exec sleep 100
+[ ! -f "$server/state/banner" ] || printf 'banner \033]0;taken\007\033[2Jof the server\n' >&2
+# an answer that never stops
+[ ! -f "$server/state/flood" ] || exec tr '\000' 'x' </dev/zero
 [ "$strict" = yes ] || { echo "the stand-in: no StrictHostKeyChecking=yes" >&2; exit 255; }
 if ! grep -qF -- "$(cut -d' ' -f2 "$server/state/hostkey.pub")" "$known" 2>/dev/null; then
   echo "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @" >&2
@@ -70,7 +73,10 @@ if [ "$cut" = half ]; then
   mv "$server/half" "$server/script"
 fi
 status=0
-env -i PATH="$server/bin:/usr/bin:/bin" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" \
+path="$server/bin:/usr/bin:/bin"
+# a server where Docker is not installed: nothing of this machine may answer in its place
+[ ! -f "$server/state/nodocker" ] || path="$server/bin"
+env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" \
   TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
   sh -s <"$server/script" || status=$?
 if [ -n "$cut" ]; then echo "Connection to $host closed by remote host." >&2; exit 255; fi
@@ -105,6 +111,7 @@ make_release() {
 set -eu
 TEJENTE_RELEASE="v9.9.9"
 echo "install $*" >>"$SERVER/state/calls"
+[ ! -f "$SERVER/state/noisy" ] || printf 'step \033[31mred\033[0m\007 done\rprogress\n'
 [ "$1 $2" = "--unattended --from" ] || exit 2
 [ ! -f "$SERVER/state/fail_install" ] || { echo "install: it fails here" >&2; exit 1; }
 for file in docker-compose.yml Caddyfile env.example tejente SHA256SUMS; do [ -f "$3/$file" ] || exit 3; done
@@ -137,6 +144,7 @@ case "$*" in
       exit 1
     }
     cat >"$TEJENTE_HOME/backup.conf"
+    [ ! -f "$SERVER/state/noisy" ] || printf 'scheduled \033]52;c;eA==\007 end\n' >&2
     ;;
   backup-run)
     [ ! -f "$SERVER/state/fail_backup" ] || { echo "tejente: the backup was not sent everywhere" >&2; exit 1; }
@@ -184,7 +192,10 @@ STUB
   cat >"$S/bin/docker" <<'STUB'
 #!/bin/sh
 case "$1" in
-  ps) [ -f "$SERVER/state/stopped" ] || printf 'a\nb\nc\n' ;;
+  ps)
+    [ ! -f "$SERVER/state/dockerdown" ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+    [ -f "$SERVER/state/stopped" ] || printf 'a\nb\nc\n'
+    ;;
   inspect)
     echo "app healthy example.invalid/tejente:v9.9.9"
     echo "db healthy postgres:17"

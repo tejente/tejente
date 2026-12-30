@@ -18,7 +18,16 @@ export GIT_ATTR_NOSYSTEM=1
 unset CDPATH GIT_ATTR_SOURCE GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE
 # a variable that arrived exported would pass what it is given to every program
 set +a
-unset SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest
+# every name of this script that holds a secret at some time: one that the user exported would stay so, and
+# hand what it is given to every program. A new variable that may hold one goes in this list
+unset SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest PASSWORD OPENROUTER password \
+  IDENTITY identity made found SAID QUOTED q_rest c_rest c_done h_said
+h_name=0
+while [ "$h_name" -lt 64 ]; do
+  h_name=$((h_name + 1))
+  unset "PENDING_${h_name}_NAME" "PENDING_${h_name}_VALUE"
+done
+unset h_name
 
 VERSION=dev
 CR="$(printf '\r')"
@@ -517,7 +526,7 @@ allowed_content() {
         and (.public_key | type == "string" and test("^age1[0-9a-z]+$")) and nothing_secret(["format", "public_key"])'
       ;;
     instance.json)
-      record_is "$2" '["account", "name"]' '["address", "admin_email", "domain", "size", "ssh_user", "step", "version"]'
+      record_is "$2" '["account", "name"]' '["address", "admin_email", "backups", "domain", "size", "ssh_user", "step", "version"]'
       ;;
     lock.json) record_is "$2" '["by", "host", "operation", "since", "token"]' '[]' ;;
     known_hosts) none_match -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2" ;;
@@ -1424,7 +1433,7 @@ record_step() {
   r_record="$(jq --arg value "$r_step" '.step = $value' "instances/$r_name/instance.json")" ||
     die "instances/$r_name/instance.json cannot be read"
   while [ $# -ge 2 ]; do
-    case "$1" in address | admin_email | domain | ssh_user | size | version) ;; *) die "an instance has no field $1" ;; esac
+    case "$1" in address | admin_email | backups | domain | ssh_user | size | version) ;; *) die "an instance has no field $1" ;; esac
     r_record="$(printf '%s\n' "$r_record" | jq --arg field "$1" --arg value "$2" '.[$field] = $value')"
     shift 2
   done
@@ -1479,7 +1488,7 @@ command_list() {
     { [ -d "$entry" ] && valid_name "$name"; } || continue
     if [ -f "$entry/instance.json" ]; then
       [ "$count" -gt 0 ] ||
-        printf '%-30s %-30s %-28s %-10s %-9s %-16s %s\n' NAME ACCOUNT ADDRESS VERSION STEP HEALTH "LAST BACKUP"
+        printf '%-30s %-30s %-28s %-10s %-11s %-16s %s\n' NAME ACCOUNT ADDRESS VERSION STEP HEALTH "LAST BACKUP"
       count=$((count + 1))
       row="$(jq -r 'def shown: . // "" | tostring | gsub("[[:cntrl:]]"; "?") | if . == "" then "-" else . end;
         [(.account | shown), (.address | shown), (.version | shown), (.step | shown)] | join("\n")' \
@@ -1496,7 +1505,7 @@ ROW
       if [ -f "$SCRATCH/list/$name" ]; then
         { IFS= read -r s_version; IFS= read -r s_health; IFS= read -r s_backup; } <"$SCRATCH/list/$name" || true
       fi
-      printf '%-30s %-30s %-28s %-10s %-9s %-16s %s\n' "$name" "$r_account" "$r_address" \
+      printf '%-30s %-30s %-28s %-10s %-11s %-16s %s\n' "$name" "$r_account" "$r_address" \
         "${s_version:-$r_version}" "$r_step" "$s_health" "${s_backup:--}"
     fi
     [ ! -f "$entry/lock.json" ] || say "  $name is locked by $(locked_by "$name")"
@@ -1754,7 +1763,7 @@ limited() {
 
 # whether the server shows another key than the one kept; with no answer, it cannot be told
 host_key_changed() {
-  h_said="$(limited 40 ssh_to true </dev/null 2>&1)" && return 1
+  h_said="$(limited 40 ssh_to true </dev/null 2>&1 | head -c 4096)" || true
   refused_key "$h_said"
 }
 refused_key() { # <what ssh said>
@@ -1794,16 +1803,52 @@ script_start() { # <phase>
 }
 script_end() { printf '%s\n' '}' '{ main </dev/null; exit $?; }'; }
 
-# remote <root|user> <function that writes the script>: its output, and the status of the server
+# Nothing of what a server writes reaches the terminal with a control character other than tab and newline: a
+# return ends the line, and the rest shows as `?`. What is parsed of it has a limit of size.
+ANSWER_LIMIT=65536
+plain() { LC_ALL=C tr '\015\000-\010\013\014\016-\037\177' '\012?'; }
+command_of() { # <root|user>: sets REMOTE_COMMAND
+  REMOTE_COMMAND="sh -s"
+  { [ "$1" = user ] || [ "$SERVER_USER" = root ]; } || REMOTE_COMMAND="sudo -n sh -s"
+}
+# A script may hold secrets: it goes only through the pipe, never to a file. POSIX sh gives the status of the
+# last program of a pipe, so that of the server comes back through descriptor 3.
+
+# remote_shown <root|user> <function that writes the script>: what the server writes is shown as it comes
+remote_shown() {
+  command_of "$1"
+  scratch
+  { r_status="$(
+    {
+      {
+        r_code=0
+        "$2" | ssh_to "$REMOTE_COMMAND" 3>&- 5>&- 2>&1 || r_code=$?
+        echo "$r_code" >&3
+      } | plain >&5
+    } 3>&1
+  )"; } 5>&1
+  return "${r_status:-1}"
+}
+# remote <root|user> <function that writes the script>: its answer, to be parsed; what it warns of is shown
 remote() {
-  r_command="sh -s"
-  { [ "$1" = user ] || [ "$SERVER_USER" = root ]; } || r_command="sudo -n sh -s"
-  # a script may hold secrets: it goes only through the pipe, never to a file
-  "$2" | ssh_to "$r_command"
+  command_of "$1"
+  scratch
+  { r_status="$(
+    {
+      {
+        {
+          r_code=0
+          "$2" | ssh_to "$REMOTE_COMMAND" 3>&- 4>&- 5>&- || r_code=$?
+          echo "$r_code" >&3
+        } 2>&1 1>&4 | plain >&2
+      } 4>&1 | head -c "$ANSWER_LIMIT" >&5
+    } 3>&1
+  )"; } 5>&1
+  return "${r_status:-1}"
 }
 # the value of the first `<name>=` of an answer of a server, without control characters
 said() { # <answer> <name>: sets SAID
-  SAID="$(printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1 | tr -d '\001-\037\177')"
+  SAID="$(printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1 | tr -d '\001-\037\177' | cut -c1-200)"
 }
 
 # Which create a server belongs to: written on it before anything is installed
@@ -1895,6 +1940,19 @@ domain_points_here() {
   done
   [ -n "$l_domain" ] && [ -z "$MISSING_RECORDS" ]
 }
+# only while nothing is installed with it
+change_domain() {
+  ask "New domain [$DOMAIN]"
+  new_domain="$(printf '%s' "${REPLY:-$DOMAIN}" | tr '[:upper:]' '[:lower:]')"
+  why="$(instance_domain_problem "$new_domain")"
+  if [ -n "$why" ]; then
+    warn "$why"
+    return 0
+  fi
+  DOMAIN="$new_domain"
+  public_address
+  reached host domain "$DOMAIN"
+}
 wait_for_domain() {
   while ! domain_points_here; do
     say "$DOMAIN does not resolve to this server yet. Create this record where its DNS is:"
@@ -1910,8 +1968,12 @@ wait_for_domain() {
     done
     [ -z "$MISSING_RECORDS" ] ||
       say "It resolves to$MISSING_RECORDS, which is not the server: remove those records, unless it is a proxy in front."
-    ask "Enter to look again, c to go on anyway (a proxy in front), q to stop"
+    ask "Enter to look again, d to change the domain, c to go on anyway (a proxy in front), q to stop"
     case "$REPLY" in
+      d | D)
+        change_domain
+        [ "$DOMAIN" != localhost ] || return 0
+        ;;
       c | C) return 0 ;;
       q | Q) die "$SERVER_NAME: stopped at the domain. 'tejente-fleet create $SERVER_NAME' goes on from here" ;;
     esac
@@ -1988,6 +2050,9 @@ conf_value() {
 # shellcheck disable=SC2016  # the text of a script of the server
 backups_script() {
   owned_script_start backups
+  # an instance that was finished without them may have got them by hand since: those are not replaced
+  [ -z "$LATE" ] || printf '%s\n' '[ ! -f "$H/backup.conf" ] ||' \
+    '  { echo "this server has nightly backups of its own: they are left as they are"; exit 0; }'
   # printf is of the shell: no value is an argument of a program
   printf '%s \\\n' "printf '%s\\n'"
   conf_value BACKUP_AGE_RECIPIENT "$RECIPIENT"
@@ -2115,6 +2180,18 @@ same_provider_warning() {
   done
 }
 
+# whether a finished instance has no backups because its account had no destination, and has one now
+backups_missing() { # <name>
+  [ "$(jq -r '.backups // ""' "instances/$1/instance.json")" = none ] || return 1
+  b_account="$(jq -r .account "instances/$1/instance.json")"
+  valid_name "$b_account" && [ -f "accounts/$b_account.json" ] &&
+    [ "$(jq '.backups | length' "accounts/$b_account.json")" -gt 0 ]
+}
+no_backups_warning() {
+  warn "$name has NO backups, and none will be made: the account $account has no destination. Add one with
+'tejente-fleet init' (account $account), and then 'tejente-fleet create $name' schedules them"
+}
+
 # What `create` needs before there is a record: nothing is written until the server was looked at
 ask_new_instance() {
   choose_account
@@ -2147,7 +2224,7 @@ $name, on the account $account:
   address         $PUBLIC_URL
   administrator   $EMAIL
   version         $RELEASE_VERSION
-  backups         $DESTINATIONS destination(s), every night
+  backups         $DESTINATIONS destination(s), every night (with none, there are NO backups)
 Its firewall must let in SSH, 80/tcp, 443/tcp and 443/udp. Docker is installed on it if it is missing."
   ask "Start? (y/N)"
   case "$REPLY" in y | Y | yes) return 0 ;; esac
@@ -2183,6 +2260,17 @@ confirm_host_key() { # <file>
   ask "Is it the key of your server? (y/N)"
   case "$REPLY" in y | Y | yes) return 0 ;; esac
   die "the host key was not confirmed: nothing was changed"
+}
+
+# The address and the host key of a later run come from the folder, which others may write: they are shown, and
+# nothing goes there before the user says that they are the ones
+confirm_server() {
+  say "The host key kept for its server:"
+  ssh-keygen -l -f "$SERVER_KEYS" | awk '{ print "  " $2 "  " $NF }' || die "that is not a host key"
+  ask "Is that your server, $SSH_USER@$ADDRESS? (y/N)"
+  case "$REPLY" in y | Y | yes) return 0 ;; esac
+  die "$name: not confirmed: nothing was sent. If that is not the address or the key you know, see who changed
+the fleet folder"
 }
 
 # The key pair of the backups of the instance: the private one only in the folder, encrypted for the fleet key
@@ -2248,8 +2336,18 @@ command_create() {
   one_name create "$@"
   name="$1"
   open_fleet
-  if [ -f "instances/$name/instance.json" ] && [ "$(jq -r '.step // ""' "instances/$name/instance.json")" = "done" ]; then
+  # what another computer did comes first. With records that a run left uncommitted, the lock says what to do
+  clone_mutex
+  { [ -n "$GIT" ] && has_pending "$name"; } || sync_folder
+  clone_free
+  read_fleet
+  if [ -f "instances/$name/instance.json" ] && [ "$(jq -r '.step // ""' "instances/$name/instance.json")" = "done" ] &&
+    ! backups_missing "$name"; then
     say "$name is created: there is nothing to do."
+    if [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" = none ]; then
+      account="$(jq -r .account "instances/$name/instance.json")"
+      no_backups_warning
+    fi
     return 0
   fi
   find_release
@@ -2262,7 +2360,7 @@ command_create() {
   else
     lock_instance "$name" create new
   fi
-  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS=""
+  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE=""
   [ ! -f "instances/$name/instance.json" ] ||
     ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
 
@@ -2301,6 +2399,12 @@ command_create() {
     REACHED="$STEP"
     say "Going on with $name ($SSH_USER@$ADDRESS, $PUBLIC_URL)."
     server_of "$name" "$ADDRESS" "$SSH_USER" "instances/$name/known_hosts"
+    confirm_server
+    if [ "$REACHED" -eq 6 ] && backups_missing "$name"; then
+      LATE=yes
+      step_number shown
+      REACHED="$STEP"
+    fi
     missing_destination_credentials
     claim
   fi
@@ -2317,7 +2421,7 @@ command_create() {
     say "Installing Tejente $RELEASE_VERSION on $SERVER_HOST..."
     [ -n "$ENV_THERE" ] || PASSWORD="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
     [ -n "$ENV_THERE" ] || [ "${#PASSWORD}" -eq 32 ] || die "could not generate a password"
-    remote root install_script </dev/null || server_failed "the installation"
+    remote_shown root install_script </dev/null || server_failed "the installation"
     PASSWORD="" OPENROUTER=""
     reached install version "$RELEASE_VERSION"
   fi
@@ -2334,11 +2438,12 @@ command_create() {
     if [ "$DESTINATIONS" -gt 0 ]; then
       recipient_of
       say "Scheduling the nightly backups and making the first one..."
-      remote root backups_script </dev/null || server_failed "setting up the backups"
+      remote_shown root backups_script </dev/null || server_failed "setting up the backups"
+      reached "done" backups ""
     else
-      warn "the account $account has no backup destination: the backups of $name are not scheduled"
+      no_backups_warning
+      reached "done" backups none
     fi
-    reached "done"
   fi
   say "$name is created: $PUBLIC_URL/log-in"
 }
@@ -2374,14 +2479,16 @@ command_ssh() {
 status_script() {
   script_start status
   printf '%s\n' \
-    'ids="$(docker ps -q --filter label=com.docker.compose.project=tejente-prod)"' \
-    'if [ -n "$ids" ]; then' \
+    'if ! command -v docker >/dev/null 2>&1; then echo "health=no docker"' \
+    'elif ! ids="$(docker ps -q --filter label=com.docker.compose.project=tejente-prod 2>/dev/null)"; then' \
+    '  echo "health=docker down"' \
+    'elif [ -n "$ids" ]; then' \
     '  format="{{index .Config.Labels \"com.docker.compose.service\"}} {{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}} {{.Config.Image}}"' \
     '  docker inspect --format "$format" $ids | awk '\''' \
     '    $2 == "healthy" { good++ } $1 == "app" { version = $3; sub(/^.*:/, "", version) }' \
     '    END { print "health=" (good == 3 && NR == 3 ? "healthy" : "unhealthy"); print "version=" version }'\''' \
     'else echo health=stopped; fi' \
-    '[ ! -f "$H/backup.status" ] || sed -n -e "s/^date=/date=/p" -e "s/^result=/result=/p" "$H/backup.status"' \
+    '[ ! -f "$H/backup.status" ] || sed -n -e "s/^date=/date=/p" -e "s/^result=/result=/p" -e "s/^last_ok=/last_ok=/p" "$H/backup.status"' \
     'echo end=yes'
   script_end
 }
@@ -2389,12 +2496,24 @@ status_script() {
 status_of_server() {
   BATCH=yes
   if ! server_of_record "$1"; then return 0; fi
-  r_command="sh -s"
-  [ "$SERVER_USER" = root ] || r_command="sudo -n sh -s"
+  command_of root
   status_script >"$SCRATCH/status.$1"
-  if found="$(limited "${TEJENTE_FLEET_LIST_SECONDS:-30}" ssh_to "$r_command" <"$SCRATCH/status.$1" \
-    2>"$SCRATCH/error.$1")" &&
-    said "$found" end && [ "$SAID" = yes ]; then
+  # nothing of it is secret; what comes back has a limit of size
+  s_code="$(
+    {
+      {
+        {
+          s_status=0
+          limited "${TEJENTE_FLEET_LIST_SECONDS:-30}" ssh_to "$REMOTE_COMMAND" <"$SCRATCH/status.$1" 3>&- 4>&- ||
+            s_status=$?
+          echo "$s_status" >&3
+        } 2>&1 1>&4 | head -c 4096 >"$SCRATCH/error.$1"
+      } 4>&1 | head -c "$ANSWER_LIMIT" >"$SCRATCH/answer.$1"
+    } 3>&1
+  )"
+  found="$(cat "$SCRATCH/answer.$1")"
+  said "$found" end
+  if [ "$s_code" = 0 ] && [ "$SAID" = yes ]; then
     said "$found" version
     s_version="$SAID"
     said "$found" health
@@ -2402,13 +2521,18 @@ status_of_server() {
     said "$found" result
     s_backup="$SAID"
     said "$found" date
+    s_date="$SAID"
+    said "$found" last_ok
     case "$s_backup" in
-      ok) s_backup="ok $SAID" ;;
+      ok) s_backup="ok $s_date" ;;
       '') s_backup=none ;;
-      *) s_backup="FAILED $SAID" ;;
+      *) s_backup="FAILED $s_date, ${SAID:+last good $SAID}" ;;
     esac
+    case "$s_backup" in *', ') s_backup="${s_backup}none good" ;; esac
   else
-    s_version="" s_health=unreachable s_backup=""
+    # 255 is ssh that did not get there, and 143 the limit of time; anything else is a server that answered
+    s_version="" s_backup="" s_health=error
+    case "$s_code" in 255 | 143) s_health=unreachable ;; esac
     ! refused_key "$(cat "$SCRATCH/error.$1")" || s_health="host key changed"
   fi
   printf '%s\n' "$s_version" "$s_health" "$s_backup" >"$SCRATCH/list/$1"
