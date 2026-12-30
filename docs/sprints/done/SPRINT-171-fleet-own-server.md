@@ -2,7 +2,7 @@
 id: SPRINT-171
 title: tejente-fleet creates an instance on a server of your own
 slug: fleet-own-server
-status: running
+status: done
 priority: 44
 created_at: 2026-12-29
 depends_on: [SPRINT-169, SPRINT-170]
@@ -135,14 +135,15 @@ deploy/fleet/fleet_e2e.sh
 - Branch:
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
+- PR: none, not pushed
+- CI: not run; pending: one run of `create` with the real timer (criterion 1). `fleet_e2e.sh` enters CI in SPRINT-174
+- Review: no blockers; a short round fixed its important points; the orchestrator read the diff and ran `fleet_test.sh` again (494 ok, 0 FAIL with each shell)
+- Merge (commit): none
 - End:
-- Notes / blockers:
+- Notes / blockers: not tried: a real domain and certificate, root login on a real server, macOS
 - Start: 2026-12-30T14:33:51+01:00
 - Branch: feat/tejente-fleet
 - Executor: verificaciones locales en verde: `fleet_test.sh`, `fleet_e2e.sh`, `tejente_test.sh` (1005 ok, 0 FAIL), `install_test.sh` (107 ok, 0 FAIL), `release_assets_test.sh` (exit 0), `shellcheck` (exit 0). `install_e2e.sh` y `recovery_e2e.sh` no se ejecutan: `deploy/tejente`, `install.sh` y `e2e_server.sh` no cambian. `loginctl`, `kernel.sysrq` (438) y `core_pattern` (`core`) iguales antes y después de la e2e.
 - Executor, corrección 1 de 2: `tejente_test.sh`, `install_test.sh` y `release_assets_test.sh` no se repiten: la corrección solo toca `deploy/fleet/` y documentos.
 - Executor, corrección 1 de 2, sobre `d2ddfce`: `fleet_test.sh` exit 0 (494 ok, 0 FAIL con `dash` y con `bash --posix`), `shellcheck` y `release_assets_test.sh` exit 0, `fleet_e2e.sh` en local sin systemd exit 0 (All checks passed; temporizador sin probar). `loginctl`, `kernel.sysrq` (438) y `core_pattern` (`core`) iguales antes y después; las imágenes que trajo la ejecución, borradas.
+- End: 2026-12-30T15:51:39+01:00
