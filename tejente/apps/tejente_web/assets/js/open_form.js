@@ -68,19 +68,23 @@ const bind = (request, form) => {
   })
 }
 
+// before there is a form: nothing was written yet
+const fail = text => {
+  const loading = root.querySelector("[data-loading]")
+  if (loading) loading.remove()
+  say(text)
+}
+
 async function start() {
   const request = parse(window.location.hash)
-  if (!request) return (root.replaceChildren(), say(root.dataset.incomplete))
+  if (!request) return fail(root.dataset.incomplete)
 
   const opened = await post("/f/open", request)
-  if (!opened.ok) {
-    root.replaceChildren()
-    return say((await answerOf(opened)).message)
-  }
+  if (!opened.ok) return fail((await answerOf(opened)).message)
   show(request, await opened.text())
 }
 
 // another link pasted in the same tab
 window.addEventListener("hashchange", () => window.location.reload())
 
-start().catch(() => say(root.dataset.failed))
+start().catch(() => fail(root.dataset.failed))

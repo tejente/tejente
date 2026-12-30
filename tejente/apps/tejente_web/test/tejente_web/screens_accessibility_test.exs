@@ -714,6 +714,64 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       assert audit_connected(render(view)) == []
     end
 
+    test "AX2 FM74 the public page of an open link: before, filling in, an error and received", %{
+      ana: _conn
+    } do
+      alias Tejente.Knowledge.Forms.Application.{Create, LinkCreate, Publish}
+      deps = WebHelpers.deps("estudio")
+
+      fields =
+        for {type, n} <- Enum.with_index(~w(short_text long_text number date yes_no email phone)a) do
+          %{key: "f#{n}", label: "Field #{n}", type: type, required: true, help: "Help #{n}"}
+        end
+
+      option = %{key: "pick", label: "Pick", type: :option, options: ["a", "b"]}
+
+      {:ok, %{form_id: id}} =
+        Create.run(deps, "ana", %{
+          request_id: "ax-open",
+          area: "projects",
+          name: "Sign up",
+          fields: fields ++ [option]
+        })
+
+      {:ok, _} = Publish.run(deps, "ana", %{request_id: "ax-open-publish", id: id})
+
+      {:ok, %{token: token}} =
+        LinkCreate.run(deps, "ana", %{request_id: "ax-link", id: id, name: "Web"})
+
+      assert_static_accessible(build_conn(), "/f")
+
+      post = fn path, body ->
+        build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> post("/f/" <> path, Jason.encode!(body))
+      end
+
+      body = %{network: "estudio", token: token.()}
+      opened = html_response(post.("open", body), 200)
+
+      send =
+        Map.merge(body, %{request: String.duplicate("a", 22), version: 1, form_data: %{}})
+
+      %{"html" => refused} = json_response(post.("send", send), 422)
+
+      good = %{
+        "f0" => "a",
+        "f1" => "b",
+        "f2" => "1",
+        "f3" => "2027-01-01",
+        "f4" => "true",
+        "f5" => "a@b.co",
+        "f6" => "600000000"
+      }
+
+      %{"html" => received} =
+        json_response(post.("send", %{send | form_data: good}), 200)
+
+      for html <- [opened, refused, received], do: assert(audit_connected(html) == [])
+    end
+
     test "AX2 pointers: the list and the card", %{ana: conn} do
       deps = WebHelpers.deps("estudio")
 
