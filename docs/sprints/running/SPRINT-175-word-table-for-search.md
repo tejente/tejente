@@ -1,8 +1,8 @@
 ---
 id: SPRINT-175
-title: "The search by words reads a table of words"
+title: The search by words reads a table of words
 slug: word-table-for-search
-status: queue
+status: running
 priority: 30
 created_at: 2026-12-30
 depends_on: [SPRINT-164]
@@ -129,3 +129,5 @@ scripts/bench_queries.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T11:14:50+01:00
+- Branch: perf/word-table
