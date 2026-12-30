@@ -15,6 +15,11 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
   def good do
     [
       entry(
+        :case_opener,
+        ~w(cancel_untouched closed open untouched?)a,
+        "opening the case of a submission is domain logic shared by both adapter sets, not a data store (the same module in both)"
+      ),
+      entry(
         :closing,
         ~w(advance after_close asks blocked check! check_block! record)a,
         "case closing is domain logic shared by both adapter sets, not a data store (the same module in both)"

@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Postgres.FormsCaseTest do
 
   import Tejente.Knowledge.Test.FormCasesWorld
 
-  alias Tejente.Knowledge.Cases.Application.FromForm
+  alias Tejente.Knowledge.Cases.Application.{FromForm, Start}
   alias Tejente.Knowledge.ExternalSystems.Application.Deliver
   alias Tejente.Knowledge.Forms.Application.{Mark, Submissions}
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
@@ -147,6 +147,33 @@ defmodule Tejente.Knowledge.Postgres.FormsCaseTest do
     refute log =~ "Zyx"
     assert holding("Zyxname") == ["form_submissions"]
     assert holding("Zyxwhy") == ["form_submissions"]
+  end
+
+  # the fields stored of a case or of a work, what the release before reads, and their keys
+  defp fields(table, id) do
+    %{rows: [[data]]} = Repo.query!("SELECT data FROM knowledge.#{table} WHERE id = $1", [id])
+    {data["$s"], data["f"]}
+  end
+
+  test "FM45 what is stored of them has the shape of a case started by hand, the network its author",
+       %{w: w, wf: wf} do
+    by_hand_wf = workflow!(w, "doors", phases())
+    cmd = %{request_id: "hand", id: by_hand_wf, name: "By hand"}
+    {:ok, by_hand} = Start.run(w.d, "boss", cmd)
+    form = form!(w, wf)
+    {:ok, %{submission_id: sid}} = submit(w, "outsider", form)
+    %{case_id: case_id} = stored(w, sid)
+    [%{work_id: work_id}] = w.d.cases.get(w.d.scope, case_id).steps
+
+    for {table, ours, theirs} <- [
+          {"cases", case_id, by_hand.case_id},
+          {"work_items", work_id, by_hand.work_id}
+        ] do
+      {type, stored} = fields(table, ours)
+      {^type, by_member} = fields(table, theirs)
+      assert Enum.sort(Map.keys(stored)) == Enum.sort(Map.keys(by_member))
+      assert stored["author"] == "system"
+    end
   end
 
   test "FM41 the database keeps the codes of a form apart", %{w: w, wf: wf} do

@@ -89,6 +89,19 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
             assert same_instants(a.d.forms.get_submission(s, "s1")) == same_instants(gone)
           end
 
+          test "FM41 CT5 finds a submission by the case it opened and says which codes a form used" do
+            a = adapters()
+            s = a.d.scope
+            sent = submission("s1", case_id: "case_1", case_code: "ABC234")
+            write(a, &(:ok = a.d.forms.save_submission(&1, sent)))
+
+            assert a.d.forms.submission_of_case(s, "case_1").id == "s1"
+            assert a.d.forms.submission_of_case(s, "case_2") == nil
+            assert a.d.forms.code_taken?(s, "form_1", "ABC234")
+            refute a.d.forms.code_taken?(s, "form_1", "XYZ789")
+            refute a.d.forms.code_taken?(s, "form_2", "ABC234")
+          end
+
           test "CT5 pages the submissions of a form, newest first, by state, origin and date" do
             a = adapters()
 
