@@ -125,8 +125,8 @@ scripts/bench_queries.sh
 - Branch: perf/word-table
 - Worktree: tejente-word-table (local chain, a database of its own on port 5437)
 - Executor agent: sprint-executor (Sonnet), one round of fixes
-- PR: none, not pushed
-- CI: not run
+- PR: from the branch `perf/word-table`
+- CI: in the pull request
 - Review: sprint-reviewer (Opus), clean context, twice (the sprint, and the change of the fill): no blockers; its findings are fixed
 - Checks on the final branch: knowledge 3824 passed. Before the last fix, which touches only the fill: networks 327, web 1520 + 1131, accounts 250, event bus 38, shared 26, all passed. Format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations` clean; both migrations rolled back and applied again. Screens of the area editor looked at in es and en and at a phone width.
 - Bench of the final search: 94 ms for one question (775 before), `explore answerable` 3 866 ms, `for_me` 7 255 ms.
