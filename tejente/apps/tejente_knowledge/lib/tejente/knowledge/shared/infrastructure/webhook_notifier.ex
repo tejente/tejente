@@ -8,11 +8,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.WebhookNotifier do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Notifier
 
   alias Tejente.Knowledge.Shared.Infrastructure.Http
+  alias Tejente.Shared.ReadGroup
 
   require Logger
 
   @impl true
   def deliver(scope, recipient, notice) do
+    ReadGroup.external!("the notifier")
+
     body = JSON.encode!(digest(scope, recipient, notice))
     config = Application.get_env(:tejente_knowledge, __MODULE__, [])
 

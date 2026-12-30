@@ -32,6 +32,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
   """
   alias Tejente.Knowledge.Shared.Domain.{AiCredit, AiStopped, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure.Http
+  alias Tejente.Shared.ReadGroup
 
   require Logger
 
@@ -75,6 +76,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
   """
   @spec describe_key((-> String.t()), pos_integer()) :: {:ok, map()} | {:error, failure()}
   def describe_key(secret, timeout) do
+    ReadGroup.external!("OpenRouter (the model, the embedder or the judge)")
+
     config = config()
     get = config[:get] || fn url, headers -> Http.get(url, headers, timeout: timeout) end
 
@@ -99,6 +102,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
   @spec post_classified(Scope.t() | nil, String.t(), map(), pos_integer(), keyword()) ::
           {:ok, map()} | {:error, String.t(), failure()}
   def post_classified(scope, path, payload, timeout, opts \\ []) do
+    ReadGroup.external!("OpenRouter (the model, the embedder or the judge)")
+
     config = config()
     model = payload[:model] || config[:embedding_model]
 

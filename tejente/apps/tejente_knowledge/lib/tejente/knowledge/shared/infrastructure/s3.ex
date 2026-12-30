@@ -11,6 +11,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
   """
   alias Tejente.Knowledge.Shared.Infrastructure.Http
   alias Tejente.Knowledge.Shared.Infrastructure.S3.{Config, Signature}
+  alias Tejente.Shared.ReadGroup
 
   @attempts 3
   @timeout 120_000
@@ -168,6 +169,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
   # -- the request --------------------------------------------------------------------
 
   defp request(config, method, key, query, headers, body, attempt \\ 1) do
+    ReadGroup.external!("the vault (S3)")
+
     case send_once(config, method, key, query, headers, body) do
       {:ok, status, response_headers, response} when status in 200..299 ->
         {:ok, status, response_headers, response}

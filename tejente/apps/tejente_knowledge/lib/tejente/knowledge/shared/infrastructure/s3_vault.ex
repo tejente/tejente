@@ -24,6 +24,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   alias Tejente.Knowledge.Shared.Domain.{Scope, VaultReadError}
   alias Tejente.Knowledge.Shared.Infrastructure.{BlockFile, DiskVault, S3, Sql, VaultSeal}
   alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.{Parts, Records, Scratch}
+  alias Tejente.Shared.ReadGroup
 
   require Logger
 
@@ -47,6 +48,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   @impl true
   def put(scope, content, meta) do
+    ReadGroup.external!("the vault")
+
     outside_unit_of_work!(scope)
     hash = :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)
     ref = "vault_" <> hash
@@ -73,6 +76,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   @impl true
   def put_stream(scope, source, meta, fingerprint) do
+    ReadGroup.external!("the vault")
+
     with {:ok, hash} <- hash_of(fingerprint) do
       outside_unit_of_work!(scope)
       ref = "vault_" <> hash
@@ -246,6 +251,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   @impl true
   def get(scope, ref) do
+    ReadGroup.external!("the vault")
+
     case find(scope, ref) do
       nil -> nil
       record -> whole(scope, ref, record)
@@ -293,6 +300,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   @impl true
   def open(scope, ref) do
+    ReadGroup.external!("the vault")
+
     case find(scope, ref) do
       nil ->
         nil
