@@ -53,6 +53,8 @@ Report: number of commits, expected version and risks.
 
 Open the pull request (`--base main --head dev`, title `chore: merge dev into main for release`).
 Wait for CI in the background. Show the pull request, the checks and the head commit, then ask.
+Do not merge it while the check `fleet` or `fleet-macos` is red or did not run (ADR-151): no other job waits for
+them. Say which, and stop.
 
 After "sí": `gh pr merge <n> --merge --match-head-commit <sha>`. Always a merge commit: a squash
 leaves Release Please with one commit.

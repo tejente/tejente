@@ -182,6 +182,8 @@ tejente-fleet create acme --from-backup ~/copies/tejente-backup-20261230T030000Z
 - If the old server may still exist, you are asked to type `the old server is gone`. Two instances of one at once
   both send mail and both write backups.
 - If it stops half way, run the same command again. Until it ends, the instance is not usable.
+- A restore that did not end and was archived, as with `forget`, looks when it is run again only at the backups of
+  the first account, the one the instance came from.
 - **What was written after the last backup is lost.**
 - If you change the domain, the links already sent, the redirect address of sign-in with Google, the address in the
   MCP clients and the domain of the mail are not changed for you.
@@ -214,13 +216,29 @@ be opened. The name is not used again. SSH keys that were registered in DigitalO
 
 It is simplest when the client owns the account where the server is from the start, and you use a token it gave you.
 
-1. Give the client the **recovery key** of the instance (you were shown it when it was created; `recovery.age` in its
-   folder opens with your fleet key) and the last backup, or access to its store. Or have it make a key of its own
-   and set the nightly backups with it: `sudo tejente backup-schedule set` on the server.
+1. Give the client the **recovery key** of the instance and the last backup, or access to its store. The recovery
+   key was shown when the instance was created. It is also in `recovery.age`, in the folder of the instance, which
+   your fleet key opens with the `age` that `tejente-fleet` downloaded to `~/.cache/tejente-fleet/bin` (a file named
+   like `age-v1.4.0-linux-amd64`). In the fleet folder, with the command that `init` showed to read the fleet key in
+   place of `<read-the-fleet-key>`:
+
+   ```bash
+   <read-the-fleet-key> | ~/.cache/tejente-fleet/bin/age-v1.4.0-linux-amd64 -d -i - instances/acme/recovery.age
+   ```
+
+   It prints the key on your screen. Or have the client make a key of its own and set the nightly backups with it:
+   `sudo tejente backup-schedule set` on the server.
 2. Have it change the administrator's password, the OpenRouter key and the mail credentials.
-3. Put the client's SSH key on the server and remove yours. Delete the S3 credentials you hold and revoke your
-   token in its account.
-4. `tejente-fleet forget acme`.
+3. Put the client's SSH key on the server and remove yours, and revoke your token in its account.
+4. **The server keeps its own copy of the S3 credentials** that write, and goes on writing to your store with them.
+   Deleting them from your computer changes nothing there: revoke them at the provider of the store, and have the
+   client set its own with `sudo tejente backup-schedule set`.
+5. `tejente-fleet forget acme`.
+
+**An instance under your base domain**, such as `acme.example.org` where `example.org` is yours, keeps that name, and
+its DNS record stays in your DNS: `forget` does not touch it. Either keep the record for the client, or have it move
+to a domain of its own (`sudo tejente config set TEJENTE_PUBLIC_URL`, then `sudo tejente restart`) and remove your
+record afterwards. While the record is yours, you decide where the name points.
 
 **Never give the fleet key or the fleet folder**: they open every instance. The state of the server does not move
 with the instance: the client removes it in the panel of DigitalOcean.
@@ -276,7 +294,7 @@ For who develops `tejente-fleet`, before a release that changes `deploy/fleet/`.
 DigitalOcean **only for tests** and a store:
 
 ```bash
-export DROPLET_TEST_TOKEN=... DROPLET_TEST_DOMAIN=test.example.org
+export DROPLET_TEST_TOKEN=... DROPLET_TEST_DOMAIN=example.org
 export DROPLET_TEST_BUCKET=... DROPLET_TEST_ENDPOINT=https://... DROPLET_TEST_PREFIX=droplet-test
 export DROPLET_TEST_WRITE_KEY_ID=... DROPLET_TEST_WRITE_SECRET=...
 export DROPLET_TEST_READ_KEY_ID=... DROPLET_TEST_READ_SECRET=...
@@ -284,8 +302,12 @@ tejente/deploy/fleet/droplet_test.sh
 tejente/deploy/fleet/droplet_test.sh --clean
 ```
 
+`DROPLET_TEST_DOMAIN` has to be a DNS zone of that DigitalOcean account, as it is listed under Networking > Domains,
+and not a subdomain of one; when the zone is in another account, give its token as `DROPLET_TEST_TOKEN_DNS`.
+
 It costs money, and asks first. It creates an instance with a subdomain of its own, checks its certificate, asks
 you to sign in, backs it up, verifies, destroys it and looks that nothing is left, and writes a report with the
 commit, the version and the result of each step, with no secret, for the pull request of the release. When it
 cannot remove something it says so: then run `--clean`, which lists what tests left and removes it after asking,
-and look in the panel. Keep the tokens out of your shell history.
+and look in the panel. A reserved IP on no droplet that no run is known to have made is named and not removed, and
+then neither the test nor `--clean` ends well: see to it in the panel. Keep the tokens out of your shell history.
