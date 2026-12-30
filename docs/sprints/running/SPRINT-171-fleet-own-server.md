@@ -1,8 +1,8 @@
 ---
 id: SPRINT-171
-title: "tejente-fleet creates an instance on a server of your own"
+title: tejente-fleet creates an instance on a server of your own
 slug: fleet-own-server
-status: queue
+status: running
 priority: 44
 created_at: 2026-12-29
 depends_on: [SPRINT-169, SPRINT-170]
@@ -113,3 +113,5 @@ deploy/fleet/fleet_e2e.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T14:33:51+01:00
+- Branch: feat/tejente-fleet
