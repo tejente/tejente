@@ -47,7 +47,7 @@ Measured on 2026-12-30 with a prototype in SQL that was not kept. 113 000 invent
 - Table `knowledge.lexical_words`: a row for each different lexeme of each row of `lexical_index` (network, word, `seq` of the row, claim, area, kind, origin), under row level security, enabled and forced, with the policy `tenant`.
 - A unique index by (network, word, `seq`) that includes what the search filters by and returns, so it is an index only scan; and one by (network, `seq`) for the deletes.
 - A trigger of `lexical_index` keeps it on insert, update and delete, whatever release writes. The words are the lexemes of `tsv`, not another split of the text. A change of only the area, or of none of its columns, does not write the words again if the measurement shows that it is worth it.
-- A migration fills the old rows in batches, as `20270124100000_query_columns_fill` does (networks, lock limit, retries): no command after the deploy. Each batch locks its rows of `lexical_index`, so that a write of the previous release at the same time leaves no old word. It ends by checking that no row is missing, and fails if one is.
+- A migration fills the old rows in batches, as `20270124100000_query_columns_fill` does (networks, lock limit, retries): no command after the deploy. Each batch locks its rows of `lexical_index`, so that a write of the previous release at the same time leaves no old word. It ends by looking for rows without words. ~~It fails if one is left.~~ Changed during the sprint: it lists them in `lexical_words_pending` and the search reads those from `lexical_index` (see the decisions).
 - `search/4` and `search_each/4` of `EctoLexicalIndex` read the new table. Each word of a question becomes the lexemes that `plainto_tsquery('simple', word)` asks for, and counts when the row has them all, as today.
 - The table is added where the tenant tables are listed: `tenant_guard.ex`, `test/support/postgres.ex` and what else names `work_claims`.
 - Measure with `scripts/bench_queries.sh` before and after, also `explore answerable` and `for_me`, and look again at how many questions share a statement (`@at_once`). The results go to `docs/PERFORMANCE.md`.
@@ -75,6 +75,7 @@ Tests first in each step.
 - Ricardo, 2026-12-30: a deploy needs no command after it: old rows are filled by a migration.
 - Ricardo, 2026-12-30: the time of the tests must not keep growing. What only proves that this change alters no answer is tagged and left out of the default run, as `saved_answers` is.
 - Ricardo, 2026-12-30, during the sprint: the name (id) of a new area has at most 200 characters. It goes in its own commit; it closes the only case found in which a text could not be written.
+- Ricardo, 2026-12-30, during the sprint: a text that cannot be filled must not stop a deploy. With `tejente update` the release before is already stopped, so a failed migration leaves the instance without service.
 - Settled while planning, not asked: the covering index, for its reading time, at the cost of some 90 MB more in the large network.
 - Settled while planning, not asked: `auto_merge: false`, as the other sprints that change tables of production.
 
@@ -109,7 +110,7 @@ scripts/bench_queries.sh
 
 ## Riesgos y límites
 
-- What could break: the search of every question. A row without its words is not found, so the new release only starts once the fill has checked that none is missing.
+- What could break: the search of every question. A row without its words is found only if it is in `lexical_words_pending`, where the fill writes the ones it leaves.
 - Cost: about 22 rows and 24 KB more of WAL for each text; an import of many texts writes more. If the bench shows an import more than twice as slow, stop and tell the user.
 - An index only scan needs the table vacuumed: after many writes it reads the table too. Measure it also before a vacuum.
 - What must not be touched: applied migrations, the policies and roles that exist, the function `tejente_words`.
@@ -126,8 +127,10 @@ scripts/bench_queries.sh
 - Executor agent: sprint-executor (Sonnet), one round of fixes
 - PR: none, not pushed
 - CI: not run
-- Review: sprint-reviewer (Opus), clean context: no blockers; its findings are fixed
-- Checks on the final branch: knowledge 3818, networks 327, web 1520 + 1131, accounts 250, event bus 38, shared 26, all passed; format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations` clean. Screens of the area editor looked at in es and en and at a phone width.
-- Not run: `scripts/verify.sh` as a whole (its parts were), S3 tests, `outbox_e2e` and real calls to AI.
+- Review: sprint-reviewer (Opus), clean context, twice (the sprint, and the change of the fill): no blockers; its findings are fixed
+- Checks on the final branch: knowledge 3824 passed. Before the last fix, which touches only the fill: networks 327, web 1520 + 1131, accounts 250, event bus 38, shared 26, all passed. Format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations` clean; both migrations rolled back and applied again. Screens of the area editor looked at in es and en and at a phone width.
+- Bench of the final search: 94 ms for one question (775 before), `explore answerable` 3 866 ms, `for_me` 7 255 ms.
+- `IsolationTest` TN7 failed once by time (406 ms, limit 350) with the machine loaded; it passed alone and in the last run.
+- Not run: a stress test of several writers during the fill with the list of pending texts; `scripts/verify.sh` as a whole (its parts were), S3 tests, `outbox_e2e` and real calls to AI.
 - Notes: `mix test --only saved_answers` gives other answers for PF18 and PF27 with pgvector 1.0.0 than with 0.8.6: only the order of equal scores of the search by meaning, before and after this sprint.
 - End: 2026-12-30T12:52:46+01:00
