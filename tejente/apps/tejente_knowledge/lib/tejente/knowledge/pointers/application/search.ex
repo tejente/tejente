@@ -27,7 +27,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
-    do: Context.run(fn -> search(d, actor_id, cmd) end)
+    do: Context.run(fn -> Deps.reading(d, fn -> search(d, actor_id, cmd) end) end)
 
   defp search(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)

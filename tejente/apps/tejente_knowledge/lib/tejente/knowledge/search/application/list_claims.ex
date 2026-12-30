@@ -36,7 +36,7 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
-    do: Context.run(fn -> list_claims(d, actor_id, cmd) end)
+    do: Context.run(fn -> Deps.reading(d, fn -> list_claims(d, actor_id, cmd) end) end)
 
   defp list_claims(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)

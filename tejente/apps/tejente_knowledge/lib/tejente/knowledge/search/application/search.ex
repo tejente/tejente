@@ -63,8 +63,14 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     r = retrieve(d, actor, cmd)
 
     if record?, do: record(d, actor, cmd, r)
-    evidence = evidence(d, actor, cmd, r)
+    evidence = Deps.reading(d, fn -> evidence(d, actor, cmd, r) end)
     if record?, do: register_gap(d, actor, cmd, r, evidence)
+
+    # What is left only reads, after the writes of the usage and of the gap: one transaction (PF41).
+    Deps.reading(d, fn -> dress(d, actor, cmd, opts, r, evidence) end)
+  end
+
+  defp dress(d, actor, cmd, opts, r, evidence) do
     doors = doors(d, actor, cmd, r)
 
     %{answered: r.answered, outcome: r.outcome, results: with_pointers(d, actor, r.results)}
@@ -350,8 +356,14 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   `answered`, `top_score` and `results`.
   """
   def retrieve(%Deps{} = d, actor, cmd) do
-    r = assess(d, actor, cmd)
-    notices = notices(d, actor, Enum.map(r.ranked, &elem(&1, 0)))
+    asked = embedded(d, cmd)
+
+    # the question is embedded before: the reads that follow share a transaction (PF41)
+    {r, notices} =
+      Deps.reading(d, fn ->
+        r = assessed(d, actor, cmd, asked)
+        {r, notices(d, actor, Enum.map(r.ranked, &elem(&1, 0)))}
+      end)
 
     results =
       Enum.map(r.ranked, fn {c, score} -> hit(c, score, r.fused, notices[c.id]) end)
@@ -365,11 +377,19 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   (`who_knows`).
   """
   def assess(%Deps{} = d, actor, cmd) do
+    asked = embedded(d, cmd)
+    Deps.reading(d, fn -> assessed(d, actor, cmd, asked) end)
+  end
+
+  # The question of `cmd`, checked, with its vector: the one call outside the server of a search.
+  defp embedded(d, cmd) do
     {question, limit} = validate(cmd)
-
-    # 1. Two retrievals, 2. reciprocal rank fusion.
     [vector] = Context.embed!(d, [question], :query)
+    {question, limit, vector}
+  end
 
+  defp assessed(d, actor, cmd, {question, limit, vector}) do
+    # 1. Two retrievals, 2. reciprocal rank fusion.
     # Only what the actor reads is ranked: a claim they cannot see takes no rank and moves no score.
     areas = Context.readable_areas(d, actor, cmd[:areas])
     {by_meaning, by_terms} = retrievals(d, vector, question, areas, limit)

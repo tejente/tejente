@@ -59,6 +59,21 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
   def build(%Deps{} = d, actor, areas, limit, opts \\ %{}) do
     {list, from} = resume!(opts[:list], opts[:cursor])
+    at = {list, from, limit}
+
+    # The lists, and then what their page names, share a transaction each (PF41). The claims that may answer
+    # the gaps are searched by their vectors in between, each statement on its own: in a large network they
+    # take seconds, and a group has the time of one query.
+    listed = Deps.reading(d, fn -> lists(d, actor, areas, at) end)
+
+    asked = shown(listed.pages[:gaps]) ++ shown(listed.pages[:predicted])
+    answers = answers(d, actor, asked)
+
+    Deps.reading(d, fn -> views(d, actor, listed, answers, list) end)
+  end
+
+  # What waits in the areas and the page of each list, with the areas the totals count.
+  defp lists(d, actor, areas, {list, from, limit}) do
     approves = may(d, actor, areas, "approve")
     closes = may(d, actor, areas, "close_gap")
 
@@ -108,12 +123,26 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
       access: page(:access, waiting_access, &{iso(&1.created_at), &1.id}, list, from, limit)
     ]
 
+    totals = %{
+      proposals: length(pending),
+      disputes: length(open),
+      gaps: length(asked),
+      predicted: length(predicted),
+      skill_versions: length(waiting),
+      pointers: length(waiting_pointers),
+      pointer_revisions: length(waiting_revisions)
+    }
+
+    %{pages: pages, totals: totals, access: waiting_access}
+  end
+
+  # The page of each list as the review shows it.
+  defp views(d, actor, %{pages: pages} = listed, answers, list) do
     more = for {name, {_shown, next}} <- pages, next, into: %{}, do: {name, next}
 
     asked_page = shown(pages[:gaps])
     predicted_page = shown(pages[:predicted])
     notes = notes(d, asked_page ++ predicted_page)
-    answers = answers(d, actor, asked_page ++ predicted_page)
     gap_views = fn gaps -> Enum.map(gaps, &noted(d, gap(d, &1, answers[&1.id]), notes[&1.id])) end
     versions = shown(pages[:skill_versions])
     skills = by_id(d.skills.get_many(d.scope, ids_of(versions, & &1.skill_id)))
@@ -128,18 +157,10 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
       skill_versions: Enum.map(versions, &skill_version(&1, skills[&1.skill_id])),
       pointers: Enum.map(pointer_page, &pointer(&1, Map.get(first_revisions, &1.id, []))),
       pointer_revisions: pointer_revision_views(d, shown(pages[:pointer_revisions])),
-      totals: %{
-        proposals: length(pending),
-        disputes: length(open),
-        gaps: length(asked),
-        predicted: length(predicted),
-        skill_versions: length(waiting),
-        pointers: length(waiting_pointers),
-        pointer_revisions: length(waiting_revisions)
-      }
+      totals: listed.totals
     }
 
-    result = with_access(result, waiting_access, pages[:access], list)
+    result = with_access(result, listed.access, pages[:access], list)
 
     if map_size(more) == 0, do: result, else: Map.put(result, :next_cursor, more)
   end

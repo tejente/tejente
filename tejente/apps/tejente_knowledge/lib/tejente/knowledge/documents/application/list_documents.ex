@@ -37,7 +37,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
-    do: Context.run(fn -> list(d, actor_id, cmd, Access.key(opts)) end)
+    do: Context.run(fn -> Deps.reading(d, fn -> list(d, actor_id, cmd, Access.key(opts)) end) end)
 
   defp list(d, actor_id, cmd, key) do
     sort = sort!(cmd[:sort])
