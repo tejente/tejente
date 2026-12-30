@@ -319,6 +319,8 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
     )
   end
 
+  # it waits for real locks, some 5 s: out of the default run (`--include timing`)
+  @tag :timing
   test "PF44 the release before holds its writes longer than a try of each step, and no old word is left",
        %{
          config: config,

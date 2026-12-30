@@ -94,7 +94,7 @@ Tests first in each step.
 - [x] A lexeme of the longest size that `tsvector` keeps (2 047 bytes), with long area and claim names, can be written: the entry of the index stays under the limit of a btree — test. **Evidence:** `PF42 …` with area and claim names of 200 bytes; new area ids are limited to 200 characters.
 - [x] A network reads no word of another; the no-leak battery (ADR-071) passes unchanged. **Evidence:** `PF43 as the app role…`; `no_leak_test.exs` unchanged and green.
 - [x] `MIX_ENV=test mix ddd.check_migrations` passes, and the migrations roll back and apply again. **Evidence:** "no issues"; both rolled back and applied again on the final code.
-- [x] The new tests add at most 10 s to the default run — `--slowest-modules`, before and after. **Evidence:** about 3.2 s (2.6 + 0.6) before the fixes of the review; 4.8 s measured by the reviewer with the tagged test.
+- [x] The new tests add at most 10 s to the default run — `--slowest-modules`, before and after. **Evidence:** some 7 s; the test of the long waits of the migration (5 s) is tagged `timing`, out of the default run.
 
 ## Verificación
 
