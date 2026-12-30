@@ -1,0 +1,334 @@
+#!/bin/sh
+# The `tejente-fleet` command: keeps the accounts and instances of whoever runs several Tejente, in a folder that
+# may be shared by Git. The design is docs/fleet-design.md; `tejente-fleet help` lists what it does.
+#
+# POSIX sh, and only what GNU and macOS share: no `sed -i`, `date -d`, `stat`, `readlink -f` nor `flock`. What
+# depends on the system (which binary to download, checksums, secrets) is in the first three sections.
+#
+# About secrets: none is ever the argument of a program, where the process list would show it, nor printed, nor
+# written in the fleet folder. They are handled with the builtins of the shell and reach other programs by
+# their standard input.
+set -eu
+set +x
+LC_ALL=C
+export LC_ALL
+umask 077
+# nothing of the environment redirects Git or `cd`
+unset CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE
+# a variable that arrived exported would pass what it is given to every program
+unset SECRET REPLY
+
+VERSION=dev
+ECHO_OFF=""
+TEMP_DIR=""
+SECRET=""
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die() {
+  printf 'tejente-fleet: %s\n' "$*" >&2
+  exit 1
+}
+cleanup() {
+  status=$?
+  trap - EXIT
+  trap '' INT TERM HUP PIPE
+  set +e
+  [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
+  [ -z "$TEMP_DIR" ] || rm -rf "${TEMP_DIR:?}"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
+missing_tools() { # sets MISSING
+  MISSING=""
+  for tool in git ssh curl jq; do
+    command -v "$tool" >/dev/null 2>&1 || MISSING="$MISSING $tool"
+  done
+}
+need_tools() {
+  missing_tools
+  [ -z "$MISSING" ] || die "this computer lacks:$MISSING
+install them and run this again"
+}
+
+# $HOME/<default>, or what the variable of XDG names when it is absolute
+user_directory() { # <value of XDG_*> <default under HOME>
+  case "$1" in
+    /*) DIRECTORY="$1" ;;
+    *)
+      [ -n "${HOME:-}" ] || die "HOME is not set"
+      DIRECTORY="$HOME/$2"
+      ;;
+  esac
+}
+
+# ── System: which programs, and their checksums ─────────────────────────────────────────────────
+
+# The programs that are downloaded, at a fixed version, with the checksum of the archive of each release and of
+# the program in it. OpenTofu and rclone publish those of their archives (SHA256SUMS); age publishes none, so
+# they were computed on them.
+# read by name in ensure_tool
+# shellcheck disable=SC2034
+{
+TOFU_VERSION=v1.13.14
+TOFU_LINUX_AMD64_SHA256=6edc1135bf241ebed97821e0e818fdc0ce4e374e1650af6591002811b3a8b09c
+TOFU_LINUX_AMD64_BINARY_SHA256=f1f1fceb3869458c8a2c0155fb3cda1d67b36f83507fc77f703b4eb9d3def6e2
+TOFU_LINUX_ARM64_SHA256=e266cf6a58b8e03c4ea49c1a8e56b764864f95ce2235cfbd56bf67478bf112fa
+TOFU_LINUX_ARM64_BINARY_SHA256=635baff9dcf64ac2cbd74bbc4dae29131e7164d3e15b79c7ede93d042f79fa90
+TOFU_DARWIN_AMD64_SHA256=67c6dd9c31f2856225837f2d2bfebf282fb9d58c89a03afcc5fc3f834b11ac5b
+TOFU_DARWIN_AMD64_BINARY_SHA256=f85c74e896ee2af70dbcc7227bcdf25c2c5d8675ee882b180a6976179d2e8515
+TOFU_DARWIN_ARM64_SHA256=69c4cf501e9baf654238978d96f5fef4d08c9be5e012d22a7c259f3928114047
+TOFU_DARWIN_ARM64_BINARY_SHA256=7e31b5b675422be7638f01973294c3234bc90ce37464ab32900376dd826c6c75
+AGE_VERSION=v1.4.0
+AGE_LINUX_AMD64_SHA256=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+AGE_LINUX_AMD64_BINARY_SHA256=6626cb0c408c915ed7a0142e07a372407b7026acc851ae9850bdfed17f5707af
+AGE_KEYGEN_LINUX_AMD64_BINARY_SHA256=bcc001aa922dd062ebc8a83385abac101737e3cab7e7efc316097c374fabb7e3
+AGE_LINUX_ARM64_SHA256=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
+AGE_LINUX_ARM64_BINARY_SHA256=e4421cf4609c8a83ed592883e4db33e52749652dd112278acadd86af89cbebec
+AGE_KEYGEN_LINUX_ARM64_BINARY_SHA256=d39bd4691bbde42d45650bde691c672ee01fae0462fe719a6ed223441622a523
+AGE_DARWIN_AMD64_SHA256=1e85787809b37cd1917f67029f47f47ee9c9940545beb1f60e08ee5feac3fade
+AGE_DARWIN_AMD64_BINARY_SHA256=25b244c6fca260dd487b6374b735cee50846462a2c8a9c15c476decd275bfca4
+AGE_KEYGEN_DARWIN_AMD64_BINARY_SHA256=04e7d38c1e22b31e8fb869c24e459bf2b73df09f4922cd7f6bb9a182be73113b
+AGE_DARWIN_ARM64_SHA256=4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876
+AGE_DARWIN_ARM64_BINARY_SHA256=07af3c9eb6db71ff3a59ab89a08fa7af08bd80bbf4d8295b1c5fe0a61de2dc81
+AGE_KEYGEN_DARWIN_ARM64_BINARY_SHA256=950cb06b5860ead929d6723d71e9aa126ff6a70f49ed3c7084a1e416dd78f152
+RCLONE_VERSION=v1.76.1
+RCLONE_LINUX_AMD64_SHA256=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+RCLONE_LINUX_AMD64_BINARY_SHA256=61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192
+RCLONE_LINUX_ARM64_SHA256=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698
+RCLONE_LINUX_ARM64_BINARY_SHA256=80f1eda994a7488173c699743d6cfdb03b163ebd7ca39bb782cf0bd2bec889c0
+RCLONE_DARWIN_AMD64_SHA256=e87e6578a46f1f4fc6c47f06cc998b738c6ef4499ead8409f1a85fef63386213
+RCLONE_DARWIN_AMD64_BINARY_SHA256=4e9586da839173a7b34fddeadc691f96cdba3aaae999436b7ecbd3e407db25bd
+RCLONE_DARWIN_ARM64_SHA256=f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292
+RCLONE_DARWIN_ARM64_BINARY_SHA256=51a57a38e5f45fab1ab3e0b90f97674b3d66180719bc89018ace9b99d78761f5
+}
+
+system_name() {
+  case "$(uname -s)" in
+    Linux) OS=linux ;;
+    Darwin) OS=darwin ;;
+    *) die "tejente-fleet runs on Linux, macOS and WSL, not on $(uname -s)" ;;
+  esac
+}
+platform() {
+  system_name
+  case "$(uname -m)" in
+    x86_64 | amd64) ARCH=amd64 ;;
+    aarch64 | arm64) ARCH=arm64 ;;
+    *) die "there are programs for amd64 and arm64, not for $(uname -m)" ;;
+  esac
+}
+
+# ── System: checksums ───────────────────────────────────────────────────────────────────────────
+
+# sha256 <file>: GNU has sha256sum and macOS shasum
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    DIGEST="$(sha256sum <"$1")"
+  else
+    DIGEST="$(shasum -a 256 <"$1")"
+  fi
+  DIGEST="${DIGEST%% *}"
+}
+matches() { # <file> <checksum>
+  [ -f "$1" ] && sha256 "$1" && [ "$DIGEST" = "$2" ]
+}
+
+# ensure_tool <tofu|age|age-keygen|rclone>: sets PROGRAM to it, in the cache of the user, downloading it when it
+# is not there. It is checked before every use: one that does not match its checksum is never run.
+ensure_tool() {
+  platform
+  upper="$(printf '%s' "$OS $ARCH" | tr 'a-z ' 'A-Z_')"
+  case "$1" in
+    tofu)
+      version="$TOFU_VERSION" key=TOFU
+      archive="tofu_${version#v}_${OS}_$ARCH.tar.gz"
+      url="https://github.com/opentofu/opentofu/releases/download/$version/$archive"
+      member=tofu
+      ;;
+    age | age-keygen)
+      version="$AGE_VERSION" key=AGE
+      archive="age-$version-$OS-$ARCH.tar.gz"
+      url="https://github.com/FiloSottile/age/releases/download/$version/$archive"
+      member="age/$1"
+      ;;
+    rclone)
+      version="$RCLONE_VERSION" key=RCLONE
+      rclone_os="$OS"
+      [ "$OS" != darwin ] || rclone_os=osx
+      archive="rclone-$version-$rclone_os-$ARCH.zip"
+      url="https://github.com/rclone/rclone/releases/download/$version/$archive"
+      member="${archive%.zip}/rclone"
+      ;;
+    *) die "there is no program $1" ;;
+  esac
+  binary_key="$key"
+  [ "$1" != age-keygen ] || binary_key=AGE_KEYGEN
+  # the names are made of the fixed words above
+  pin="" binary_pin=""
+  eval "pin=\$${key}_${upper}_SHA256 binary_pin=\$${binary_key}_${upper}_BINARY_SHA256"
+  user_directory "${XDG_CACHE_HOME:-}" .cache
+  cache="$DIRECTORY/tejente-fleet/bin"
+  PROGRAM="$cache/$1-$version-$OS-$ARCH"
+  ! matches "$PROGRAM" "$binary_pin" || return 0
+  [ ! -e "$PROGRAM" ] || warn "$PROGRAM does not match its checksum: it is not run, and is downloaded again"
+  rm -f "${PROGRAM:?}"
+
+  mkdir -p "$cache" || die "cannot create $cache"
+  TEMP_DIR="$(mktemp -d "$cache/.download.XXXXXX")" || die "cannot write in $cache"
+  printf 'Downloading %s...\n' "$archive" >&2
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 900 \
+    -o "$TEMP_DIR/$archive" "$url" || die "cannot download $url"
+  matches "$TEMP_DIR/$archive" "$pin" || die "$archive does not match its checksum: it is not used"
+  case "$archive" in
+    *.tar.gz) tar -xzf "$TEMP_DIR/$archive" -C "$TEMP_DIR" "$member" || die "cannot unpack $archive" ;;
+    *)
+      command -v unzip >/dev/null 2>&1 || die "this computer lacks 'unzip': install it and run this again"
+      unzip -q "$TEMP_DIR/$archive" "$member" -d "$TEMP_DIR" || die "cannot unpack $archive"
+      ;;
+  esac
+  matches "$TEMP_DIR/$member" "$binary_pin" ||
+    die "the program of $archive does not match its checksum: it is not used"
+  chmod 700 "$TEMP_DIR/$member"
+  mv -f "$TEMP_DIR/$member" "$PROGRAM" || die "cannot write $PROGRAM"
+  rm -rf "${TEMP_DIR:?}"
+  TEMP_DIR=""
+}
+
+# ── System: the secrets of this computer ────────────────────────────────────────────────────────
+
+# A secret has a name of letters, digits, dots and hyphens. It is kept in Keychain (macOS) or in the keyring
+# through secret-tool (Linux, when it is there and answers); otherwise in a file of mode 600, outside the fleet
+# folder and outside every Git work tree. An environment variable wins over all of them.
+
+secrets_directory() {
+  user_directory "${XDG_CONFIG_HOME:-}" .config
+  SECRETS_DIR="$DIRECTORY/tejente-fleet/secrets"
+}
+# what the keyring of this system is: keychain, secret-tool or nothing
+keyring() {
+  system_name
+  KEYRING=""
+  if [ "$OS" = darwin ]; then
+    ! command -v security >/dev/null 2>&1 || KEYRING=keychain
+  else
+    ! command -v secret-tool >/dev/null 2>&1 || KEYRING=secret-tool
+  fi
+}
+
+# Keychain takes the value in base64, so that nothing in it is read as part of the command, from the input of
+# `security -i`: `add-generic-password -w <value>` would put it in an argument. Whether the real `security`
+# behaves so is checked on a Mac (SPRINT-174); what it does not keep goes to the file.
+keyring_read() { # <name>: sets SECRET
+  SECRET=""
+  case "$KEYRING" in
+    keychain)
+      SECRET="$(security find-generic-password -s tejente-fleet -a "$1" -w 2>/dev/null |
+        base64 --decode 2>/dev/null)" || SECRET=""
+      ;;
+    secret-tool) SECRET="$(secret-tool lookup service tejente-fleet key "$1" 2>/dev/null)" || SECRET="" ;;
+  esac
+}
+keyring_write() { # <name> <value>: fails when the keyring does not give back the same value
+  case "$KEYRING" in
+    keychain)
+      encoded="$(printf '%s' "$2" | base64 | tr -d '\n')"
+      printf 'add-generic-password -U -s tejente-fleet -a %s -w %s\n' "$1" "$encoded" |
+        security -i >/dev/null 2>&1 || return 1
+      encoded=""
+      ;;
+    secret-tool)
+      printf '%s' "$2" | secret-tool store --label="tejente-fleet $1" service tejente-fleet key "$1" >/dev/null 2>&1 ||
+        return 1
+      ;;
+    *) return 1 ;;
+  esac
+  keyring_read "$1"
+  [ "$SECRET" = "$2" ]
+}
+
+# store_secret <name> <value>: says where it was kept
+store_secret() {
+  keyring
+  secrets_directory
+  if [ -n "$KEYRING" ] && keyring_write "$1" "$2"; then
+    # an older copy in a file would outlive this one
+    rm -f "${SECRETS_DIR:?}/${1:?}"
+    say "  $1: kept in $KEYRING"
+    return 0
+  fi
+  private_directory "$SECRETS_DIR"
+  : >"$SECRETS_DIR/$1.new"
+  chmod 600 "$SECRETS_DIR/$1.new"
+  printf '%s\n' "$2" >"$SECRETS_DIR/$1.new"
+  mv -f "$SECRETS_DIR/$1.new" "$SECRETS_DIR/$1"
+  say "  $1: kept in a file of mode 600, $SECRETS_DIR/$1"
+}
+# a directory of mode 700 that no `git add` can reach
+private_directory() {
+  mkdir -p "$1" || die "cannot create $1"
+  chmod 700 "$1"
+  walk="$(cd -- "$1" && pwd -P)"
+  while [ -n "$walk" ]; do
+    [ ! -e "$walk/.git" ] || die "$1 is inside the Git work tree of $walk: no secret is written there.
+Set XDG_CONFIG_HOME to a directory outside it, and run this again"
+    walk="${walk%/*}"
+  done
+}
+
+# get_secret <name> [environment variable]: sets SECRET, empty when there is none
+get_secret() {
+  SECRET=""
+  if [ -n "${2:-}" ]; then
+    # the name of the variable is made of capitals, digits and underscores
+    eval "SECRET=\${$2-}"
+    if [ -n "$SECRET" ]; then
+      case "$SECRET" in *[[:cntrl:]]*) die "$2 has a line break or a control character" ;; esac
+      return 0
+    fi
+  fi
+  keyring
+  [ -z "$KEYRING" ] || keyring_read "$1"
+  [ -z "$SECRET" ] || return 0
+  secrets_directory
+  [ -f "$SECRETS_DIR/$1" ] || return 0
+  IFS= read -r SECRET <"$SECRETS_DIR/$1" || [ -n "$SECRET" ] || SECRET=""
+}
+
+# ── Commands ────────────────────────────────────────────────────────────────────────────────────
+
+usage() {
+  cat <<HELP
+tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
+
+  tejente-fleet init [folder]     create or open a fleet folder, and add or change an account
+  tejente-fleet list              the instances of the folder
+  tejente-fleet forget <name>     stop managing an instance; its server is not touched
+  tejente-fleet unlock <name>     remove the lock that a run that died left on an instance
+  tejente-fleet version
+  tejente-fleet help
+
+The folder is TEJENTE_FLEET_DIR, or the current directory.
+HELP
+  missing_tools
+  [ -z "$MISSING" ] || say "
+This computer lacks:$MISSING"
+}
+
+main() {
+  command="${1:-help}"
+  [ $# -eq 0 ] || shift
+  case "$command" in
+    help | --help | -h) usage ;;
+    version | --version) say "tejente-fleet $VERSION" ;;
+    init | list | forget | unlock)
+      need_tools
+      die "$command: not implemented"
+      ;;
+    *) die "there is no command '$command': run 'tejente-fleet help'" ;;
+  esac
+}
+
+main "$@"
