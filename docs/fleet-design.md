@@ -129,11 +129,29 @@ DNS. Neither token reaches the process of the other. The modules are copied to a
 - **The passphrase of the states and plans** is the SHA-256, in hex, of `tejente-fleet state 1`, a new line, the fleet
   key and a new line. Any computer with the fleet key opens the state; nothing else is kept. It is given to OpenTofu
   only in `TF_ENCRYPTION` (PBKDF2 and AES-GCM), and the modules set `enforced`, so without it nothing runs.
-- **`destroy`** makes a backup, asks every store (with the credential that reads) for that file and its size, shows
-  what goes and what stays, asks for the name, removes the DNS record and then the server, and moves the record to
-  `archived/`. It stays at the step `destroying` if cut, and running it again goes on. `--without-backup` skips the
-  backup after a second confirmation, for a server that is lost. On a server of one's own it stops Tejente and removes
-  no data.
+- **`destroy`** first checks that the recovery key in the folder opens with the fleet key and is the one the server
+  encrypts for, shows what goes and what stays, and asks for the name. Only then it stops Tejente, so that nothing is
+  written after the backup, makes the backup, asks every store (with the credential that reads) for that file and its
+  size, removes the DNS record and the server, and moves the record to `archived/`. If it fails or is cut before
+  anything of the server is removed, it starts Tejente again, or says that it is stopped and how to start it.
+  `--without-backup` skips the backup after a second confirmation, for a server that is lost, and says so when the old
+  backups cannot be opened. On a server of one's own it leaves Tejente stopped and removes no data.
+- **Nothing is called destroyed while it may be billed.** If the API shows a droplet that the state does not know, the
+  record says there was a server and the plan does not remove both its droplet and its reserved IP, or the record
+  does not say its account, `destroy` lists it and asks for `archive anyway`. A plan of destroy of OpenTofu does not
+  say what its refresh did not find, so what it removes is compared with the record. The reserved IP of a droplet
+  that is gone still names it in the state: it is removed only when the API says that it is on no droplet.
+- **The account of the token** (its team or user uuid, from `GET /v2/account`, so the token needs `account:read`) is
+  kept in the record when the server is made and compared before `create` and `destroy`: a token of another account
+  would answer that nothing exists. It is not a secret.
+- **A `destroy` cut halfway** stays at the step `destroying`. Run again, it backs up once more a server that is still
+  there. If nothing of the server was removed, `create <name>` gives the destroy up and keeps the instance.
+- **A cut of OpenTofu.** `apply` runs in a session of its own (`setsid`, or `perl` on macOS), with the signals of the
+  terminal ignored by what relays its output: Ctrl-C or a closed terminal let it finish, and then the state is kept
+  and pushed. An empty or unreadable state is never committed; the next run says so and offers the last committed
+  one, or moves it aside.
+- **What may cost money is always said**: once something may exist in DigitalOcean, every failing exit, signals
+  included, says what and how to remove it.
 - The address of the API can only be changed, for the tests, to a port of `127.0.0.1`
   (`TEJENTE_FLEET_DIGITALOCEAN_API`).
 
@@ -189,8 +207,16 @@ made by hand or by `update`.
 - The first SSH connection to a new droplet trusts the host key it is shown.
 - A new fleet key would not open the states made with the old one: changing it needs the states encrypted again, which
   no command does yet.
-- A droplet made by hand with another name and no tag of the instance is not seen. A reserved IP or firewall made by
-  a run that was cut before OpenTofu wrote them in the state is not looked for: it is in the panel.
+- A droplet made by hand with another name and no tag of the instance is not seen. A firewall is looked for by its
+  name. A reserved IP has no name nor tag: the ones on no droplet in the region are listed, without saying whose.
+- Whoever can write the fleet folder can add an SSH key that a new server gives to root: `create` shows every key,
+  with its comment, before the yes, and that is the only guard. They can also change the step or delete
+  `recovery.age` so that `destroy` takes an instance for one never installed and makes no last backup; the name has
+  still to be typed.
+- A change of the account (addresses of SSH, size, SSH keys) does not reach an instance that is already made: change
+  it in the panel of DigitalOcean.
+- A second `SIGKILL` or a computer that goes off during an `apply` can still leave the state empty, and what was made
+  is then only in DigitalOcean. Without `setsid` and `perl`, a second Ctrl-C can too.
 - OpenTofu also looks for providers in `~/.terraform.d/plugins`; what it finds must match the lock file, or it stops.
 - Whoever can write the fleet folder can redirect an instance that is not finished, or `list` and `ssh` of any, by
   changing its address, its `known_hosts` or its `recovery.age`, or the destinations of its account. A later `create`

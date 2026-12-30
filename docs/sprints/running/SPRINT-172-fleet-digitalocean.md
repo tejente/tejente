@@ -78,17 +78,17 @@ Tests first in each step.
   - `deploy/fleet/tofu_test.sh` (exit 0): `run "the_account_changes"... pass`. Sin `ignore_changes` (copia mutada en el scratchpad) falla: `the image, the user data or the SSH keys of the droplet would change`.
   - Con el proveedor real: `ok   other SSH keys plan nothing on the droplet`, `ok     nor another image or user data`.
 - [x] A plan that deletes or replaces the droplet is refused in every command but `destroy` — test with the JSON of such a plan.
-  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): sección `== a plan that replaces or deletes`, con el JSON de esos planes.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 733 ok, 0 FAIL con `dash` y con `bash --posix`): sección `== a plan that replaces or deletes`, con el JSON de esos planes.
   - `deploy/fleet/tofu_test.sh` (exit 0), plan real con otra región: `ok   another region would replace it, and is refused`, `ok     by the guard`.
 - [x] Neither state nor plan can be read without the passphrase, and neither they nor `user_data` have the token, the OpenRouter key or the password — test.
   - `deploy/fleet/tofu_test.sh` (exit 0): `ok   the state cannot be read`, `ok     nor the plan` (`decryption failed`); `ok     none has a token, the OpenRouter key or the password` (estados y plan descifrados); `ok     no token, key nor password in the states or the user data`; `ok     no plain state or plan is left on the computer`.
 - [x] With the token of the DNS wrong, the server stays recorded and the next run goes on without making another — test.
-  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   it stops after the server`, `ok     the server is recorded and its state pushed`, `ok   run again, it goes on without making another` (API y `tofu` sustitutos).
+  - `deploy/fleet/fleet_test.sh` (exit 0; 733 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   it stops after the server`, `ok     the server is recorded and its state pushed`, `ok   run again, it goes on without making another` (API y `tofu` sustitutos).
 - [x] `destroy` with a failed backup, or with another name typed, removes nothing — tests.
-  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   a backup that fails: nothing is removed`, `ok   store_short: nothing is removed`, `ok   store_missing: nothing is removed`, `ok   store_down: nothing is removed`, `ok   another name typed: nothing is removed`.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 733 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   a backup that fails: nothing is removed`, `ok   store_short: nothing is removed`, `ok   store_missing: nothing is removed`, `ok   store_down: nothing is removed`, `ok   another name typed: nothing is removed`.
   - `deploy/fleet/fleet_e2e.sh` (servidor propio, `rclone` real): `ok   a store that cannot be asked stops destroy`.
 - [x] After `destroy`, the recovery key is still in `archived/` — test.
-  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): `ok     the record is in archived, with the recovery key`.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 733 ok, 0 FAIL con `dash` y con `bash --posix`): `ok     the record is in archived, with the recovery key`.
   - `deploy/fleet/tofu_test.sh` (exit 0): `ok     and the record is archived with its recovery key`. e2e: `ok   checked with rclone, stopped, its data kept, archived with the recovery key`.
 
 ## Verificación
@@ -142,11 +142,27 @@ deploy/fleet/fleet_e2e.sh
 - La imagen es `ubuntu-24-04-x64`.
 - `fleet_e2e.sh` gana un paso de `destroy` sobre su servidor, con `rclone` real; `server_stubs.sh` gana `tejente stop` y el nombre y tamaño de la copia en `backup.status`.
 
+- `destroy` compara lo que borra con lo que dice el registro: si el plan no quita a la vez el droplet y la IP reservada, pide `archive anyway`. El plan de destrucción de OpenTofu 1.13.14 no dice lo que su `refresh` no encontró (`resource_drift` es nulo).
+- La IP reservada de un droplet borrado a mano sigue nombrándolo en el estado: solo se borra si la API dice que no está en ningún droplet.
+- La última copia de `destroy` se hace con Tejente parado, y antes se comprueba que `recovery.age` abre con la clave de la flota y es la clave para la que cifra el servidor. Solo `--without-backup`, con su confirmación, pasa sin eso.
+- La cuenta del token (uuid de `GET /v2/account`) queda en el registro y se compara antes de `create` y `destroy`.
+- `create` sobre una instancia en `destroying` abandona el borrado si no se quitó nada.
+
+### Límites conocidos (ronda de correcciones 1)
+
+- Quien escribe en la carpeta de la flota puede añadir una clave SSH que `create` registra para root (se muestran con huella y comentario al confirmar), y puede cambiar el registro; `destroying` por sí solo no salta ninguna protección.
+- Cambiar la cuenta (`ssh_from`, claves) no llega a los servidores que ya existen.
+- Con SIGKILL, o sin `setsid` ni `perl`, un corte durante `apply` puede dejar el estado sin guardar; la siguiente ejecución lo dice.
+- Un corte antes de que el estado los tenga puede dejar IP reservada o cortafuegos: se buscan por nombre y se listan, sin borrarlos solos.
+- `fleet_test.sh` tarda entre 238 y 259 s en este equipo (4 núcleos), por encima de los 160 s pedidos: las ocho partes ya corren a la vez en los dos shells y el límite es la CPU; no se ha quitado ninguna prueba.
+
 ### Notas de ejecución
 
-- `fleet_test.sh` y la parte real de `tofu_test.sh` solo imprimen los fallos y el recuento (`== with dash: 629 ok, 0 FAIL`, `== 33 ok, 0 FAIL`): las líneas `ok ...` citadas arriba son los nombres de esas comprobaciones, incluidas en el recuento.
+- `fleet_test.sh` y la parte real de `tofu_test.sh` solo imprimen los fallos y el recuento (`== with dash: 733 ok, 0 FAIL`, `== 46 ok, 0 FAIL`): las líneas `ok ...` citadas arriba son los nombres de esas comprobaciones, incluidas en el recuento.
 - Rojo antes del código: `== with dash: 534 ok, 77 FAIL` e igual con `bash`.
-- `fleet_test.sh` tarda ahora 151 s en este equipo (antes unos 106 s); no se ha quitado ninguna prueba.
+- Ronda de correcciones 1: rojo de la parte `billing` antes del código `50 ok, 46 FAIL`; `tofu_test.sh` con el script anterior y el OpenTofu real `39 ok, 7 FAIL` (INT y HUP pierden el estado); en verde `46 ok, 0 FAIL`.
+- Cinco mutaciones sobre una copia (sin la guarda de destrucción del servidor, del DNS, sin la del DNS al crear, sin buscar droplets desconocidos, mirando solo el primer destino): todas fallan en la parte `billing` (14, 11, 2, 5 y 9 FAIL).
 - `fleet_e2e.sh` se ejecutó DOS veces, sin systemd y con `--cpus 2 --memory 5g`: la primera falló en el paso nuevo, porque la prueba escribía mal `known_hosts` y `destroy` lo rechazó; la segunda terminó en `== All checks passed`. Después se añadió `grep -v '^#'` a ese paso (quita el comentario de `ssh-keyscan`), comprobado aparte y no con otra ejecución completa.
 - En las dos, antes y después: mismas sesiones de `loginctl`, `sysrq` 438, `core_pattern` `core`. El temporizador de systemd NO se ha probado.
+- Ronda de correcciones 1: `fleet_e2e.sh` una vez, `== All checks passed` (incluye `ok   a store that cannot be asked stops destroy`), con el host igual antes y después y las imágenes que trajo (`debian:trixie-slim`, `registry:2`) quitadas. `shellcheck -x` de todo `deploy/`: limpio.
 - No probado: la API real, un droplet, `cloud-init`, un certificado, macOS; `tofu_test.sh` no está en CI (SPRINT-174).
