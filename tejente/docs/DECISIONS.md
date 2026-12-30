@@ -5451,3 +5451,41 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   the form after choosing the new one.
 - A number typed with what could be a thousands separator of the language of the page is refused, not guessed.
 - A failure of the database while the menu or the counters of the page refresh is not rescued by the page.
+
+## ADR-152: A submission becomes a case of the workflow of its area
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-167. Builds on ADR-071, ADR-084, ADR-142, ADR-143 and ADR-150
+- **Context:** What an area collects through a form is often the start of work with phases. Somebody had to
+  read the bag and type a case, copying into it data that everybody who sees the area would then read and that
+  `submission-delete` could not remove.
+
+### Decision
+
+- **The destination is part of the form version**: the workflow of the area, never of another. The case opens on
+  the workflow active in the area when it opens, so an archived one replaced by another lets a submission that
+  waited be opened.
+- **The submission is stored first, on its own**; the case opens after, under the lock of the area, reading the
+  submission again. A failure leaves a reason with the submission and `submission-process` tries again. The
+  port `Forms.Domain.CaseOpener` keeps the forms from depending on the cases.
+- **The network is the author** of the case and of its works, with the system actor already stored by others,
+  so the release before reads them. Whoever sent gets no right and no notice. The handoff of the first work
+  spends nobody's limit.
+- **Nothing is copied.** What is shown beside the case and its works, and sent in the notices of external
+  systems, is read from the submission each time.
+- **One place says who reads it** (`Forms.Application.Beside`): who decides in the area, and whoever has an
+  open work of a phase of that case. It is narrower than seeing the area, and ends with the work.
+- **`case-start` is refused** where a published form with that destination takes the cases, so there is one way
+  in and every case of the workflow has its data in a submission.
+- **Spam cancels only untouched cases**: no note, claim, attachment nor change by a member.
+
+### Consequences
+
+- A submission whose case cannot be opened cannot be marked as done by hand: it is opened, marked as spam or
+  deleted.
+- A stop between the case and its handoff sends it again only when the same `requestId` is sent again, as with
+  `case-start`.
+- What an external system received cannot be deleted there; `publish` and `update` of the form warn of it.
+- The open links of a later sprint open cases by the same path, with no member who sends: the name of the case
+  takes no value from them.
+

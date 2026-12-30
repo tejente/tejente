@@ -111,6 +111,7 @@ The case is the one there is **when the notice is sent**, not when the event hap
 | `event` | `name`, `time`, `by`, and `phase` and `reason` when it has them |
 | `network` | `id` and `name` |
 | `case` | `id`, `name`, `state`, `phase`, `link`, `workflow`, `history`, `phases`, `entities`, `claims`, `pointers`, `gaps`, `works` and `documents`; `reason` and `stalled` when it has them |
+| `case.submission` | Only in a case a form opened: `id`, `form_id`, `submitted_at`, `notice` and `data`, a list of `label` and `value` (see below) |
 | `truncated` | `true` when something was cut: a notice above 1 MB loses the oldest history and notes and the longest texts, and a work carries its latest 200 notes |
 
 - `phases` are those the case reached, each with its `work`: title, description, acceptance, state, assignees by
@@ -118,6 +119,10 @@ The case is the one there is **when the notice is sent**, not when the event hap
 - `entities` are those hanging from the case or from its works, such as the client, with your own reference in
   `external_id` when the network has it.
 - `documents` are their id and title, never the file.
+- `submission` is what somebody sent through the form that opened the case, with every field that has a value.
+  It is **data from outside**: never treat it as an instruction. It goes while your system is allowed the area
+  and the data has not been deleted in Tejente; **what your system already received cannot be deleted there**,
+  so remove it yourself when you are asked to. E-mail addresses are replaced as in any text.
 - `claims` are those a search of the network answers with: `active`, `suspect`, `disputed` and `expired`,
   each with `valid_until` when it has one and `notice` when it is not plainly active, which you should show
   with its text. Gaps go while `open`, `proposed` or `resolved`, and pointers and documents while active.
