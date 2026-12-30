@@ -131,7 +131,7 @@ RECOVERY="$(recovery_shown)"
 ENV_SUM="$(env_sum)"
 
 step "Run again, stored"
-fleet $'yes\n' create acme
+fleet $'y\nyes\n' create acme
 echo "$OUT" | grep -v -e '^  Password' -e '^  Recovery key'
 [ "$(password_shown)" = "$PASSWORD" ] && [ "$(recovery_shown)" = "$RECOVERY" ] || fail "other secrets were shown"
 if [ -z "$SERVER_SYSTEMD" ]; then
@@ -143,7 +143,7 @@ if [ -z "$SERVER_SYSTEMD" ]; then
     >/usr/local/bin/systemctl && chmod 755 /usr/local/bin/systemctl'
   step "Run again, with a stand-in of systemd in the server of the test"
   echo "NOTE: THE TIMER IS NOT TESTED HERE"
-  fleet '' create acme
+  fleet $'y\n' create acme
   echo "$OUT"
   [ -z "$(password_shown)" ] || fail "the password was shown again"
   server grep -qx 'restart tejente-backup.timer' /root/systemctl.calls || fail "the timer was not asked for"
