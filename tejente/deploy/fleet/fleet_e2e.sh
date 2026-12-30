@@ -236,5 +236,37 @@ fleet 'echo in' ssh acme
 { [ "$STATUS" != 0 ] && grep -q 'host key of its server is not the one' <<<"$OUT"; } || { echo "$OUT"; fail "ssh went on"; }
 ok "list and ssh stop"
 
+step "destroy a server of one's own: a last backup, found in the store, and nothing of its data removed"
+# the computer records the new host key of the server, as its owner would after checking it
+ssh-keyscan -p "$PORT" -t ed25519 127.0.0.1 2>/dev/null | grep -v '^#' | sed 's/^[^ ]*/tejente-fleet-acme/' \
+  >"$PC/fleet/instances/acme/known_hosts"
+commit_fleet() { git -C "$PC/fleet" commit -qam "$1" && git -C "$PC/fleet" push -q; }
+commit_fleet "test: the new host key"
+# s3 is a name only the server knows: the computer cannot find the backup there, and nothing is removed
+fleet $'y\nacme\n' destroy acme
+{ [ "$STATUS" = 1 ] && grep -q 'does not have the last backup' <<<"$OUT"; } || { echo "$OUT"; fail "destroy went on"; }
+[ -f "$PC/fleet/instances/acme/instance.json" ] || fail "the record was removed"
+healthy
+ok "a store that cannot be asked stops destroy"
+s3_address="$(docker inspect --format '{{(index .NetworkSettings.Networks "'"$RUN"'").IPAddress}}' "$RUN-s3")"
+jq --arg endpoint "http://$s3_address:8333" '.backups[0].endpoint = $endpoint' "$PC/fleet/accounts/own.json" \
+  >"$WORK/own.json"
+cp "$WORK/own.json" "$PC/fleet/accounts/own.json"
+commit_fleet "test: the address of the store for this computer"
+fleet $'y\nacme\n' destroy acme
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "destroy did not end"
+grep -q 'is in the store' <<<"$OUT" || fail "the last backup was not checked"
+for secret in "$READ_ID" "$READ_SECRET"; do
+  ! grep -qF -- "$secret" <<<"$OUT" || fail "destroy showed a credential"
+done
+[ "$(server docker ps --quiet --filter label=com.docker.compose.project=tejente-prod | wc -l)" = 0 ] ||
+  fail "Tejente is still running"
+[ "$(env_sum)" = "$ENV_SUM" ] || fail ".env changed"
+[ "$(server docker volume ls --quiet --filter label=com.docker.compose.project=tejente-prod | wc -l)" -ge 2 ] ||
+  fail "the volumes are gone"
+[ -f "$PC/fleet/archived/acme/recovery.age" ] && [ ! -e "$PC/fleet/instances/acme" ] || fail "it was not archived"
+ok "checked with rclone, stopped, its data kept, archived with the recovery key"
+
 [ -n "$SERVER_SYSTEMD" ] || echo "NOTE: THE TIMER WAS NOT TESTED: a server without systemd, with a stand-in of systemctl"
 step "All checks passed"

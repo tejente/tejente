@@ -2413,6 +2413,23 @@ plan_of_shop 'VARIABLES="$(printf "%s" "$VARIABLES" | jq -c ".region = \"ams3\""
 contains "another region would replace it, and is refused" "$OUT" "guard:it would"
 contains "  by the guard" "$OUT" "delete and create digitalocean_droplet.server"
 
+echo "== what the states and the plan hold, read with the passphrase"
+lib real "$F" "SELF_DIRECTORY='$CLOUD_CMD'; name=shop account=cloud; open_fleet; do_api_address
+DOMAIN=shop.example.org SIZE=s-2vcpu-4gb REGION=fra1
+server_variables; tofu_prepare server \"\$VARIABLES\"; tofu_run server none show -json >'$WORK/server.state.json' || exit 3
+dns_zone; dns_variables $IP; tofu_prepare dns \"\$VARIABLES\"; tofu_run dns none show -json >'$WORK/dns.state.json' || exit 3
+tofu_plan server server destroy || exit 3; printf '%s' \"\$PLAN\" >'$WORK/plan.json'"
+check "read with it" "$STATUS" 0
+contains "  the state of the server has its droplet" "$(cat "$WORK/server.state.json")" digitalocean_droplet
+contains "  that of the DNS its record" "$(cat "$WORK/dns.state.json")" digitalocean_record
+contains "  and the plan the droplet" "$(cat "$WORK/plan.json")" digitalocean_droplet
+found=""
+for secret in "${secret_values[@]}"; do
+  ! grep -qF -- "$secret" "$WORK/server.state.json" "$WORK/dns.state.json" "$WORK/plan.json" || found=yes
+done
+check "  none has a token, the OpenRouter key or the password" "${#secret_values[@]}:${#secret_values[3]}:$found" 4:32:
+rm -f "${WORK:?}"/server.state.json "${WORK:?}"/dns.state.json "${WORK:?}"/plan.json
+
 echo "== without the passphrase"
 mkdir "$WORK/blind"
 cp "$CLOUD_CMD/digitalocean/server/main.tf" "$CLOUD_CMD/digitalocean/server/.terraform.lock.hcl" "$WORK/blind/"
