@@ -2205,6 +2205,13 @@ for broken in store_short store_missing store_down; do
   nothing_removed "$broken"
   stand_in_off "$CLOUD/$broken"
 done
+touch "$CLOUD/not_found"
+cloud_run p "$(printf '%s\n' y shop)" destroy shop
+nothing_removed "a file that rclone does not find"
+contains "  is said as what it is" "$OUT" "does not have the last backup"
+lacks "  not as a credential that is missing" "$OUT" "is not on
+this computer"
+stand_in_off "$CLOUD/not_found"
 cloud_run p "$(printf '%s\n' y shops)" destroy shop
 nothing_removed "another name typed"
 contains "  after showing what would be removed" "$OUT" "delete digitalocean_droplet.server"
@@ -2769,6 +2776,7 @@ mkbackup() {
     fi
     printf "TEJENTE_PUBLIC_URL='https://shop.example.org'\nTEJENTE_ADMIN_EMAIL='%s'\nTEJENTE_ADMIN_PASSWORD='of-the-backup'\nOPENROUTER_API_KEY='%s'\nSECRET_KEY_BASE=abcdef\n" \
       "$EMAIL" "$key" >./env
+    [ ! -f "$WORK/mk_env" ] || cp "$WORK/mk_env" ./env
     printf 'format=1\ncreated=%s\nimage=x\nversion=%s\nvault_backend=disk\n' "$4" "$3" >manifest
     [ "${5:-}" != link ] || { rm database.dump && ln -s /etc/hostname database.dump; }
     sha256sum database.dump env manifest vault.tar >SHA256SUMS
@@ -2831,6 +2839,15 @@ stored backups "$WORK/old.age" "$(name_of "$old")"
 wrong "three days old" "more than 48 hours"
 contains "  with its age" "$OUT" "72 hours ago"
 contains "  and a destination with no backup says so" "$OUT" "second/copies/shop): FAILED: there is no backup there"
+for limit in '-2870 minutes:0' '-2890 minutes:1'; do
+  empty_store
+  near="$(iso "${limit%:*}")"
+  mkbackup "$WORK/near.age" "$RECIPIENT" v9.9.9 "$near"
+  stored backups "$WORK/near.age" "$(name_of "$near")"
+  stored second "$WORK/near.age" "$(name_of "$near")"
+  run c "$F" '' verify shop
+  check "48 hours, ${limit%:*}: verify ends with ${limit#*:}" "$STATUS" "${limit#*:}"
+done
 empty_store
 stored backups "$WORK/old.age" "$(name_of "$now")"
 wrong "old content under a name of today" "more than 48 hours"
@@ -2924,6 +2941,45 @@ check "a server that encrypts for another key: no backup is made" \
 sed -i "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT='$RECIPIENT'/" "$ONE/opt/backup.conf"
 nothing_left_here "backup"
 
+echo "== the file that was being written, after a failure and after a signal"
+# an `age` that writes a part of what it decrypts into $WORK/partial, and then fails or waits
+cp "$CLOUD_CMD/tejente-fleet" "$WORK/script.was"
+cached="$(ls "$CLOUD_CACHE"/tejente-fleet/bin/age-v*)"
+cp "$cached" "$WORK/age.was"
+cat >"$cached" <<STUB
+#!/bin/sh
+out="\$(readlink "/proc/\$\$/fd/1")"
+case "\$out" in
+  "$(cd "$WORK" && pwd -P)"/partial/*)
+    printf 'half of what is secret'
+    [ ! -f "$WORK/age.slow" ] || { : >"$WORK/age.half"; sleep 3; }
+    exit 1
+    ;;
+esac
+exec "$WORK/age/age" "\$@"
+STUB
+pin "AGE_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$cached"
+mkdir "$WORK/partial"
+run c "$F" 'y
+.' backup shop --download "$WORK/partial" --decrypt
+check "a decryption that fails leaves no file" "$STATUS:$(ls -A "$WORK/partial")" "1:"
+contains "  and says so" "$OUT" "could not be decrypted"
+touch "$WORK/age.slow"
+for signal in INT TERM HUP QUIT; do
+  rm -f "$WORK/age.half"
+  environment c
+  OUT="$(cd "$F" && printf 'y\n' | timeout 120 python3 -I "$FLEET_DIR/interrupt.py" "$signal" "$WORK/age.half" \
+    env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" backup shop --download "$WORK/partial" --decrypt 2>&1)" || true
+  printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+  rm -f "$WORK/age.half.output"
+  check "$signal while it is written: it was there, and no file is left" \
+    "$([ -f "$WORK/age.half" ] && echo there):$(ls -A "$WORK/partial")" "there:"
+  nothing_left_here "$signal"
+done
+rm -f "$WORK/age.slow" "$WORK/age.half"
+cp "$WORK/age.was" "$cached"
+cp "$WORK/script.was" "$CLOUD_CMD/tejente-fleet"
+
 echo "== destroy opens the last backup"
 rm "$ONE/state/stamp"
 touch "$ONE/state/corrupt_backup"
@@ -2958,6 +3014,10 @@ lost() {
   cp -a "$WORK/saved/store" "$CLOUD/store"
   rm -f "$CLOUD/bucket_down"
   touch "$ONE/state/down"
+  another "$1" "$2"
+}
+# another <name> <address>: one more clean server, the folder and the store as they are
+another() {
   rm -rf "${WORK:?}/servers/$1"
   new_server "$1" "$2"
   touch "$S/state/systemd"
@@ -3189,6 +3249,74 @@ contains "  saying that the first did not answer" "$OUT" "destination 1"
 check "  and it is in instances/ alone" "$([ -e "$F/archived/shop" ] || echo gone):$([ -f "$F/instances/shop/recovery.age" ] && echo there)" gone:there
 check "  in the remote too" "$(git -C "$FB" ls-tree -r --name-only main | grep -c '^archived/shop' || true)" 0
 
+echo "== restored and not finished: no other backup is taken (S2), and destroy says how to end (S3)"
+lost b1 192.0.2.51
+rm "$NEW/state/systemd"
+from latest "$(restore_answers 192.0.2.51)"
+check "restored, and the backups are not set" "$(restores):$(field_of shop restore)" 1:restored
+cp "$ONE/opt/.env" "$WORK/mk_env"
+mkbackup "$WORK/another.age" "$RECIPIENT" v9.9.9 "$(iso '-1 hour')"
+before="$(world)"
+for given in "$WORK/another.age" latest; do
+  from "$given" y
+  check "--from-backup ${given##*/} is refused, changing nothing" "$STATUS:$([ "$(world)" = "$before" ] && echo same)" 1:same
+  contains "  saying how to finish" "$OUT" "'tejente-fleet create shop'"
+done
+run c "$F" y destroy shop
+check "destroy of one restored and not finished removes nothing" "$STATUS:$([ "$(world)" = "$before" ] && echo same)" 1:same
+contains "  pointing first to create" "$OUT" "'tejente-fleet create shop' finishes it"
+contains "  and what --without-backup loses" "$OUT" "loses what was written"
+run c "$F" "$(printf '%s\n' no)" destroy shop --without-backup
+contains "--without-backup says it too before it is confirmed" "$OUT" "loses what was written since"
+
+lost b2 192.0.2.52
+echo after >"$NEW/state/cut_restore"
+from latest "$(restore_answers 192.0.2.52)"
+rm "$NEW/state/cut_restore"
+from "$WORK/another.age" "$(again)"
+check "restored and not recorded, given another file: it is not said to be used" \
+  "$([ "$STATUS" != 0 ] && echo failed):$(restores):$(field_of shop restore)" failed:1:restored
+contains "  saying so" "$OUT" "was not used"
+run c "$F" y create shop
+check "  and create ends it" "$STATUS:$(restores):$(field_of shop step)" 0:1:done
+rm "$WORK/mk_env"
+
+echo "== restored on another account, not finished and then forgotten (S1)"
+lost s0 192.0.2.50
+run c "$F" "$(printf '%s\n' spare server example.org "$SSH_KEY" '' ''; echo .)" init
+check "a second account" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+cp -a "$F/accounts/spare.json" "$WORK/spare.json"
+rm -rf "${WORK:?}/saved/fleet" "${WORK:?}/saved/remote"
+cp -a "$F" "$WORK/saved/fleet"
+cp -a "$FB" "$WORK/saved/remote"
+lost b3 192.0.2.53
+FAILED="$NEW"
+touch "$NEW/state/fail_start"
+from latest "$(printf '%s\n' "$GONE" spare 192.0.2.53 root '' y y)"
+check "not finished, on the other account" "$(field_of shop restore):$(field_of shop account)" pending:spare
+[ "$(field_of shop restore)" = pending ] || echo "$OUT"
+run c "$F" y forget shop
+check "forgotten" "$STATUS:$([ -f "$F/archived/shop/instance.json" ] && echo archived)" 0:archived
+run c "$F" '' verify shop
+check "verify looks in the account it came from" "$STATUS" 0
+contains "  in its destinations" "$OUT" "backups/copies/shop): ok:"
+rm "$FAILED/state/fail_start"
+another b4 192.0.2.54
+rm "$ONE/state/down"
+before="$(world)"
+from latest "$(printf '%s\n' "$GONE" "$GONE" own 192.0.2.54 root '' hetzner backblaze backblaze y y)"
+check "the first server came back: it is still looked at" "$STATUS:$([ "$(world)" = "$before" ] && echo same)" 1:same
+contains "  and refused" "$OUT" "at 192.0.2.10 still answers"
+touch "$ONE/state/down"
+from latest "$(printf '%s\n' "$GONE" "$GONE" own 192.0.2.54 root '' hetzner backblaze backblaze y y)"
+check "the server of the run that did not finish is looked at too" "$STATUS:$([ "$(world)" = "$before" ] && echo same)" 1:same
+contains "  and refused" "$OUT" "192.0.2.53 still answers"
+touch "$FAILED/state/down"
+from latest "$(printf '%s\n' "$GONE" "$GONE" own 192.0.2.54 root '' hetzner backblaze backblaze y y)"
+check "with both gone, restored from the first account" "$STATUS:$(restores):$(field_of shop step)" 0:1:done
+[ "$STATUS" = 0 ] || echo "$OUT"
+
 echo "== a droplet that is lost"
 new_cloud drops
 mkdir "$CLOUD/store"
@@ -3220,6 +3348,88 @@ contains "  with the price" "$OUT" "USD a month"
 lacks "  and no confirmation asked, as DigitalOcean shows that it is gone" "$OUT" "$GONE"
 check "  the address is kept and leads to it" "$(field_of shop address):$(jq -r .droplet_id "$CLOUD/ips/$IP")" \
   "$IP:$(ls "$CLOUD/droplets")"
+
+echo "== a droplet destroyed, forgotten or archived anyway, and restored (B1)"
+new_cloud again
+mkdir "$CLOUD/store"
+F="$WORK/e/fleet" FB="$WORK/e.git"
+computer e
+git init -q --bare "$FB"
+git clone -q "$FB" "$F" 2>/dev/null
+run e "$F" "$(printf '%s\n' cloud digitalocean fra1 "$SERVER_TOKEN" example.org "$SSH_KEY" '' \
+  backups https://s3.example.org eu-central /copies/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" \
+  second https://s3.example.net '' /copies/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" '' \
+  '' '' '' "$DNS_TOKEN"; echo .)" init
+check "an account of DigitalOcean with two destinations" "$STATUS" 0
+# drop <name>: a clean server behind the address, and the one before it gone
+drop() {
+  new_droplet_server "$1" shop.example.org
+  [ -z "${NEW:-}" ] || touch "$NEW/state/down"
+  NEW="$S"
+  echo "$CLOUD/store" >"$S/state/store"
+}
+NEW=""
+drop e1
+cloud_run e "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" backblaze backblaze y y yes)" create shop
+check "a droplet" "$STATUS:$(field_of shop step):$(droplets)" 0:done:1
+[ "$STATUS" = 0 ] || echo "$OUT"
+cloud_run e "$(printf '%s\n' y shop)" destroy shop
+check "destroyed" "$STATUS:$(droplets):$(jq -r .step "$F/archived/shop/instance.json")" 0:0:destroying
+# restored <name of the server> <what> [the answers]
+rebuilt() {
+  drop "$1"
+  cloud_run e "${3:-$(printf '%s\n' '' backblaze backblaze y y)}" create shop --from-backup latest
+  check "$2: restored, with exactly one droplet" "$STATUS:$(droplets):$(restores):$(field_of shop step)" 0:1:1:done
+  [ "$STATUS" = 0 ] || echo "$OUT"
+  check "  and no longer archived" "$([ -e "$F/archived/shop" ] || echo gone)" gone
+}
+echo backups >"$CLOUD/bucket_down"
+rebuilt e2 "after destroy, with the first destination down"
+contains "  saying that the first did not answer" "$OUT" "destination 1"
+rm "$CLOUD/bucket_down"
+cloud_run e y forget shop
+drop e3
+cloud_run e '' create shop --from-backup latest
+check "forgotten, with its droplet running: refused" "$STATUS:$(droplets)" 1:1
+contains "  naming it" "$OUT" "is still there"
+mv "$CLOUD"/droplets/* "$CLOUD/gone/"
+rebuilt e4 "after forget"
+mv "$CLOUD"/droplets/* "$CLOUD/gone/"
+cloud_run e "$(printf '%s\n' 'without backup' shop 'archive anyway')" destroy shop --without-backup
+check "archived anyway" "$STATUS:$([ -f "$F/archived/shop/instance.json" ] && echo archived)" 0:archived
+[ "$STATUS" = 0 ] || echo "$OUT"
+rebuilt e5 "after 'archive anyway'"
+
+echo "== a droplet that costs money is said when a resumed restore fails"
+cloud_run e "$(printf '%s\n' y shop)" destroy shop
+drop e6
+touch "$NEW/state/fail_start"
+cloud_run e "$(printf '%s\n' '' backblaze backblaze y y)" create shop --from-backup latest
+check "not finished" "$(field_of shop restore)" pending
+cloud_run e y create shop --from-backup latest
+contains "  run again and failing again, the droplet is still said to cost money" "$OUT" "costs money"
+rm "$NEW/state/fail_start"
+cloud_run e y create shop --from-backup latest
+check "  and then it ends" "$STATUS:$(field_of shop step):$(droplets)" 0:done:1
+
+echo "== from the archive onto another account: the states are kept (S4)"
+run e "$F" "$(printf '%s\n' own server example.org "$SSH_KEY" '' \
+  backups https://s3.example.org eu-central /copies/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''; echo .)" init
+check "an account of servers of one's own" "$STATUS" 0
+cloud_run e y forget shop
+mv "$CLOUD"/droplets/* "$CLOUD/gone/"
+touch "$NEW/state/down"
+kept_server="$(sum "$F/archived/shop/server.tfstate")" kept_dns="$(sum "$F/archived/shop/dns.tfstate")"
+another e7 192.0.2.57
+cloud_run e "$(printf '%s\n' own 192.0.2.57 root '' hetzner backblaze y y)" create shop --from-backup latest
+check "restored on a server of one's own" "$STATUS:$(field_of shop step):$(field_of shop account)" 0:done:own
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  the states of DigitalOcean are kept as they were" \
+  "$(sum "$F/archived/shop/server.cloud.tfstate" 2>/dev/null):$(sum "$F/archived/shop/dns.cloud.tfstate" 2>/dev/null)" \
+  "$kept_server:$kept_dns"
+check "  in the remote too" "$(git -C "$FB" ls-tree -r --name-only main | grep '^archived/' | paste -sd' ')" \
+  "archived/shop/dns.cloud.tfstate archived/shop/server.cloud.tfstate"
+contains "  saying where" "$OUT" "archived/shop/server.cloud.tfstate"
 USE_SCRIPT="$CLOUD_CMD/tejente-fleet"
 fi
 

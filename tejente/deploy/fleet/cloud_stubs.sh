@@ -327,6 +327,8 @@ for argument in "$@"; do
 done
 case "$action" in lsf | copyto) ;; *) echo "the stand-in only lists and copies" >&2; exit 2 ;; esac
 [ ! -f "$cloud/store_down" ] || { echo "AccessDenied" >&2; exit 1; }
+# the code of rclone for a file that is not there
+[ ! -f "$cloud/not_found" ] || { echo "object not found" >&2; exit 4; }
 [ ! -f "$cloud/bucket_down" ] || [ "${remote%%/*}" != "$(cat "$cloud/bucket_down")" ] || exit 1
 if [ -d "$cloud/store" ]; then
   there="$cloud/store/$remote"

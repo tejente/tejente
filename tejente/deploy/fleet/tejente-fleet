@@ -528,6 +528,11 @@ FOLDER=""
 NEW_KEY=""
 
 # The only files that are committed: their path, and then the shape of what they hold
+valid_kept() { # <server.<account>.tfstate or dns.<account>.tfstate>
+  v_name="${1#*.}"
+  v_name="${v_name%.tfstate}"
+  case "$v_name" in '' | *[!a-z0-9-]*) return 1 ;; esac
+}
 allowed_path() {
   case "$1" in
     .gitignore | fleet.json) return 0 ;;
@@ -541,6 +546,8 @@ allowed_path() {
       valid_name "${a_name%%/*}" || return 1
       case "$a_file" in
         instance.json | known_hosts | recovery.age | server.tfstate | dns.tfstate) return 0 ;;
+        # the states of another account, kept by a restore
+        server.*.tfstate | dns.*.tfstate) case "$1" in archived/*) valid_kept "$a_file" && return 0 ;; esac ;;
         lock.json) case "$1" in instances/*) return 0 ;; esac ;;
       esac
       return 1
@@ -603,7 +610,8 @@ allowed_content() {
     instance.json)
       record_is "$2" '["account", "name"]' \
         '["address", "admin_email", "backups", "cloud_account", "domain", "from_account", "old_address",
-          "old_host_key", "region", "restore", "size", "ssh_user", "step", "version", "was"]'
+          "old_host_key", "region", "restore", "restore_made", "restore_sha", "size", "ssh_user", "step", "version",
+          "was"]'
       ;;
     lock.json) record_is "$2" '["by", "host", "operation", "since", "token"]' '[]' ;;
     known_hosts) none_match -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2" ;;
@@ -1078,6 +1086,8 @@ write_gitignore() {
 !/archived/*/recovery.age
 !/archived/*/server.tfstate
 !/archived/*/dns.tfstate
+!/archived/*/server.*.tfstate
+!/archived/*/dns.*.tfstate
 IGNORE
   mv -f .gitignore.new .gitignore
 }
@@ -1446,6 +1456,8 @@ record_paths() { # <name>: sets PATHS
   for i_file in $RECORDS; do
     PATHS="$PATHS instances/$1/$i_file archived/$1/$i_file"
   done
+  kept_states "$1"
+  PATHS="$PATHS$KEPT"
 }
 
 open_fleet() {
@@ -1579,7 +1591,7 @@ record_step() {
     die "instances/$r_name/instance.json cannot be read"
   while [ $# -ge 2 ]; do
     case "$1" in account | address | admin_email | backups | cloud_account | domain | from_account | old_address | \
-      old_host_key | region | restore | ssh_user | size | version | was) ;; *) die "an instance has no field $1" ;; esac
+      old_host_key | region | restore | restore_made | restore_sha | ssh_user | size | version | was) ;; *) die "an instance has no field $1" ;; esac
     r_record="$(printf '%s\n' "$r_record" | jq --arg field "$1" --arg value "$2" '.[$field] = $value')"
     shift 2
   done
@@ -3071,7 +3083,7 @@ check_store() { # <file> <size>
     bucket="$(store_field "$n" bucket)"
     s_code=0
     listed="$(store_run "$n" lsf --files-only --format s "$(store_path "$n" "$name")$1")" || s_code=$?
-    [ "$s_code" -ne 4 ] || die "$name: the credential that reads of destination $n is not on
+    [ "$s_code" -ne 97 ] || die "$name: the credential that reads of destination $n is not on
 this computer, so the last backup cannot be checked: give it with 'tejente-fleet init'. Nothing was removed"
     [ "$s_code" -eq 0 ] || listed=""
     [ "$listed" = "$2" ] || die "$name: the bucket $bucket (destination $n) does not have the last backup with its size, or cannot be
@@ -3082,6 +3094,11 @@ read: $(no_backup_advice)"
 # What a last backup needs, looked at before anything is stopped: the server, the recovery key, which must be the
 # one the server encrypts for, and the programs
 ready_for_backup() {
+  [ "$(jq -r '.restore // ""' "instances/$name/instance.json")" != restored ] ||
+    die "the backup of $name is restored, and what follows is not finished: 'tejente-fleet create $name' finishes it,
+and then 'destroy' makes a last backup. Nothing was removed.
+'tejente-fleet destroy $name --without-backup' removes it with no backup, and loses what was written since it was
+restored"
   [ -z "$(jq -r '.restore // ""' "instances/$name/instance.json")" ] ||
     die "$name was not restored to the end, so there is no backup of its own to make: $(no_backup_advice)"
   [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ] && [ "$DESTINATIONS" -gt 0 ] ||
@@ -3166,6 +3183,9 @@ last_backup() {
 }
 
 confirm_without_backup() {
+  [ "$(jq -r '.restore // ""' "instances/$name/instance.json")" != restored ] ||
+    warn "$name is restored and may be in use: what is removed now loses what was written since. 'tejente-fleet create
+$name' finishes it, and then 'destroy' makes a last backup"
   ask "There will be NO last backup: what is not in a store already is lost. Type 'without backup' to go on"
   [ "$REPLY" = "without backup" ] || die "not confirmed: nothing was removed"
   recovery_opens || warn "there is no recovery key in the folder that opens with the fleet key: the backups that
@@ -4015,7 +4035,7 @@ ensure_rclone() {
   RCLONE="$PROGRAM"
 }
 # store_run <destination> <arguments of rclone>: with the credential that reads, in the environment of that one
-# program. 4: this computer does not have it
+# program. 97, which rclone does not use: this computer does not have it
 store_run() {
   s_n="$1"
   shift
@@ -4025,7 +4045,7 @@ store_run() {
   env_name "$STORE_ACCOUNT" "DEST${s_n}_READ_SECRET"
   get_secret "$FLEET_ID.$STORE_ACCOUNT.dest$s_n.read-secret" "$ENV_NAME"
   K_SECRET="$SECRET" SECRET=""
-  { [ -n "$K_ID" ] && [ -n "$K_SECRET" ]; } || return 4
+  { [ -n "$K_ID" ] && [ -n "$K_SECRET" ]; } || return 97
   s_code=0
   (
     endpoint="$(store_field "$s_n" endpoint)"
@@ -4258,7 +4278,8 @@ command_verify() {
   v_record="instances/$name"
   [ -f "$v_record/instance.json" ] || v_record="archived/$name"
   [ -f "$v_record/instance.json" ] || die "there is no instance $name"
-  account="$(jq -r .account "$v_record/instance.json")"
+  # until a restore ends, the backups are those of the account it came from
+  account="$(jq -r 'if (.restore // "") != "" then .from_account // .account else .account end' "$v_record/instance.json")"
   { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
   STORE_ACCOUNT="$account"
   DESTINATIONS="$(account_value '.backups | length')"
@@ -4489,37 +4510,51 @@ and what is written on one is not in the other."
   ask "Type 'the old server is gone' to go on"
   [ "$REPLY" = "the old server is gone" ] || die "$name: not confirmed: nothing was changed"
 }
-# the old server does not run: for a droplet DigitalOcean says it, and for any other it cannot be proved
-old_server_gone() {
+key_of_source() { awk 'NR == 1 { print $2 " " $3 }' "$SOURCE/known_hosts" 2>/dev/null || true; }
+# a server does not run: for a droplet DigitalOcean says it, and for any other it cannot be proved. The record,
+# when there is one, says whose token the account had
+server_gone() { # <account> <address> <type and key> <record, or a path that is not there>
   g_proof=""
-  g_type="$(jq -r '.type // ""' "accounts/$STORE_ACCOUNT.json")"
+  g_type="$(jq -r '.type // ""' "accounts/$1.json" 2>/dev/null)" || g_type=""
   if [ "$g_type" = digitalocean ] && [ -n "$STEP_NAME" ]; then
-    account="$STORE_ACCOUNT" CLOUD_RECORD="$SOURCE/instance.json"
+    account="$1" CLOUD_RECORD="$4"
     do_api_address
     cloud_account_of_token
     CLOUD_RECORD=""
     unknown_droplets "$name" ""
     [ -z "$UNKNOWN" ] || die "$name: its droplet is still there in DigitalOcean (id $UNKNOWN): it is never restored
 beside it, running or off. If it is to be given up, 'tejente-fleet destroy $name' removes it. Nothing was changed"
-    if [ -n "$OLD_ADDRESS" ]; then
+    if [ -n "$2" ]; then
       list_all server /v2/reserved_ips reserved_ips || die "cannot ask DigitalOcean for its reserved IPs: $(api_said).
 Nothing was changed"
       # shellcheck disable=SC2016  # variables of jq
-      g_on="$(printf '%s' "$LISTED" | jq -r --arg ip "$OLD_ADDRESS" '.[] | select(.ip == $ip and .droplet != null) | .droplet.id')"
-      [ -z "$g_on" ] || die "$name: its address $OLD_ADDRESS is on a droplet (id $(printf '%s' "$g_on" | plain)):
+      g_on="$(printf '%s' "$LISTED" | jq -r --arg ip "$2" '.[] | select(.ip == $ip and .droplet != null) | .droplet.id')"
+      [ -z "$g_on" ] || die "$name: its address $2 is on a droplet (id $(printf '%s' "$g_on" | plain)):
 nothing was changed"
     fi
-    [ -z "$(record_of_source cloud_account)" ] || g_proof=yes
+    [ ! -f "$4" ] || [ -z "$(jq -r '.cloud_account // ""' "$4")" ] || g_proof=yes
   fi
-  [ -n "$OLD_ADDRESS" ] || return 0
-  refuse_old_server "$OLD_ADDRESS" "$OLD_KEY"
-  [ -n "$g_proof" ] || confirm_gone "$OLD_ADDRESS"
+  [ -n "$2" ] || return 0
+  refuse_old_server "$2" "$3"
+  [ -n "$g_proof" ] || confirm_gone "$2"
+}
+# the server that the backup came from and, after a restore that did not end, also the one it was going to
+old_server_gone() {
+  if [ -z "$r_again" ]; then
+    server_gone "$STORE_ACCOUNT" "$OLD_ADDRESS" "$OLD_KEY" "$SOURCE/instance.json"
+    return 0
+  fi
+  # the record has the account of the token of the other server, not of this one
+  server_gone "$STORE_ACCOUNT" "$OLD_ADDRESS" "$OLD_KEY" "$SOURCE/no-record"
+  g_there="$(record_of_source address)"
+  [ -z "$g_there" ] || { [ "$g_there" = "$OLD_ADDRESS" ] && [ "$STATE_ACCOUNT" = "$STORE_ACCOUNT" ]; } ||
+    server_gone "$STATE_ACCOUNT" "$g_there" "$(key_of_source)" "$SOURCE/instance.json"
 }
 
 # the states of an archived instance go on with it in the same account of DigitalOcean: what they know and is
 # still there, such as a reserved IP, is not made again
 copy_archived_states() {
-  { [ "$SOURCE" = "archived/$name" ] && [ "$account" = "$STORE_ACCOUNT" ]; } || return 0
+  { [ "$SOURCE" = "archived/$name" ] && [ "$account" = "$STATE_ACCOUNT" ]; } || return 0
   mkdir -p "instances/$name"
   COPIED_STATES="instances/$name"
   for c_module in server dns; do
@@ -4527,10 +4562,34 @@ copy_archived_states() {
       cp "archived/$name/$c_module.tfstate" "instances/$name/$c_module.tfstate"
   done
 }
+# The states of another account are not taken along, and may still hold a reserved IP or a DNS record: they are
+# kept under the name of that account, and nothing overwrites them
+keep_states() { # <account>
+  valid_name "$1" || return 0
+  for k_module in server dns; do
+    k_from="archived/$name/$k_module.tfstate"
+    [ -f "$k_from" ] || continue
+    k_to="archived/$name/$k_module.$1.tfstate"
+    [ ! -e "$k_to" ] || k_to="archived/$name/$k_module.$1-$(date -u +%Y%m%d%H%M%S).tfstate"
+    clone_mutex
+    refuse_links
+    mv "$k_from" "$k_to" || die "cannot keep $k_from"
+    clone_free
+    say "The state that OpenTofu had of $name in the account $1 is kept in $k_to."
+  done
+}
+# the states that keep_states left
+kept_states() { # <name>: sets KEPT
+  KEPT=""
+  for k_path in "archived/$1/server."*.tfstate "archived/$1/dns."*.tfstate; do
+    [ ! -f "$k_path" ] || KEPT="$KEPT $k_path"
+  done
+}
 # the record that a restore writes on: the one there is, or a new one with the recovery key of the archive, which
 # stays where it is until the restore ends
 restore_records() {
   [ "$SOURCE" != "instances/$name" ] || return 0
+  [ "$account" = "$STATE_ACCOUNT" ] || keep_states "$STATE_ACCOUNT"
   mkdir -p "instances/$name"
   cp "archived/$name/recovery.age" "instances/$name/recovery.age"
   # shellcheck disable=SC2016  # variables of jq
@@ -4545,20 +4604,37 @@ restore_instance() {
   SOURCE="instances/$name"
   [ -f "$SOURCE/instance.json" ] || SOURCE="archived/$name"
   STEP_NAME="$(record_of_source step)"
-  [ "$STEP_NAME" != destroying ] || die "$name is being destroyed: 'tejente-fleet destroy $name' goes on with it"
+  # an archived record keeps the step of the destroy that archived it, which ended: it is restored from the step
+  # before it. In instances/ a destroy is half done
+  if [ "$STEP_NAME" = destroying ]; then
+    [ "$SOURCE" = "archived/$name" ] || die "$name is being destroyed: 'tejente-fleet destroy $name' goes on with it"
+    STEP_NAME="$(record_of_source was)"
+    [ -n "$STEP_NAME" ] || STEP_NAME=server
+  fi
   step_number "$STEP_NAME"
-  r_resume=""
+  [ -z "$FROM" ] || [ "$SOURCE" != "instances/$name" ] || [ "$RESTORE" != restored ] ||
+    die "the backup is restored on $name already, so --from-backup is not used: nothing was changed.
+'tejente-fleet create $name' finishes what is left"
+  r_resume="" r_again=""
   [ "$SOURCE" != "instances/$name" ] || [ -z "$RESTORE" ] || r_resume=yes
+  # an archived record of a restore that did not end: it came from another server, and maybe another account
+  [ -n "$r_resume" ] || [ -z "$(record_of_source restore)" ] || r_again=yes
+  # the account of the record, which is that of its states
+  STATE_ACCOUNT="$(record_of_source account)"
   if [ -n "$r_resume" ]; then
     UNUSABLE="$name"
     STORE_ACCOUNT="$(record_of_source from_account)"
     account="$(record_of_source account)"
     OLD_ADDRESS="$(record_of_source old_address)" OLD_KEY="$(record_of_source old_host_key)"
+  elif [ -n "$r_again" ]; then
+    STORE_ACCOUNT="$(record_of_source from_account)"
+    account="$STORE_ACCOUNT"
+    OLD_ADDRESS="$(record_of_source old_address)" OLD_KEY="$(record_of_source old_host_key)"
   else
-    STORE_ACCOUNT="$(record_of_source account)"
+    STORE_ACCOUNT="$STATE_ACCOUNT"
     account="$STORE_ACCOUNT"
     OLD_ADDRESS="$(record_of_source address)"
-    OLD_KEY="$(awk 'NR == 1 { print $2 " " $3 }' "$SOURCE/known_hosts" 2>/dev/null)" || OLD_KEY=""
+    OLD_KEY="$(key_of_source)"
   fi
   { valid_name "$STORE_ACCOUNT" && [ -f "accounts/$STORE_ACCOUNT.json" ]; } || die "there is no account $STORE_ACCOUNT"
   OLD_SIZE="$(record_of_source size)" OLD_REGION="$(record_of_source region)"
@@ -4572,14 +4648,15 @@ restore_instance() {
       choose_account
     }
     ACCOUNT_TYPE="$(account_value .type)"
-    [ "$account" = "$STORE_ACCOUNT" ] || [ "$(jq -r .type "accounts/$STORE_ACCOUNT.json")" != digitalocean ] ||
-      warn "$name was in the account $STORE_ACCOUNT of DigitalOcean: look in its panel for a reserved IP or a DNS record
+    [ "$account" = "$STATE_ACCOUNT" ] || [ "$(jq -r .type "accounts/$STATE_ACCOUNT.json" 2>/dev/null)" != digitalocean ] ||
+      warn "$name was in the account $STATE_ACCOUNT of DigitalOcean: look in its panel for a reserved IP or a DNS record
 that it left"
     restore_on_new_server || return 0
     r_resume_server=""
   else
     ACCOUNT_TYPE="$(account_value .type)"
     ADDRESS="$(record_of_source address)"
+    [ "$ACCOUNT_TYPE" != digitalocean ] || BILLING="$name"
     # the old one, when it has another address: it may be back
     if [ "$RESTORE" = pending ] && [ -n "$OLD_ADDRESS" ] && [ "$OLD_ADDRESS" != "$ADDRESS" ] &&
       ! { [ "$account" = "$STORE_ACCOUNT" ] && [ "$ACCOUNT_TYPE" = digitalocean ]; }; then
@@ -4620,7 +4697,7 @@ restore_on_new_server() {
   if [ "$ACCOUNT_TYPE" = digitalocean ]; then
     # a lost droplet is made again in its place; an archived one, as the account says
     STEP_NAME=""
-    [ "$account" = "$STORE_ACCOUNT" ] || OLD_SIZE="" OLD_REGION=""
+    [ "$account" = "$STATE_ACCOUNT" ] || OLD_SIZE="" OLD_REGION=""
     droplet_instance || {
       [ -z "$COPIED_STATES" ] || rm -f "${COPIED_STATES:?}"/*.tfstate
       say "Nothing was created."
@@ -4711,9 +4788,15 @@ finish_restore() {
     say "The nightly backups go to the destinations of the account $account now: the old ones stay where they were."
   if [ -d "archived/$name" ]; then
     for r_file in $RECORDS; do rm -f "archived/${name:?}/$r_file"; done
-    rmdir "archived/$name" 2>/dev/null || warn "files that are not of a fleet folder stay in archived/$name"
+    kept_states "$name"
+    if [ -n "$KEPT" ]; then
+      say "Kept, with what OpenTofu knew in another account:$KEPT"
+    else
+      rmdir "archived/$name" 2>/dev/null || warn "files that are not of a fleet folder stay in archived/$name"
+    fi
   fi
-  reached "done" backups "$r_backups" restore "" from_account "" old_address "" old_host_key ""
+  reached "done" backups "$r_backups" restore "" restore_made "" restore_sha "" from_account "" old_address "" \
+    old_host_key ""
   UNUSABLE="" BILLING=""
   say "
 $name is restored: $PUBLIC_URL/log-in
@@ -4803,13 +4886,22 @@ restore_on_server() {
   case "$SERVER_STATE" in
     provisional | unfinished) ;;
     restored)
-      say "The backup is restored already: it is not restored again."
-      return 0
+      if [ "$(record_of_instance restore_sha)" = "$BK_SHA" ]; then
+        say "The backup is restored already: it is not restored again."
+        return 0
+      fi
+      r_made="$(record_of_instance restore_made)"
+      # what the server holds is what counts: recorded, so that a plain `create` finishes it
+      reached install restore restored
+      die "$name: its server holds a restored backup already${r_made:+, the one made $r_made}, and not the one named
+now, made $BK_CREATED, which was not used. 'tejente-fleet create $name' finishes what is left"
       ;;
     running) die "$name: a restore is still running on its server: run this again when it ends" ;;
     *) die "$name: its server holds an installation that is neither the provisional one nor that of the backup:
 somebody may be using it, so nothing was restored over it. 'tejente-fleet ssh $name' shows it" ;;
   esac
+  # which one is sent, so that a later run does not take another for it
+  record_step "$name" "$(record_of_instance step)" restore_sha "$BK_SHA" restore_made "$BK_CREATED"
   say "Restoring $BK_NAME on $SERVER_HOST..."
   send_backup || server_failed "the restore"
   restore_state
