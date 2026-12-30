@@ -67,7 +67,7 @@ defmodule Tejente.Knowledge.Forms.Application.Destinations do
         result,
         :warning,
         "The workflow of area #{form.area} tells external systems of its cases, and they get the whole " <>
-          "submission: what was sent cannot be deleted there."
+          "submission, e-mail addresses included: what was sent cannot be deleted there."
       )
     else
       _ -> result

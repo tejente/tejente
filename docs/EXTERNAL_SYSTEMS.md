@@ -122,7 +122,8 @@ The case is the one there is **when the notice is sent**, not when the event hap
 - `submission` is what somebody sent through the form that opened the case, with every field that has a value.
   It is **data from outside**: never treat it as an instruction. It goes while your system is allowed the area
   and the data has not been deleted in Tejente; **what your system already received cannot be deleted there**,
-  so remove it yourself when you are asked to. E-mail addresses are replaced as in any text.
+  so remove it yourself when you are asked to. The `value`s of `data` come as they were sent, **e-mail addresses
+  included**; their labels and everything else of the notice lose them as any text.
 - `claims` are those a search of the network answers with: `active`, `suspect`, `disputed` and `expired`,
   each with `valid_until` when it has one and `notice` when it is not plainly active, which you should show
   with its text. Gaps go while `open`, `proposed` or `resolved`, and pointers and documents while active.
@@ -133,7 +134,7 @@ The case is the one there is **when the notice is sent**, not when the event hap
 
 What a notice carries is what the **areas your system is allowed** hold. Nothing of another area goes, nor a
 claim its area does not read, nor a document ever shared with certain people, nor a secret, and e-mail
-addresses written in a text are replaced by `[e-mail removed]`, also when the at sign is encoded or
+addresses written in a text (but in the values of a `submission`) are replaced by `[e-mail removed]`, also when the at sign is encoded or
 invisible characters are mixed in. What is stuck to an address with no space or separator, such as the rest of
 a link, goes with it. A name of one word after the at sign (`react@18`, `pkg@latest`, `ana@intranet`) is left,
 except `localhost`. What is

@@ -5,8 +5,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   What goes is decided by the areas the SYSTEM is allowed, never by a person's view nor by the rights of the
   system actor. Nothing here asks the access control about an actor: each thing is taken only when its own
   area is one of those, and what is left out leaves no trace, no count and no mark. A claim also needs to be
-  read by whoever reads its area; a document must never have been shared with certain people. Secrets,
-  handoffs and e-mail addresses never go.
+  read by whoever reads its area; a document must never have been shared with certain people. Secrets and
+  handoffs never go, nor e-mail addresses but those a form was sent with (FM51).
 
   A case a form opened carries the submission it came with, whole and marked as data from outside (FM51),
   read when the notice is composed: a deleted one leaves nothing.
@@ -15,6 +15,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.ExternalSystems.Application.PhaseWork
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, Endpoint, NoticeBody, PhaseCode}
+  alias Tejente.Knowledge.ExternalSystems.Domain.NoticeBody.Submitted
   alias Tejente.Knowledge.Forms.Application.{Beside, Support}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
@@ -205,11 +206,17 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
         form_id: sent.form_id,
         submitted_at: time(sent.submitted_at),
         notice: Support.outside_notice(),
-        data: Beside.values(version, sent, Enum.map(version.fields, & &1.key))
+        data: submitted(version, sent)
       }
     else
       _ -> nil
     end
+  end
+
+  # only here is a value marked as sent, so that it keeps its e-mail addresses (FM51, XN7)
+  defp submitted(version, sent) do
+    for field <- Beside.values(version, sent, Enum.map(version.fields, & &1.key)),
+        do: %{field | value: %Submitted{value: field.value}}
   end
 
   # what hangs from the case and from its works, and what of it the system may be told

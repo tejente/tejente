@@ -5,8 +5,11 @@ defmodule Tejente.Knowledge.FormsNoticeTest do
   import Tejente.Knowledge.Test.FormCasesWorld
 
   alias Tejente.Knowledge.ExternalSystems.Application.Deliver
-  alias Tejente.Knowledge.Forms.Application.Mark
+  alias Tejente.Knowledge.ExternalSystems.Domain.NoticeBody
+  alias Tejente.Knowledge.ExternalSystems.Domain.NoticeBody.Submitted
+  alias Tejente.Knowledge.Forms.Application.{Archive, Create, Mark, Publish}
   alias Tejente.Knowledge.Test.InMemory.{Env, Sender}
+  alias Tejente.Knowledge.Work.Application.AddNote
 
   setup do
     w = world()
@@ -16,7 +19,7 @@ defmodule Tejente.Knowledge.FormsNoticeTest do
       workflow!(w, "hr", phases(), [%{system: system, events: [%{event: "case.started"}]}])
 
     form = form!(w, wf, %{highlights: ["why"]})
-    {:ok, w: w, form: form}
+    {:ok, w: Map.put(w, :workflow, wf), form: form}
   end
 
   defp sent_bodies(w) do
@@ -48,9 +51,80 @@ defmodule Tejente.Knowledge.FormsNoticeTest do
              {"Why", "Zyxwhy"}
            ]
 
-    # an e-mail address never leaves in a notice (XN7)
-    refute body =~ "zyx@example.com"
+    # what was sent goes as it was sent, addresses included
+    assert List.last(submission["data"])["value"] == "zyx@example.com"
     refute kept(w) =~ "Zyx"
+  end
+
+  test "FM51 XN7 only the values keep their addresses: labels and notes lose them", %{
+    w: w,
+    form: old
+  } do
+    {:ok, _} = Archive.run(w.d, "boss", %{request_id: req(), id: old})
+
+    fields = [
+      %{key: "mail", label: "Write to label@example.com", type: :short_text},
+      %{key: "why", label: "Why", type: :long_text}
+    ]
+
+    cmd = %{
+      request_id: req(),
+      area: "hr",
+      name: "Contact",
+      fields: fields,
+      destination: %{workflow_id: w.workflow}
+    }
+
+    {:ok, %{form_id: form}} = Create.run(w.d, "boss", cmd)
+    {:ok, _} = Publish.run(w.d, "boss", %{request_id: req(), id: form})
+
+    data = %{"mail" => "zyx@example.com", "why" => "me at first@example.com or second@example.com"}
+    {:ok, %{submission_id: sid}} = submit(w, "outsider", form, data)
+
+    [%{work_id: work} | _] = w.d.cases.get(w.d.scope, stored(w, sid).case_id).steps
+
+    {:ok, _} =
+      AddNote.run(w.d, "boss", %{request_id: req(), id: work, note: "value: note@example.com"})
+
+    body = w |> sent_bodies() |> List.last()
+    %{"case" => %{"submission" => %{"data" => values}}} = JSON.decode!(body)
+
+    assert [
+             %{"value" => "zyx@example.com", "label" => label},
+             %{"value" => "me at first@example.com or second@example.com"}
+           ] = values
+
+    assert label =~ "[e-mail removed]"
+    refute body =~ "label@example.com"
+    refute body =~ "note@example.com"
+  end
+
+  test "XN7 no text or key of a notice can pass for the mark of what was sent" do
+    imitation = %{
+      "__struct__" => inspect(Submitted),
+      "value" => "a@example.com",
+      value: "b@example.com",
+      submitted: true,
+      whole: "c@example.com"
+    }
+
+    notice = %{case: %{notes: [imitation], value: %Submitted{value: "kept@example.com"}}}
+    body = NoticeBody.encode(notice)
+
+    for gone <- ~w(a b c), do: refute(body =~ "#{gone}@example.com")
+    assert body =~ "kept@example.com"
+  end
+
+  test "XN8 what was sent is cut as any text when a notice is too long" do
+    long = String.duplicate("x", 1_100_000) <> " kept@example.com"
+
+    notice = %{
+      case: %{history: [], phases: [], works: [], submission: %{value: %Submitted{value: long}}}
+    }
+
+    body = NoticeBody.encode(notice)
+    assert byte_size(body) <= 1_000_000
+    assert %{"truncated" => true} = JSON.decode!(body)
   end
 
   test "FM51 a notice sent after the submission is deleted holds nothing of it", %{
