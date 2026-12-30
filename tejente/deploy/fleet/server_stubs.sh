@@ -146,7 +146,9 @@ case "$*" in
     cat >"$TEJENTE_HOME/backup.conf"
     [ ! -f "$SERVER/state/noisy" ] || printf 'scheduled \033]52;c;eA==\007 end\n' >&2
     ;;
+  start) rm -f "$SERVER/state/stopped" ;;
   backup-run)
+    [ ! -f "$SERVER/state/stopped" ] || echo "backup with the application stopped" >>"$SERVER/state/calls"
     [ ! -f "$SERVER/state/fail_backup" ] || { echo "tejente: the backup was not sent everywhere" >&2; exit 1; }
     recipient="$(sed -n "s/^BACKUP_AGE_RECIPIENT='\(.*\)'\$/\1/p" "$TEJENTE_HOME/backup.conf")"
     echo "the data of $SERVER" | "$(cat "$SERVER/state/age")" -r "$recipient" >"$SERVER/state/backup.age"

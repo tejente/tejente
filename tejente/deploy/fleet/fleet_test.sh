@@ -35,7 +35,7 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
   fi
   status=0 pids=()
   for shell in dash bash; do
-    for part in base safety recovery create corrections cloud destroy; do
+    for part in base safety recovery create corrections cloud destroy billing; do
       under="$shell"
       [ "$shell" != bash ] || under="bash --posix"
       SHELL_UNDER_TEST="$under" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
@@ -1475,7 +1475,7 @@ fi
 
 # ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
 
-case "$PART" in (create | corrections | cloud | destroy | real)
+case "$PART" in (create | corrections | cloud | destroy | billing | real)
 # shellcheck source-path=SCRIPTDIR source=server_stubs.sh
 . "$FLEET_DIR/server_stubs.sh"
 mkdir "$WORK/age"
@@ -1937,7 +1937,7 @@ fi
 
 # ── create and destroy in DigitalOcean (SPRINT-172) ─────────────────────────────────────────────
 
-if [ "$PART" = cloud ] || [ "$PART" = destroy ]; then
+if [ "$PART" = cloud ] || [ "$PART" = destroy ] || [ "$PART" = billing ]; then
 # shellcheck source-path=SCRIPTDIR source=cloud_stubs.sh
 . "$FLEET_DIR/cloud_stubs.sh"
 SECRETS+=("$SERVER_TOKEN" "$DNS_TOKEN")
@@ -2249,7 +2249,12 @@ cloud_run r "$(printf '%s\n' y shop)" destroy shop
 check "a server that does not answer: nothing is removed" "$STATUS:$(droplets):$(many records)" 1:1:1
 mv "$CLOUD"/droplets/* "$CLOUD/gone/"
 cloud_run r "$(printf '%s\n' 'without backup' shop)" destroy shop --without-backup
-check "with --without-backup it removes the rest" \
+check "a droplet removed by hand: it asks once more, and archives nothing" \
+  "$STATUS:$([ -f "$F/instances/shop/instance.json" ] && echo kept)" 1:kept
+contains "  saying what may be billing" "$OUT" "may still be"
+lacks "  and not that it is destroyed" "$OUT" "shop is destroyed"
+cloud_run r "$(printf '%s\n' 'without backup' shop 'archive anyway')" destroy shop --without-backup
+check "with --without-backup and that confirmation it removes the rest" \
   "$STATUS:$(many ips):$(many records):$([ -f "$F/archived/shop/instance.json" ] && echo archived)" 0:0:0:archived
 [ "$STATUS" = 0 ] || echo "$OUT"
 
@@ -2265,8 +2270,10 @@ contains "  saying that it still costs money" "$OUT" "costs money"
 cloud_run s "$(droplet_answers '')" create shop
 check "  create does not go on with it" "$STATUS:$(droplets)" 1:1
 stand_in_off "$CLOUD/fail_apply_server"
-cloud_run s shop destroy shop
+backups="$(count "$S/state/calls" '^tejente backup-run')"
+cloud_run s "$(printf '%s\n' y shop)" destroy shop
 check "  run again, it ends" "$STATUS:$(droplets):$([ -f "$F/archived/shop/instance.json" ] && echo archived)" 0:0:archived
+check "  with a new backup of the server that was still there" "$(count "$S/state/calls" '^tejente backup-run')" "$((backups + 1))"
 [ "$STATUS" = 0 ] || echo "$OUT"
 
 echo "== an instance that was never installed, and forget"
@@ -2315,7 +2322,225 @@ check "  archived, with the recovery key" "$([ -f "$F/archived/mine/recovery.age
 check "  and OpenTofu was not run" "$(wc -l <"$CLOUD/tofu_runs" | tr -d ' ')" 0
 fi
 
-if [ "$PART" = cloud ] || [ "$PART" = destroy ]; then
+# ── what goes on being billed, and what could be lost (review of SPRINT-172) ───────────────────
+
+if [ "$PART" = billing ]; then
+shim "$SSH_BIN" setsid
+# instance <cloud> <computer> <server> [run create]: a fleet with a server for shop
+instance() {
+  new_cloud "$1"
+  new_fleet_of_droplets "$2"
+  new_droplet_server "$3" shop.example.org
+  [ -z "${4:-}" ] || cloud_run "$2" "$(droplet_answers '')" create shop
+}
+billing() { # <what>: a failing exit after something may exist
+  check "$1: it fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+  contains "  saying that it costs money" "$OUT" "costs money"
+  contains "  and how to remove it" "$OUT" "tejente-fleet destroy shop"
+  check "  and never that nothing was done" "$(grep -ciE 'nothing (was )?(changed|done|created)' <<<"$OUT" || true)" 0
+}
+kept() { # <what>: nothing was removed nor archived
+  check "$1: nothing is removed nor archived" \
+    "$STATUS:$(droplets):$([ -f "$F/instances/shop/instance.json" ] && echo kept)" "1:1:kept"
+  lacks "  and it does not say that it is destroyed" "$OUT" "shop is destroyed"
+}
+# signalled <computer> <signal> <input> <arguments>: the signal arrives while OpenTofu makes the server
+signalled() {
+  local who="$1" signal="$2" input="$3"
+  shift 3
+  environment "$who"
+  : >"$CLOUD/slow"
+  OUT="$(cd "$WORK/$who/fleet" && printf '%s\n' "$input" | timeout 120 python3 -I "$FLEET_DIR/interrupt.py" "$signal" \
+    "$CLOUD/in_apply" env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" "$@" 2>&1)" || true
+  STATUS="$(sed -n 's/^exit //p' <<<"$OUT" | tail -n 1)"
+  stand_in_off "$CLOUD/slow" "$CLOUD/in_apply" "$CLOUD/in_apply.output"
+}
+
+echo "== a signal while OpenTofu makes the server"
+for signal in INT HUP TERM; do
+  instance "signal_$signal" "s$signal" "rs$signal"
+  signalled "s$signal" "$signal" "$(droplet_answers '')" create shop
+  check "$signal: it stops" "$([ "$STATUS" != 0 ] && echo stopped)" stopped
+  check "  after OpenTofu ended and its state was kept and pushed" \
+    "$(droplets):$(many ips):$(many firewalls):$(states shop)" 1:1:1:server
+  [ "$signal" = HUP ] || contains "  saying that it costs money" "$OUT" "costs money"
+  cloud_run "s$signal" "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+  check "  and the next run goes on with the same droplet" "$STATUS:$(droplets):$(field_of shop step)" 0:1:done
+  [ "$STATUS" = 0 ] || echo "$OUT"
+done
+
+echo "== a state that a cut left empty, and its lock"
+instance empty e1 re
+touch "$CLOUD/fail_after_droplet"
+cloud_run e1 "$(droplet_answers '')" create shop
+stand_in_off "$CLOUD/fail_after_droplet"
+billing "a droplet create that fails"
+: >"$F/instances/shop/server.tfstate"
+echo '{}' >"$F/instances/shop/.server.tfstate.lock.info"
+cloud_run e1 n create shop
+contains "an empty state is said" "$OUT" "is empty or cannot be read"
+contains "  and that a run did not end" "$OUT" "did not end"
+billing "  and refused"
+cloud_run e1 "$(printf '%s\n' y "$OR_KEY" backblaze y y yes)" create shop
+check "  the last committed one is put back, and it goes on" "$STATUS:$(droplets):$(field_of shop step)" 0:1:done
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+echo "== failing after the droplet was made"
+instance key a1 ra
+cloud_run a1 "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" backblaze y n)" create shop
+billing "a host key that is not confirmed"
+cloud_run a1 "$(printf '%s\n' "$OR_KEY" backblaze n)" create shop
+billing "  and again on the next run"
+instance silent b1 rb
+touch "$S/state/down"
+cloud_run b1 "$(droplet_answers '')" create shop
+billing "a server that never answers SSH"
+instance install c1 rc
+touch "$S/state/fail_install"
+cloud_run c1 "$(droplet_answers '')" create shop
+billing "an installation that fails"
+instance refused g1 rg
+printf '#!/bin/sh\nwhile read -r old new ref; do\n  git ls-tree -r --name-only "$new" | grep -q tfstate && exit 1\ndone\nexit 0\n' \
+  >"$FB/hooks/pre-receive"
+chmod +x "$FB/hooks/pre-receive"
+cloud_run g1 "$(droplet_answers '')" create shop
+billing "a push that fails"
+
+echo "== a passphrase of no key"
+lib a "$EMPTY" 'FLEET_ID=0000000000000000; state_passphrase; echo "got $PASSPHRASE"'
+check "no fleet key: no passphrase" "$([ "$STATUS" != 0 ] && echo refused)" refused
+lacks "  not that of a public text" "$OUT" "got "
+
+echo "== a tainted droplet, a firewall left behind, and the keys of root"
+instance tainted t1 rt
+touch "$CLOUD/fail_after_droplet"
+cloud_run t1 "$(droplet_answers '')" create shop
+contains "the SSH keys that reach root are shown before the yes" "$OUT" "$(ssh-keygen -l -f <(echo "$SSH_KEY") | awk '{ print $2 }')"
+contains "  with their comment" "$OUT" 'me "laptop"'
+stand_in_off "$CLOUD/fail_after_droplet"
+jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_droplet.server",
+  mode: "managed", type: "digitalocean_droplet", action_reason: "replace_because_tainted",
+  change: {actions: ["delete", "create"], before: {id: "1001", name: "shop"}, after: {name: "shop"}}}]}' >"$CLOUD/force_plan_server"
+cloud_run t1 "$(printf '%s\n' "$OR_KEY" backblaze y y yes)" create shop
+billing "a droplet that was not made well"
+contains "  saying what it is" "$OUT" "not made well"
+check "  and nothing is replaced" "$(count "$CLOUD/applies" '^server$'):$(droplets)" 1:1
+instance orphan o1 ro
+printf '{"id":"fw-9","name":"tejente-shop"}\n' >"$CLOUD/firewalls/fw-9"
+cloud_run o1 "$(droplet_answers '')" create shop
+check "a firewall of that name: it stops before anything is made" "$STATUS:$(droplets):$(many ips)" 1:0:0
+contains "  naming it" "$OUT" "tejente-shop"
+
+echo "== destroy does not say destroyed while something may be billed"
+instance cut c2 rc2
+touch "$CLOUD/cut_after_droplet"
+cloud_run c2 "$(droplet_answers '')" create shop
+stand_in_off "$CLOUD/cut_after_droplet"
+cloud_run c2 shop destroy shop
+kept "a state without the droplet"
+contains "  naming the droplet" "$OUT" "id $(ls "$CLOUD/droplets")"
+instance other f1 rf yes
+echo team-0002 >"$CLOUD/uuid"
+cloud_run f1 "$(printf '%s\n' y shop 'archive anyway')" destroy shop
+kept "a token of another account"
+contains "  saying so" "$OUT" "another account"
+stand_in_off "$CLOUD/uuid"
+instance hand h2 rh yes
+printf '{"id":"77","name":"shop","tags":[]}\n' >"$CLOUD/droplets/77"
+cloud_run h2 "$(printf '%s\n' y shop)" destroy shop
+check "a droplet of that name that the state does not know: nothing is removed" \
+  "$STATUS:$(droplets):$(many ips):$([ -f "$F/instances/shop/instance.json" ] && echo kept)" 1:2:1:kept
+contains "  naming it" "$OUT" "id 77"
+
+echo "== the plan of destroy is guarded, and both stores are asked"
+instance foreign p1 rp yes
+jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_droplet.other",
+  mode: "managed", type: "digitalocean_droplet", change: {actions: ["delete"], before: {id: "5", name: "other"}}}]}' \
+  >"$CLOUD/force_plan_server"
+cloud_run p1 "$(printf '%s\n' y shop 'archive anyway')" destroy shop
+kept "a plan of destroy with a resource of another"
+contains "  refused" "$OUT" "refused"
+stand_in_off "$CLOUD/force_plan_server"
+jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_record.instance",
+  mode: "managed", type: "digitalocean_record", change: {actions: ["delete", "create"],
+  before: {domain: "example.org", name: "shop"}, after: {domain: "example.org", name: "shop"}}}]}' >"$CLOUD/force_plan_dns"
+cloud_run p1 "$(printf '%s\n' y shop)" destroy shop
+kept "a plan of destroy that replaces the DNS record"
+contains "  refused" "$OUT" "refused"
+stand_in_off "$CLOUD/force_plan_dns"
+jq '.backups += [.backups[0] | .bucket = "second"]' "$F/accounts/cloud.json" >"$WORK/two.json"
+cp "$WORK/two.json" "$F/accounts/cloud.json"
+git -C "$F" commit -qam "two destinations" && git -C "$F" push -q
+for kind in read-id read-secret write-id write-secret; do
+  first="$(echo "$WORK"/p1/home/.config/tejente-fleet/secrets/*.cloud.dest1.$kind)"
+  cp "$first" "${first/.dest1./.dest2.}"
+done
+echo second >"$CLOUD/bucket_down"
+cloud_run p1 "$(printf '%s\n' y shop)" destroy shop
+kept "the second store does not have the backup"
+contains "  naming it" "$OUT" "bucket second"
+
+echo "== Tejente stops for the last backup, and starts again when nothing is removed"
+: >"$S/state/calls"
+cloud_run p1 "$(printf '%s\n' y shop)" destroy shop
+check "stopped, then backed up, and started again" \
+  "$(grep -E '^(tejente (stop|start|backup-run)|backup with)' "$S/state/calls" | paste -sd,):$([ -e "$S/state/stopped" ] || echo running)" \
+  "tejente stop,tejente backup-run,backup with the application stopped,tejente start:running"
+contains "  saying so" "$OUT" "Starting Tejente again"
+: >"$S/state/calls"
+cloud_run p1 "$(printf '%s\n' y shops)" destroy shop
+check "another name: Tejente is not touched" "$(grep -c 'tejente st' "$S/state/calls" || true)" 0
+stand_in_off "$CLOUD/bucket_down"
+touch "$CLOUD/fail_apply_server"
+cloud_run p1 "$(printf '%s\n' y shop)" destroy shop
+billing "a removal that fails"
+check "  Tejente is started again" "$([ -e "$S/state/stopped" ] || echo running)" running
+stand_in_off "$CLOUD/fail_apply_server"
+cloud_run p1 "$(printf '%s\n' y y)" create shop
+check "a destroy that removed nothing is given up with create" \
+  "$STATUS:$(field_of shop step):$(droplets):$(many records)" "0:done:1:1"
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+echo "== no removal without the recovery key"
+instance recovery k1 rk yes
+sed -i "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT='age1someoneelse'/" "$S/opt/backup.conf"
+cloud_run k1 "$(printf '%s\n' y shop)" destroy shop
+kept "a server that encrypts for another key"
+contains "  saying so" "$OUT" "recovery key"
+git -C "$F" rm -q instances/shop/recovery.age && git -C "$F" commit -qm x && git -C "$F" push -q
+cloud_run k1 "$(printf '%s\n' y shop)" destroy shop
+kept "no recovery key in the folder"
+cloud_run k1 "$(printf '%s\n' 'without backup' shop)" destroy shop --without-backup
+check "  only --without-backup goes on" "$STATUS:$(droplets)" 0:0
+contains "  saying that the old backups cannot be opened" "$OUT" "cannot be opened"
+lacks "  and not that the key is archived" "$OUT" "the record and the recovery key"
+
+echo "== smaller things"
+instance nits n1 rn
+cloud_run n1 "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" backblaze y n)" create shop
+jq '.droplet_backups = "no"' "$F/accounts/cloud.json" >"$WORK/nits.json"
+cp "$WORK/nits.json" "$F/accounts/cloud.json"
+git -C "$F" commit -qam "no weekly backups" && git -C "$F" push -q
+jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_droplet.server",
+  mode: "managed", type: "digitalocean_droplet", change: {actions: ["update"], before: {name: "shop"}, after: {name: "shop"}}}]}' \
+  >"$CLOUD/force_plan_server"
+cloud_run n1 "$(printf '%s\n' "$OR_KEY" backblaze n)" create shop
+contains "a change of the droplet shows its price" "$OUT" "USD a month"
+lacks "  and a no on a later run does not say that nothing was created" "$OUT" "Nothing was created"
+contains "  but that it costs money" "$OUT" "costs money"
+stand_in_off "$CLOUD/force_plan_server"
+git -C "$F" rm -q instances/shop/server.tfstate && git -C "$F" commit -qm "no state" && git -C "$F" push -q
+cloud_run n1 y forget shop
+contains "forget warns also with no state file" "$OUT" "costs money"
+instance moved m1 rm1 yes
+jq '.base_domain = "example.com"' "$F/accounts/cloud.json" >"$WORK/moved.json"
+cp "$WORK/moved.json" "$F/accounts/cloud.json"
+git -C "$F" commit -qam "another base domain" && git -C "$F" push -q
+cloud_run m1 "$(printf '%s\n' y shop n)" destroy shop
+contains "a base domain that changed is explained" "$OUT" "base domain of the account"
+fi
+
+if [ "$PART" = cloud ] || [ "$PART" = destroy ] || [ "$PART" = billing ]; then
 check "no call went to another address" "$(cat "$WORK"/clouds/*/leaked 2>/dev/null)" ""
 USE_SCRIPT="$SCRIPT" CACHE="" WITH_PATH="" EXTRA=()
 fi

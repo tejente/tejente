@@ -74,6 +74,13 @@ case "$method $path" in
     [ ! -f "$cloud/no_price" ] || price=null
     answer 200 "{\"sizes\":[{\"slug\":\"s-2vcpu-4gb\",\"memory\":4096,\"vcpus\":2,\"available\":true,\"regions\":[\"fra1\"],\"price_monthly\":$price},{\"slug\":\"s-1vcpu-1gb\",\"memory\":1024,\"vcpus\":1,\"available\":true,\"regions\":[\"fra1\"],\"price_monthly\":6}],\"links\":{}}"
     ;;
+  "GET /v2/account")
+    uuid=team-0001
+    [ ! -f "$cloud/uuid" ] || uuid="$(cat "$cloud/uuid")"
+    answer 200 "{\"account\":{\"uuid\":\"user-0001\",\"team\":{\"uuid\":\"$uuid\"}}}"
+    ;;
+  "GET /v2/firewalls"*) answer 200 "$(list firewalls "$cloud/firewalls")" ;;
+  "GET /v2/reserved_ips"*) answer 200 "$(list reserved_ips "$cloud/ips")" ;;
   "GET /v2/account/keys"*) answer 200 "$(jq -cs '{ssh_keys: ., links: {}}' "$cloud/keys")" ;;
   "POST /v2/account/keys"*)
     printf '%s' "$body" | jq -r .public_key >"$cloud/key.pub"
@@ -213,7 +220,11 @@ case "$action" in
         --argjson after "$after" '. + [{address: $a, mode: "managed", type: ($a | split(".")[0]), name: ($a | split(".")[1]),
           change: {actions: $actions, before: $b, after: $after}}]')"
     done
-    plan="$(jq -cn --argjson rc "$changes" '{format_version: "1.2", errored: false, resource_changes: $rc}')"
+    # what the state had and the refresh did not find
+    drift="$(jq -cn --argjson had "$state" --argjson kept "$kept" '[$had | keys[] | . as $a | select($kept[$a] == null)
+      | {address: $a, type: ($a | split(".")[0]), change: {actions: ["delete"]}}]')"
+    plan="$(jq -cn --argjson rc "$changes" --argjson drift "$drift" \
+      '{format_version: "1.2", errored: false, resource_drift: $drift, resource_changes: $rc}')"
     [ ! -f "$cloud/force_plan_$module" ] || plan="$(cat "$cloud/force_plan_$module")"
     printf '%s' "$plan" | jq -c --argjson state "$kept" '{plan: ., state: $state}' | base64 >"$out"
     ;;
@@ -247,6 +258,12 @@ case "$action" in
           *record*) object="$(printf '%s' "$object" | jq -c '. + {fqdn: (if .name == "@" then .domain else .name + "." + .domain end)}')" ;;
         esac
         printf '%s\n' "$object" >"$cloud/$(place "$address")/$id"
+        if [ -f "$cloud/slow" ]; then
+          : >"$cloud/in_apply"
+          sleep 3
+          echo "$address: Still creating..."
+          echo "$address: Creation complete"
+        fi
         # cut after the droplet was made and before the state said so
         [ ! -f "$cloud/cut_after_droplet" ] || { echo "connection lost" >&2; exit 1; }
         state="$(printf '%s' "$state" | jq -c --arg a "$address" --argjson o "$object" '.[$a] = $o')"
@@ -268,6 +285,7 @@ printf 'rclone %s\n' "$*" >>"$argv"
 echo "$* key=${RCLONE_CONFIG_DEST_ACCESS_KEY_ID:-} endpoint=${RCLONE_CONFIG_DEST_ENDPOINT:-}" >>"$cloud/store_requests"
 [ "${1:-}" = lsf ] || { echo "the stand-in only lists" >&2; exit 2; }
 [ ! -f "$cloud/store_down" ] || { echo "AccessDenied" >&2; exit 1; }
+[ ! -f "$cloud/bucket_down" ] || case "$*" in *"DEST:$(cat "$cloud/bucket_down")/"*) exit 1 ;; esac
 [ ! -f "$cloud/store_missing" ] || exit 0
 [ ! -f "$cloud/store_short" ] || { echo 1; exit 0; }
 echo "$(($(wc -c <"$(cat "$cloud/store_of")/state/backup.age")))"
