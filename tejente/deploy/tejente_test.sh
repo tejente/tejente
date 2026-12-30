@@ -1574,9 +1574,11 @@ contains "  and says what to schedule by hand" "$OUT" "tejente backup "
 
 echo "== the questions of the schedule, on a terminal"
 clean_nightly
+# as long as the post-quantum ones that age-keygen makes
+LONG_RECIPIENT="age1pq1$(printf 'q%.0s' $(seq 1952))"
 STATUS=0
 answers="$(printf '%s\t%s\n' \
-  "Hour" '' "Public key" "$RECIPIENT" \
+  "Hour" '' "Public key" "$LONG_RECIPIENT" \
   "S3 endpoint" https://one.example "Region" '' "Bucket" copies "Prefix" /acme/ \
   "Access key id" "$ID1" "Secret access key" "$SECRET1" "Another destination" y \
   "S3 endpoint" '' "Region" eu-west-1 "Bucket" other "Prefix" '' \
@@ -1590,6 +1592,7 @@ check "set asks and succeeds" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
 contains "  the prefix without its slashes" "$(cat "$BACKUP_CONF" 2>/dev/null)" "BACKUP_1_PREFIX='acme'"
 contains "  both destinations" "$(cat "$BACKUP_CONF" 2>/dev/null)" "BACKUP_2_BUCKET='other'"
+contains "  the whole of a long public key" "$(cat "$BACKUP_CONF" 2>/dev/null)" "BACKUP_AGE_RECIPIENT='$LONG_RECIPIENT'"
 for secret in "${SECRETS_OF_SCHEDULE[@]}"; do lacks "  typed without echo" "$OUT" "$secret"; done
 
 echo "== backup-run (INS19)"
@@ -1815,6 +1818,31 @@ for word in backup-schedule backup-run; do contains "help names $word" "$OUT" "t
 rm -f "${WORK:?}/bin/curl" "${WORK:?}/bin/systemctl" "${WORK:?}/bin/uname"
 tool_path "$WORK/bin"
 reset_state
+
+echo "== the server with systemd starts only in GitHub Actions"
+# a PATH with stand-ins that record and nothing that reaches Docker: even with no refusal, nothing would start
+mkdir "$WORK/no-docker"
+for tool in head od tr mktemp rm sed seq sleep; do ln -s "$(PATH=/usr/bin:/bin command -v "$tool")" "$WORK/no-docker/$tool"; done
+for tool in docker curl; do
+  printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$tool" "$WORK/server_calls" >"$WORK/no-docker/$tool"
+  chmod +x "$WORK/no-docker/$tool"
+done
+# outside_ci <label> [assignment of GITHUB_ACTIONS]: env -i, so that the one of the runner does not arrive
+outside_ci() {
+  local label="$1"
+  shift
+  : >"$WORK/server_calls"
+  STATUS=0
+  # shellcheck disable=SC2016  # expanded by that shell
+  OUT="$(env -i PATH="$WORK/no-docker" HOME="$WORK" "$@" SERVER_SYSTEMD=yes E2E_IMAGE=any:image "$BASH" -c \
+    'set -euo pipefail; DEPLOY_DIR="$1"; . "$DEPLOY_DIR/e2e_server.sh"; e2e_start refused' _ "$DEPLOY_DIR" 2>&1)" ||
+    STATUS=$?
+  check "$label: refused before any image, network or container" "$STATUS:$(wc -l <"$WORK/server_calls")" 1:0
+  contains "  saying why" "$OUT" "only in GitHub Actions"
+}
+outside_ci "on a person's computer"
+outside_ci "with GITHUB_ACTIONS=false" GITHUB_ACTIONS=false
+outside_ci "with CI=true alone" CI=true
 
 echo "== no secret in output or process arguments"
 argv="$(cat "$WORK/argv" 2>/dev/null || true)"
