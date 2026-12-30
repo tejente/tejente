@@ -531,8 +531,13 @@ some 60 ms here, and more in each statement would only save a statement in every
 | a write of one text, each in its transaction (2 000, two runs) | 0.9–1.0 ms, 1.5 KB of WAL | 0.9–1.5 ms, 8.9 KB |
 | import of 500 texts and their run | 2.7–3.0 s | the same: it writes no text of the search |
 | approval of those 500 proposals | 5.2–5.4 s, 4.7 MB of WAL | 5.2–5.6 s, 8.6 MB |
-| the migration that writes the words of 102 000 rows | — | 12 s |
+| the migration that writes the words of 102 000 rows | — | 12 to 24 s over several runs |
 
+- **Texts without words** (`lexical_words_pending`, PF44). A text the migration cannot write does not stop it:
+  it is listed, and the search reads the listed ones from `lexical_index` by their primary key. With none listed
+  it reads nothing there: the same run of the bench with that branch gave 94 ms for one question (98 without
+  it), 362 ms for 6 (361) and the same buffers. The writes above were measured before the trigger also removed
+  the text from that list.
 - **Before a vacuum.** With a fifth of the texts of the large network written again and no vacuum, the search of a
   question of 8 words took 167 ms instead of 64: the index is read with the table. The migration vacuums after
   writing the old words; later writes wait for autovacuum.
