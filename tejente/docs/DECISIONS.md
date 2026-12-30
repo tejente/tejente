@@ -5241,10 +5241,11 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   containment in a list of messages would need a second side table. Left for another sprint.
 - To go back, run the release before: it ignores the columns, the table and the triggers may stay.
 
-## ADR-147: The search by words cannot enter its GIN index under row level security
+## ADR-147: The search by words reads a table of words
 
 - **Date:** 2026-12-29
-- **Status:** **Proposed**. Nothing is changed by it
+- **Status:** Accepted by the sprint SPRINT-175 (option 2, chosen on 2026-12-30); it changes a table of production, so a
+  person reviews it
 - **Context:** The GIN index of `lexical_index.tsv` is not used by the role of the application: `@@`
   (`ts_match_vq`) is not leakproof, so it cannot enter an index under row level security, also when every other
   index is dropped. The owner, with no policy, uses it (a rare word: 0.45 ms against 42 ms). The plan is a
@@ -5266,9 +5267,30 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 
 `btree_gin` with (`network_id`, `tsv`) only narrows to the network, as the btree does: `@@` still does not enter.
 
-### Proposal
+### Decision
 
-Measure option 2 in a sprint of its own before choosing; not option 4 without a review of security.
+Option 2 (PF42–PF44). No security change: the barriers between networks are the ones of before.
+
+- `lexical_words`: a row for each different lexeme of each row of `lexical_index`, under row level security. Its
+  primary key (`network_id`, `word`, `seq`) includes what the search filters by and returns, so the search is an
+  index only scan; a second index (`network_id`, `seq`) serves the deletes.
+- A trigger of `lexical_index` keeps it, so the release before writes it too. The words are the lexemes of `tsv`.
+- The search asks for the lexemes of the words of the question with `= ANY`, groups by text and keeps the score:
+  how many words of the question the text has.
+- A migration writes the words of the rows from before, locking them by batches, and fails while one is missing:
+  a text without its words is not found, so the new release does not start.
+
+### Consequences
+
+- In the large network of the bench the search of one question goes from 775 to 98 ms
+  ([Since SPRINT-175](PERFORMANCE.md#since-sprint-175)).
+- About one row for each different word of each text: for 102 000 texts of 8 to 39 words, 450 MB with its
+  indexes, beside the 82 MB of `lexical_index`. A write of a text writes some 7 KB more of WAL.
+- An index only scan needs the table vacuumed: after many writes it reads the table too until autovacuum passes.
+- The GIN index and `tsv` stay while a release reads them; a later release removes the index.
+- A network or area id of several hundred bytes, together with a word of 2 000, would not fit in the index and
+  the write would fail; ids are slugs of a few dozen.
+- To go back, run the release before: it reads `lexical_index`; the table and its trigger may stay.
 
 ## ADR-148: A tray keeps the next instant of each of its sources
 
