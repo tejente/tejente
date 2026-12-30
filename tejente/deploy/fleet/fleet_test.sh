@@ -960,6 +960,16 @@ hold a "$A" four
 kill -KILL "$HELD"
 ended
 check "a killed run leaves it" "$STATUS:$(remote_has instances/four/lock.json)" 137:yes
+# what that run left in no commit: a changed record, then one that Git does not know yet
+cp "$A/instances/four/instance.json" "$WORK/four.json"
+echo ' ' >>"$A/instances/four/instance.json"
+run a "$A" $'y\n' forget four
+contains "a record left changed is said, and how to keep it" "$STATUS:$OUT" "has records that are not committed"
+cp "$WORK/four.json" "$A/instances/four/instance.json"
+echo 'tejente-fleet-four ssh-ed25519 AAAA' >"$A/instances/four/known_hosts"
+run a "$A" $'y\n' forget four
+contains "  and one that was never committed" "$STATUS:$OUT" "has records that are not committed"
+rm "$A/instances/four/known_hosts"
 pull "$B"
 run b "$B" '' list
 contains "  and list says who has it" "$OUT" "locked by Admin a"
@@ -3863,13 +3873,14 @@ printf '{"id":"99","domain":"example.org","name":"www","value":"192.0.2.9"}\n' >
 printf '{"id":"192.0.2.9","ip_address":"192.0.2.9","region":"fra1","droplet_id":null}\n' >"$CLOUD/ips/192.0.2.9"
 echo '{"name":"tejente-fleet acme 0","fingerprint":"aa:bb"}' >>"$CLOUD/keys"
 before="$(many droplets):$(many ips):$(many firewalls):$(many records):$(wc -l <"$CLOUD/keys" | tr -d ' ')"
+# (the removals answer again: a `--clean` that did not ask would take everything)
+rm "$CLOUD/fail_delete"
 droplet_test $'no\n' --clean
 check "FL6 --clean lists and asks, and 'no' removes nothing" \
   "$STATUS:$(many droplets):$(many ips):$(many firewalls):$(many records):$(wc -l <"$CLOUD/keys" | tr -d ' ')" "1:$before"
 contains "  listing the droplet of the test" "$OUT" "droplet"
 contains "  by its name" "$OUT" "$NAME"
 lacks "  and not the one of somebody else" "$OUT" " acme"
-rm "$CLOUD/fail_delete"
 droplet_test $'remove\n' --clean
 check "  with 'remove' it takes what a test left, and only that" "$STATUS:$(in_cloud)" 0:1:1:1:1:1
 [ "$STATUS" = 0 ] || echo "$OUT"
