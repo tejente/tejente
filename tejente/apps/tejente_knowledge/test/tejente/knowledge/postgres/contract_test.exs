@@ -30,6 +30,7 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   use Tejente.Knowledge.Test.Contracts.PointerStoreContract
   use Tejente.Knowledge.Test.Contracts.WorkflowStoreContract
   use Tejente.Knowledge.Test.Contracts.CaseStoreContract
+  use Tejente.Knowledge.Test.Contracts.FormStoreContract
   use Tejente.Knowledge.Test.Contracts.FragmentStoreContract
   use Tejente.Knowledge.Test.Contracts.EntityStoreContract
   use Tejente.Knowledge.Test.Contracts.SubscriptionStoreContract

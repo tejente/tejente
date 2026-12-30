@@ -159,6 +159,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :pointers,
     :workflows,
     :cases,
+    :forms,
     :closing,
     :entities,
     :purge,

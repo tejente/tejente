@@ -729,6 +729,62 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
   Runs `work` in a transaction that must be refused for `reason`, so that it is discarded. `reason` is the name of
   the unique index: Postgres names it in its error and the double in its message.
   """
+  def form(id, fields \\ []) do
+    struct!(
+      %Tejente.Knowledge.Forms.Domain.Form{
+        id: id,
+        area: "regulations",
+        author: "luis",
+        name: "Holidays",
+        created_at: at(),
+        updated_at: at(),
+        draft: 1
+      },
+      fields
+    )
+  end
+
+  def form_version(form_id, number, fields \\ []) do
+    struct!(
+      %Tejente.Knowledge.Forms.Domain.FormVersion{
+        form_id: form_id,
+        number: number,
+        area: "regulations",
+        name: "Holidays",
+        author: "luis",
+        created_at: at(),
+        fields: [
+          %Tejente.Knowledge.Forms.Domain.Field{
+            key: "who",
+            label: "Who",
+            type: :option,
+            options: ["a", "b"],
+            required: true
+          }
+        ]
+      },
+      fields
+    )
+  end
+
+  def submission(id, fields \\ []) do
+    struct!(
+      %Tejente.Knowledge.Forms.Domain.Submission{
+        id: id,
+        form_id: "form_1",
+        version: 1,
+        area: "regulations",
+        origin: :agent,
+        submitted_by: "ana",
+        submitted_at: at(),
+        data: %{"who" => "a", "n" => 1.5, "ok" => false}
+      },
+      fields
+    )
+  end
+
+  def form_day(sent), do: %{sent: sent, told_near: false, told_full: false}
+
   def assert_refused(a, reason, work) do
     result =
       try do

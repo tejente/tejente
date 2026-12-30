@@ -25,6 +25,7 @@ defmodule Tejente.Knowledge.Infrastructure do
       Tejente.Knowledge.Ingest.Application,
       Tejente.Knowledge.Pointers.Application,
       Tejente.Knowledge.Workflows.Infrastructure,
+      Tejente.Knowledge.Forms.Infrastructure,
       Tejente.Knowledge.Cases.Application,
       Tejente.Knowledge.Cases.Infrastructure,
       Tejente.Knowledge.Subscriptions.Application,

@@ -32,6 +32,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       pointers: Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore,
       workflows: Tejente.Knowledge.Workflows.Infrastructure.EctoWorkflowStore,
       cases: Tejente.Knowledge.Cases.Infrastructure.EctoCaseStore,
+      forms: Tejente.Knowledge.Forms.Infrastructure.EctoFormStore,
       closing: Tejente.Knowledge.Cases.Application.Closing,
       entities: Tejente.Knowledge.Entities.Infrastructure.EctoEntityStore,
       purge: Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge,
