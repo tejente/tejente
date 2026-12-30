@@ -277,6 +277,23 @@ What is left in `search` is mostly writes (the usage of the question and, in the
 gap), which are units of work of their own. In `pending` what is left grows with the handoffs, each anchored
 claim one read, now inside the transaction.
 
+In the large network of [Plans at volume](#plans-at-volume), one run of each, before (`16c6c0e`, SPRINT-163)
+and after. Times are those of one machine; the reads do not change.
+
+| Operation | Before: ms, statements | After: ms, statements |
+|---|---|---|
+| `search` | 839, 77 | 819, 41 |
+| `search` answered by documents only | 240, 109 | 210, 65 |
+| `review_queue` | 5 530, 115 | 5 512, 59 |
+| `list_pending` | 1 651, 60 | 1 781, 16 |
+| `pending` without a tray | 678, 2 248 | 444, 464 |
+| `pending` from its tray | 34, 46 | 27, 14 |
+| `whoami` | 901, 3 380 | 707, 1 596 |
+
+The longest operation with groups is far under the 15 s of one; `review_queue` takes most of its time in the
+search by vectors, which is outside them. The bench reads the role and the network of each query from its
+session: the same 86 queries as `tejente_app` with their network and 8 as the owner as before.
+
 Not grouped, and why:
 
 - The start of a request (the member and the configuration): they are read from the repo of `networks`, whose
