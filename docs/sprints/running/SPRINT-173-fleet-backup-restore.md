@@ -1,8 +1,8 @@
 ---
 id: SPRINT-173
-title: "tejente-fleet checks a backup and rebuilds an instance from it"
+title: tejente-fleet checks a backup and rebuilds an instance from it
 slug: fleet-backup-restore
-status: queue
+status: running
 priority: 42
 created_at: 2026-12-29
 depends_on: [SPRINT-172]
@@ -114,3 +114,5 @@ deploy/fleet/fleet_e2e.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T19:42:55+01:00
+- Branch: feat/tejente-fleet
