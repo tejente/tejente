@@ -715,7 +715,8 @@ fresh
 unattended
 
 # ── backup, restore, update and rollback (INS13-INS16) ──────────────────────────────────────────
-STATE_FILES="dump_status tar_status check_status restore_status vault_status pull_status up_status app_state image sql
+STATE_FILES="dump_status tar_status check_status restore_status vault_status pull_status up_status db_status
+  psql_status stall_restore app_state image sql
   restored_dump restored_vault.tar volumes"
 reset_state() {
   local file
@@ -1762,6 +1763,183 @@ for other in $others; do check "  $other is not touched" "$([ -e "$NIGHTLY/$othe
 check "  nor a link" "$([ -L "$NIGHTLY/tejente-backup-20190101T000000Z.tar" ] && echo there)" there
 for number in 1 2 3; do sched backup-run; done
 check "after a fourth run of its own, 3 files" "$STATUS:$(kept | wc -l)" 0:3
+
+echo "== a run that leaves the application down is not a good one (INS19)"
+clean_nightly
+set_schedule "$(one_destination)"
+: >"$WORK/notices"
+echo 1 >"$WORK/up_status"
+sched backup-run
+check "the application does not come back: the run fails" "$STATUS" 1
+check "  the status says where" "$(status_of result):$(status_of failed_at)" failed:restart
+check "  the notice is of failure" "$(notices)" "$NOTICE/fail"
+check "  the backup is sent all the same" "$(uploaded one.example)" 1
+check "  and it is not the last good one" "$(status_of last_ok)" ""
+contains "  saying what to do" "$OUT" "sudo tejente start"
+rm -f "${WORK:?}/up_status"
+: >"$WORK/notices"
+sched backup-run
+check "the next run starts it again" "$STATUS:$(app_state):$(notices)" "0:running:$NOTICE"
+contains "  and says so" "$OUT" "left stopped by a backup"
+installed
+echo 1 >"$WORK/up_status"
+run -- backup
+check "backup by hand still ends well, with its warning" "$STATUS" 0
+contains "  the warning" "$OUT" "did not come back"
+
+echo "== a restore that stopped half way (INS19)"
+UNFINISHED="$HOME_DIR/restore.unfinished"
+# seeded_nightly: a schedule and three nightly files that must survive
+seeded_nightly() {
+  clean_nightly
+  rm -f "${WORK:?}"/{db_status,psql_status,stall_restore}
+  set_schedule "$(one_destination)"
+  mkdir -p "$NIGHTLY"
+  for number in 1 2 3; do echo good >"$NIGHTLY/tejente-backup-2020010${number}T000000Z.tar"; done
+}
+nightly_list() { find "$NIGHTLY" -mindepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' '; }
+# after_stopped_restore <stage>: what the commands do then, and that repeating the restore clears it
+after_stopped_restore() {
+  check "$1: it is written down" "$(stat -c %a "$UNFINISHED" 2>/dev/null || true)" 600
+  lacks "  with no secret" "$(cat "$UNFINISHED" 2>/dev/null || true)" "$(secret_of POSTGRES_PASSWORD)"
+  before="$(nightly_list)"
+  : >"$WORK/calls"
+  : >"$WORK/notices"
+  sched backup-run
+  check "  backup-run fails" "$STATUS:$(status_of result):$(status_of failed_at)" 1:failed:restore
+  check "  with its notice" "$(notices)" "$NOTICE/fail"
+  check "  stopping and copying nothing" "$(grep -cE ' stop |pg_dump| up ' "$WORK/calls" || true)" 0
+  check "  making and removing no file" "$(nightly_list)" "$before"
+  contains "  saying what to do" "$OUT" "tejente restore"
+  cp "$DEPLOY_DIR/tejente" "$WORK/cmd/tejente"
+  : >"$WORK/calls"
+  upd update --from "$WORK/next"
+  check "  update refuses, with nothing changed" \
+    "$STATUS:$(grep -cE ' stop |pg_dump|pull' "$WORK/calls" || true):$(same "$WORK/release/Caddyfile" "$HOME_DIR/Caddyfile")" 1:0:same
+  contains "  saying why" "$OUT" "restore"
+  rm -rf "${WORK:?}/by_hand" "${WORK:?}"/{db_status,psql_status,restore_status,vault_status,stall_restore}
+  run -- backup "$WORK/by_hand"
+  check "  backup by hand is made" "$STATUS" 0
+  contains "  with a warning" "$OUT" "restore did not end"
+  rm -rf "${WORK:?}/by_hand"
+  run -- restore --yes "$WORK/good.tar"
+  check "  repeating the restore works" "$STATUS" 0
+  check "  and clears it" "$([ -e "$UNFINISHED" ] || echo gone)" gone
+  sched backup-run
+  check "  and the nights are good again" "$STATUS:$(status_of result)" 0:ok
+}
+for stage in database:db_status prepare:psql_status load:restore_status files:vault_status; do
+  seeded_nightly
+  echo 1 >"$WORK/${stage#*:}"
+  run -- restore --yes "$WORK/good.tar"
+  check "restore stopped at ${stage%:*}" "$STATUS" 1
+  after_stopped_restore "${stage%:*}"
+done
+seeded_nightly
+: >"$WORK/stall_restore"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
+  "$DEPLOY_DIR/tejente" restore --yes "$WORK/good.tar" >>"$ALL_OUTPUT" 2>&1 &
+killed=$!
+wait_for "$WORK/holding"
+kill -KILL -- "-$killed" 2>/dev/null || true
+wait "$killed" 2>/dev/null || true
+rm -f "${WORK:?}/stall_restore"
+after_stopped_restore "killed while the database loads"
+seeded_nightly
+echo 1 >"$WORK/up_status"
+run -- restore --yes "$WORK/good.tar"
+check "when only the start fails, nothing is left written" "$([ -e "$UNFINISHED" ] || echo gone)" gone
+seeded_nightly
+echo 1 >"$WORK/check_status"
+run -- restore --yes "$WORK/good.tar"
+check "nor when the file is refused" "$([ -e "$UNFINISHED" ] || echo gone)" gone
+rm -f "${WORK:?}/check_status"
+
+echo "== a run that was killed (INS19)"
+STOPPED_MARK="$HOME_DIR/backup.stopped"
+# killed_run: SIGKILL while the database is copied
+killed_run() {
+  : >"$WORK/stall_dump"
+  rm -f "${WORK:?}/holding"
+  # shellcheck disable=SC2046
+  env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" $(nightly_env) "$(command -v setsid)" \
+    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" backup-run >>"$ALL_OUTPUT" 2>&1 &
+  killed=$!
+  wait_for "$WORK/holding"
+  kill -KILL -- "-$killed" 2>/dev/null || true
+  wait "$killed" 2>/dev/null || true
+  rm -f "${WORK:?}/stall_dump"
+}
+clean_nightly
+set_schedule "$(one_destination)"
+killed_run
+check "the application is left stopped" "$(app_state):$(half_made)" stopped:1
+mkdir -p "$WORK/elsewhere"
+echo keep >"$WORK/elsewhere/keep"
+ln -s "$WORK/elsewhere" "$NIGHTLY/.tejente-backup.link01"
+echo keep >"$NIGHTLY/.tejente-backup.file01"
+: >"$WORK/notices"
+sched backup-run
+check "the next run starts it again" "$STATUS:$(app_state):$(notices)" "0:running:$NOTICE"
+contains "  and says so" "$OUT" "left stopped by a backup"
+check "  what the killed one left is removed" \
+  "$(find "$NIGHTLY" -maxdepth 1 -type d -name '.tejente-backup.*' | wc -l)" 0
+check "  but no link, what it leads to, nor a file" \
+  "$([ -L "$NIGHTLY/.tejente-backup.link01" ] && cat "$WORK/elsewhere/keep" "$NIGHTLY/.tejente-backup.file01" | tr '\n' ' ')" "keep keep "
+check "  and nothing says it is still stopped" "$([ -e "$STOPPED_MARK" ] || echo gone)" gone
+run -- stop
+: >"$WORK/calls"
+sched backup-run
+check "an application the user stopped stays stopped" "$STATUS:$(app_state)" 0:stopped
+check "  and is not started" "$(grep -cE ' (up|start) (.* )?app$' "$WORK/calls" || true)" 0
+run -- start
+killed_run
+run -- stop
+sched backup-run
+check "  also when stopped after a killed run" "$STATUS:$(app_state)" 0:stopped
+
+echo "== the settings a killed command left (INS18)"
+clean_nightly
+set_schedule "$(one_destination)"
+# left <directory of the home>: what a killed `set` leaves, and what only looks like it
+left() {
+  echo s >"$BACKUP_CONF.tmp-Ab3dE9"
+  echo s >"$BACKUP_CONF.new"
+  echo mine >"$BACKUP_CONF.backup"
+  ln -sfn "$HOME_DIR/.env" "$BACKUP_CONF.tmp-link01"
+}
+left_now() { find "$HOME_DIR" -maxdepth 1 -name 'backup.conf*' -printf '%f\n' | LC_ALL=C sort | tr '\n' ' '; }
+left
+set_schedule "$(one_destination)"
+check "set removes them" "$STATUS:$(left_now)" "0:backup.conf backup.conf.backup backup.conf.tmp-link01 "
+left
+sched backup-schedule off
+check "off removes them" "$STATUS:$(left_now)" "0:backup.conf.backup backup.conf.tmp-link01 "
+check "  and nothing through a link" "$([ -f "$ENV_FILE" ] && echo there)" there
+
+echo "== the service, the nightly directory and small things (INS18-INS20)"
+clean_nightly
+set_schedule "$(one_destination)"
+stop_after="$(sed -n 's/^TimeoutStopSec=//p' "$UNITS/tejente-backup.service")"
+check "systemd waits longer than starting the application and the notice take" \
+  "$([ "${stop_after:-0}" -ge 750 ] && echo yes)" yes
+mkdir -p "$WORK/other_disk" "$HOME_DIR/backups"
+ln -s "$WORK/other_disk" "$NIGHTLY"
+: >"$WORK/calls"
+: >"$WORK/notices"
+sched backup-run
+check "a nightly directory that is a link is refused" "$STATUS:$(status_of result):$(notices)" "1:failed:$NOTICE/fail"
+check "  with nothing written there, nor the application stopped" \
+  "$(find "$WORK/other_disk" -mindepth 1 | wc -l):$(grep -c ' stop ' "$WORK/calls" || true)" 0:0
+rm -f "${NIGHTLY:?}"
+sched backup-run
+sched backup-schedule off
+sched status
+contains "status after off says there is no schedule" "$OUT" "Nightly backups: not scheduled"
+contains "  and that the last run is of before" "$OUT" "Last nightly backup, before they were removed"
+refused_schedule "a bucket that is a dot" "$(one_destination | sed 's/^BACKUP_1_BUCKET=.*/BACKUP_1_BUCKET=./')" BACKUP_1_BUCKET
+refused_schedule "a bucket that is two dots" "$(one_destination | sed 's/^BACKUP_1_BUCKET=.*/BACKUP_1_BUCKET=../')" BACKUP_1_BUCKET
 
 echo "== the programs (INS21)"
 clean_nightly

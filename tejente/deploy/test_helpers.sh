@@ -30,7 +30,7 @@ tool_path() {
 
 # A stand-in for `docker`, in <directory>/docker, that records each call and its environment.
 # Its behaviour comes from files of <state>: engine, compose_version, volumes, config_status, config_output,
-# up_status, rpc_output, daemon_status, and for backup, restore and update: image (the one the application
+# up_status, db_status (of the database alone), psql_status, rpc_output, daemon_status, and for backup, restore and update: image (the one the application
 # container runs), app_state (stopped when it is), vault/ (the files of the volume), dump_status, tar_status,
 # check_status, restore_status, vault_status and pull_status. A restore leaves what it was given in sql,
 # restored_dump and restored_vault.tar. While the file stall exists, `docker volume` writes its process id to
@@ -78,7 +78,7 @@ case "$1" in
       config) get config_output ''; exit "$(get config_status 0)" ;;
       up)
         # `up ... db` starts the database alone, which up_status does not touch
-        case " $* " in *" db ") exit 0 ;; esac
+        case " $* " in *" db ") exit "$(get db_status 0)" ;; esac
         [ ! -f "$state/stall_up" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
         status="$(get up_status 0)"
         [ "$status" != 0 ] || echo running >"$state/app_state"
@@ -98,10 +98,14 @@ case "$1" in
             exit "$(get dump_status 0)"
             ;;
           *" pg_restore "*)
+            [ ! -f "$state/stall_restore" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
             cat >"$state/restored_dump"
             exit "$(get restore_status 0)"
             ;;
-          *" psql "*) cat >>"$state/sql" ;;
+          *" psql "*)
+            cat >>"$state/sql"
+            exit "$(get psql_status 0)"
+            ;;
           *) get rpc_output TEJENTE_ADMIN_OK; echo ;;
         esac
         ;;

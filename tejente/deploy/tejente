@@ -32,6 +32,11 @@ LOCK_SECONDS="${TEJENTE_LOCK_SECONDS:-30}"
 BACKUP_CONF="$HOME_DIR/backup.conf"
 STATUS_FILE="$HOME_DIR/backup.status"
 NIGHTLY_DIR="$HOME_DIR/backups/nightly"
+# written before a restore replaces the data and removed when database and files are both in place
+UNFINISHED="$HOME_DIR/restore.unfinished"
+# written before a backup stops the application and removed when it runs again, or the user stops or starts it:
+# found by the next night, it tells a killed run from `tejente stop`
+STOPPED_MARK="$HOME_DIR/backup.stopped"
 # TEJENTE_UNIT_DIR and TEJENTE_SYSTEMD_RUNTIME are for the tests
 UNIT_DIR="${TEJENTE_UNIT_DIR:-/etc/systemd/system}"
 SYSTEMD_RUNTIME="${TEJENTE_SYSTEMD_RUNTIME:-/run/systemd/system}"
@@ -79,6 +84,8 @@ WORK_DIR=""
 # set while this command has the application (or the database) in another state than it found it
 APP_STOPPED=""
 DB_STARTED=""
+# set when the application that this command stopped did not start again
+NOT_BACK=""
 # what a restore that stops has to say: the step, and the copy of the .env it replaced
 RESTORING=""
 KEPT_ENV=""
@@ -600,6 +607,7 @@ up() {
     compose ps --all || true
     die "the services did not get healthy: see 'tejente logs' (and 'tejente logs caddy' for the certificate)"
   }
+  rm -f "${STOPPED_MARK:?}"
 }
 
 start() {
@@ -1155,6 +1163,7 @@ stop_application() {
   # one in a crash loop is between two starts, each of which migrates: it is stopped too
   looping="$(compose ps --status restarting -q app)" || die "cannot ask Docker for the services"
   if [ -n "$application$looping" ]; then
+    : >"$STOPPED_MARK" || die "cannot write in $HOME_DIR: the application was not stopped"
     APP_STOPPED=yes
     [ -z "$looping" ] || APP_STOPPED=looping
     compose stop app || die "the application could not be stopped"
@@ -1169,10 +1178,17 @@ put_back() {
   if [ -n "$APP_STOPPED" ]; then
     printf 'Starting the application again...\n' >&2
     if [ "$APP_STOPPED" = looping ]; then
-      compose start app >/dev/null 2>&1 || warn "the application did not start: see 'tejente logs'"
+      if compose start app >/dev/null 2>&1; then
+        rm -f "${STOPPED_MARK:?}"
+      else
+        NOT_BACK=yes
+        warn "the application did not start: see 'tejente logs'"
+      fi
+    elif compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app >/dev/null 2>&1; then
+      rm -f "${STOPPED_MARK:?}"
     else
-      compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app >/dev/null 2>&1 ||
-        warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
+      NOT_BACK=yes
+      warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
     fi
     APP_STOPPED="" DB_STARTED=""
   elif [ -n "$DB_STARTED" ]; then
@@ -1344,10 +1360,16 @@ backup() {
   need_docker
   need_readable
   lock
+  unfinished=""
+  [ ! -e "$UNFINISHED" ] ||
+    unfinished="a restore did not end: this backup may hold an empty or partial database. Run the restore again,
+and make another backup, before relying on it."
+  [ -z "$unfinished" ] || warn "$unfinished"
   make_backup "${1:-$HOME_DIR/backups}"
   put_back
   unlock
   backup_notes
+  [ -z "$unfinished" ] || warn "$unfinished"
 }
 
 # ── restore ─────────────────────────────────────────────────────────────────────────────────────
@@ -1525,9 +1547,17 @@ restore() {
   NEW_FILE="$ENV_FILE.new"
   cp "$WORK_DIR/files/env" "$ENV_FILE.new" || die "cannot write $ENV_FILE: nothing was changed"
   chmod 600 "$ENV_FILE.new"
-  # from here on the data is being replaced, and there is no version to roll back to
+  # from here on the data is being replaced, and there is no version to roll back to. Written down first, so that
+  # no backup of the night takes what a stopped or killed restore leaves
+  unfinished_before=""
+  [ ! -e "$UNFINISHED" ] || unfinished_before=yes
+  { printf 'since=%s\nfile=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${file##*/}" >"$UNFINISHED" &&
+    chmod 600 "$UNFINISHED"; } || die "cannot write $UNFINISHED: nothing was changed"
   rm -rf "${HOME_DIR:?}/previous"
-  mv -f "$ENV_FILE.new" "$ENV_FILE" || die "cannot write $ENV_FILE: nothing was changed"
+  mv -f "$ENV_FILE.new" "$ENV_FILE" || {
+    [ -n "$unfinished_before" ] || rm -f "${UNFINISHED:?}"
+    die "cannot write $ENV_FILE: nothing was changed"
+  }
   NEW_FILE=""
   RESTORING=stop
   need_readable
@@ -1542,6 +1572,8 @@ restore() {
   RESTORING=files
   compose run --rm --no-deps -T app sh -c 'find /data/vault -mindepth 1 -delete && tar -C /data/vault -xf -' \
     <"$WORK_DIR/files/vault.tar" || die "the stored files could not be copied"
+  # database and files are both in place
+  rm -f "${UNFINISHED:?}"
   RESTORING=start
   up --force-recreate
   RESTORING=""
@@ -1648,6 +1680,10 @@ update() {
   validate
   [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
   lock
+  # it would back up data that may be partial, and start a newer version over it, which migrates it
+  [ ! -e "$UNFINISHED" ] || die "a restore did not end, and the database or the files may be incomplete: nothing was
+changed. Run 'sudo tejente restore <file>' again, until it ends. Only if you know the data is good, remove
+$UNFINISHED and run this again."
   WORK_DIR="$(mktemp -d "$HOME_DIR/.update.XXXXXX")" || die "cannot write in $HOME_DIR"
   release="$WORK_DIR"
   fetch_release "$wanted" "$from"
@@ -1729,6 +1765,7 @@ If the cause is something like a port in use or the network, correct it and run 
 nothing is lost. Otherwise:
 $back"
   fi
+  rm -f "${STOPPED_MARK:?}"
   write_state "$HOME_DIR/previous" "$STATE_VERSION" "$STATE_PIN" "$STATE_BACKUP" "$TARGET" no ||
     warn "could not record that the update to $TARGET works"
   switch_done
@@ -1792,6 +1829,7 @@ $(restore_steps "$previous" "$STATE_BACKUP")"
     die "$previous did not get healthy: see 'tejente logs'. It may not run on the database of the newer version:
 restore the backup made before the update with 'sudo tejente restore $STATE_BACKUP'."
   fi
+  rm -f "${STOPPED_MARK:?}"
   switch_done
   rm -rf "${kept:?}"
   unlock
@@ -1908,7 +1946,12 @@ field_problem() {
       esac
       ;;
     *_REGION) case "$2" in *[!A-Za-z0-9._-]*) say "it is not the name of a region" ;; esac ;;
-    *_BUCKET) case "$2" in '') say "it is required" ;; *[!A-Za-z0-9._-]*) say "it is not the name of a bucket" ;; esac ;;
+    *_BUCKET)
+      case "$2" in
+        '') say "it is required" ;;
+        . | .. | *[!A-Za-z0-9._-]*) say "it is not the name of a bucket" ;;
+      esac
+      ;;
     *_PREFIX)
       case "/$2/" in
         *[!A-Za-z0-9._/-]* | */../*) say "it may only have letters, digits, '.', '_', '-' and '/'" ;;
@@ -2097,6 +2140,8 @@ After=network-online.target docker.service
 [Service]
 Type=oneshot
 ExecStart=$COMMAND_FILE backup-run
+# stopping it starts the application again and tells the address: longer than the wait for it
+TimeoutStopSec=$((WAIT_SECONDS + 300))
 Nice=10
 UNIT
   write_unit tejente-backup.timer <<UNIT
@@ -2119,12 +2164,22 @@ need_systemd() {
 'tejente backup <directory>' every night, and encrypt each file and copy it to another machine."
 }
 
+# clear_leftovers <file to keep>: the settings that a killed `set` left beside backup.conf, by their exact names
+clear_leftovers() {
+  for left in "$BACKUP_CONF".tmp-?????? "$BACKUP_CONF.new"; do
+    if [ -f "$left" ] && [ ! -L "$left" ] && [ "$left" != "$1" ]; then
+      rm -f "${left:?}" || warn "could not remove $left"
+    fi
+  done
+}
+
 # install_conf <file with checked settings> <HH:MM>
 install_conf() {
+  lock
+  clear_leftovers "$1"
   NEW_FILE="$BACKUP_CONF.new"
   copy_conf "$1" "$2" >"$NEW_FILE"
   chmod 600 "$NEW_FILE"
-  lock
   mv -f "$NEW_FILE" "$BACKUP_CONF" || die "cannot write $BACKUP_CONF"
   NEW_FILE=""
   apply_timer "$2"
@@ -2163,7 +2218,7 @@ schedule_set() {
 
   [ "$source" = stdin ] || have_terminal ||
     die "there is no terminal to ask on: give the settings on standard input with --stdin (see the guide)"
-  WORK_FILE="$(mktemp "$BACKUP_CONF.XXXXXX")" || die "cannot write in $HOME_DIR"
+  WORK_FILE="$(mktemp "$BACKUP_CONF.tmp-XXXXXX")" || die "cannot write in $HOME_DIR"
   if [ "$source" = stdin ]; then
     cat >"$WORK_FILE" || die "cannot write in $HOME_DIR"
   else
@@ -2222,6 +2277,7 @@ schedule_off() {
     ! has_systemd || systemctl daemon-reload || warn "systemd was not reloaded"
   fi
   rm -f "${BACKUP_CONF:?}"
+  clear_leftovers ""
   unlock
   say "No nightly backups are scheduled. The files already made, here and in the stores, are kept."
 }
@@ -2377,6 +2433,8 @@ notify() {
 # backup_report <ok|failed>: backup.status, with no secret, and the notice
 backup_report() {
   BACKUP_RUN=""
+  # the application down is what matters most
+  [ -z "$NOT_BACK" ] || RUN_STAGE=restart
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   last_ok=""
   if [ -f "$STATUS_FILE" ]; then
@@ -2397,6 +2455,20 @@ backup_report() {
   if [ "$1" = ok ]; then notify ""; else notify /fail; fi
 }
 
+# the application that a killed or failed backup left stopped is started, under the lock
+start_left_stopped() {
+  [ -f "$STOPPED_MARK" ] && [ ! -e "$UNFINISHED" ] || return 0
+  application="$(compose ps --status running -q app)" || die "cannot ask Docker for the services"
+  looping="$(compose ps --status restarting -q app)" || die "cannot ask Docker for the services"
+  if [ -n "$application$looping" ]; then
+    rm -f "${STOPPED_MARK:?}"
+    return 0
+  fi
+  say "The application was left stopped by a backup that did not end: starting it."
+  APP_STOPPED=yes
+  put_back
+}
+
 backup_run() {
   [ $# -eq 0 ] || die "usage: tejente backup-run"
   [ -f "$BACKUP_CONF" ] || die "no nightly backups are scheduled: run 'sudo tejente backup-schedule set'"
@@ -2406,7 +2478,19 @@ backup_run() {
   # read first, so that whatever fails from here on is told to it
   get_value "$BACKUP_CONF" BACKUP_NOTIFY_URL
   [ -n "$(field_problem BACKUP_NOTIFY_URL "$FOUND")" ] || NOTIFY_URL="$FOUND"
-  BACKUP_RUN=yes RUN_STAGE=configuration
+  BACKUP_RUN=yes
+  LOCK_SECONDS="${TEJENTE_BACKUP_LOCK_SECONDS:-3600}"
+  # before anything that can fail
+  if [ -f "$STOPPED_MARK" ] && [ ! -e "$UNFINISHED" ]; then
+    RUN_STAGE=lock
+    lock
+    RUN_STAGE=restart
+    need_docker
+    need_readable
+    start_left_stopped
+    unlock
+  fi
+  RUN_STAGE=configuration
   why="$(conf_problem "$BACKUP_CONF")"
   [ -z "$why" ] || die "$BACKUP_CONF: $why"
   [ -z "$(find "$BACKUP_CONF" -perm /077)" ] || warn "$BACKUP_CONF can be read by others: chmod 600 $BACKUP_CONF"
@@ -2419,9 +2503,17 @@ backup_run() {
 
   # an update or a restore under way at the hour of the backup is waited for, not given up on
   RUN_STAGE=lock
-  LOCK_SECONDS="${TEJENTE_BACKUP_LOCK_SECONDS:-3600}"
   lock
+  RUN_STAGE=restore
+  [ ! -e "$UNFINISHED" ] || die "a restore did not end, and the database or the files may be incomplete: no backup
+is made and none is removed. Run 'sudo tejente restore <file>' again, until it ends. Only if you know the data is
+good, remove $UNFINISHED."
   RUN_STAGE=backup
+  [ ! -L "$NIGHTLY_DIR" ] || die "$NIGHTLY_DIR is a symbolic link, which this command does not write into"
+  # the parts, keys included, of a backup that was killed
+  for left in "$NIGHTLY_DIR"/.tejente-backup.??????; do
+    if [ -d "$left" ] && [ ! -L "$left" ]; then rm -rf "${left:?}"; fi
+  done
   need_docker
   need_readable
   make_backup "$NIGHTLY_DIR"
@@ -2457,6 +2549,11 @@ backup_run() {
     backup_report failed
     die "the backup was not sent everywhere. The copy of this server is $BACKUP"
   fi
+  if [ -n "$NOT_BACK" ]; then
+    backup_report failed
+    die "the application did not start again after the copy: run 'sudo tejente start' and see 'tejente logs'.
+The backup was made and sent. The copy of this server is $BACKUP"
+  fi
   backup_report ok
   say "Backup sent: $RUN_FILE. The last 3 are kept in $NIGHTLY_DIR."
 }
@@ -2470,14 +2567,16 @@ nightly_status() {
     say "Nightly backups: not scheduled (sudo tejente backup-schedule set)"
   fi
   [ -f "$STATUS_FILE" ] || return 0
+  last="Last nightly backup"
+  [ -f "$BACKUP_CONF" ] || last="$last, before they were removed"
   get_value "$STATUS_FILE" date
   when="$FOUND"
   get_value "$STATUS_FILE" result
   if [ "$FOUND" = ok ]; then
-    say "Last nightly backup: $when, ok"
+    say "$last: $when, ok"
   else
     get_value "$STATUS_FILE" last_ok
-    say "Last nightly backup: $when, FAILED (the last good one: ${FOUND:-none}): journalctl -u tejente-backup"
+    say "$last: $when, FAILED (the last good one: ${FOUND:-none}): journalctl -u tejente-backup"
   fi
 }
 
@@ -2524,6 +2623,8 @@ case "$command" in
     need_readable
     lock
     compose stop
+    # an application stopped by hand stays stopped
+    rm -f "${STOPPED_MARK:?}"
     ;;
   status)
     need_readable
