@@ -1,8 +1,8 @@
 ---
 id: SPRINT-170
-title: "A fleet folder keeps accounts and instances, shared by Git and with no secret"
+title: A fleet folder keeps accounts and instances, shared by Git and with no secret
 slug: fleet-folder
-status: queue
+status: running
 priority: 45
 created_at: 2026-12-29
 depends_on: []
@@ -119,3 +119,5 @@ deploy/fleet/fleet_test.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T13:22:55+01:00
+- Branch: feat/tejente-fleet
