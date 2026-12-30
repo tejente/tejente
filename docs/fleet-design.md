@@ -1,6 +1,6 @@
 # tejente-fleet: create and run instances of Tejente from one computer
 
-Agreed with Ricardo in the chat of 2026-12-29 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Nothing here is implemented yet.
+Agreed with Ricardo in the chat of 2026-12-29, corrected in that of 2026-12-30 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Nothing here is implemented yet.
 Code read at `dev` fb57627.
 
 ## What it is
@@ -8,6 +8,9 @@ Code read at `dev` fb57627.
 A command, published with each release of Tejente, for whoever runs several instances: a provider for its clients, or
 a company for itself. It runs on the computer of the administrator (macOS, Linux, WSL), only when called. It is not
 a service that watches the instances, and it has no web panel.
+
+It is developed and tested on Linux, and tried on macOS at the end (SPRINT-174). The guide names macOS only after that
+trial; without it, the first release is for Linux and WSL.
 
 One server per instance. A provider with small clients may still use one instance with several networks; that needs
 nothing from this command.
@@ -54,6 +57,7 @@ my-instances/                 a plain folder, or a private Git repository
   copy of the recovery key, their backups.
 - **Secrets of the computer** (fleet key, tokens, S3 credentials): Keychain on macOS, `secret-tool` on Linux when it
   is there; otherwise a file of mode 600 outside the folder, saying so. An environment variable wins over all.
+  Not checked yet: that Keychain takes a secret without showing it in an argument. If it cannot, macOS uses the file.
 - **With Git**, each operation that changes something pulls, pushes a commit that takes the lock of the instance, and
   only then acts. A rejected push means that somebody else got there first: nothing is done. The state is pushed at the
   end also when the operation fails.
@@ -79,6 +83,9 @@ store, better of another provider than the server; the fleet warns when it is th
 The copy holds the database, the files and `.env`, so an instance is rebuilt anywhere from its backup and its recovery
 key. That is why the first version keeps the documents on the disk of the server, not in S3.
 
+The nightly ones have a directory of their own on the server, so that removing the old ones never reaches a backup
+made by hand or by `update`.
+
 ## Rules that hold in every sprint
 
 - No secret in an argument of a program, in a message (but the one that shows them once, step 5), in a log, in the state or in the metadata of a server. The
@@ -86,9 +93,12 @@ key. That is why the first version keeps the documents on the disk of the server
 - Outside `destroy`, a plan that deletes or replaces a server is refused, whatever the reason.
 - POSIX sh, as the rest of `deploy/`. It needs `git`, `ssh`, `curl` and `jq`; OpenTofu, `age` and `rclone` are
   downloaded at a fixed version and checked against a checksum written in the release.
+- What runs on the computer uses only what GNU and macOS share: no `sed -i`, `date -d`, `stat`, `readlink -f` nor
+  `flock`. What depends on the system (secrets, checksums, which binary to download) is in a few functions, together.
 - Tests: with stand-ins on each change; on a real server in a container (`deploy/e2e_server.sh`) at the end of each
-  sprint; on a real droplet, by hand and with a yes each time, before a release that touches it. In CI, only on
-  pull requests to `main`.
+  sprint; on a real droplet, by hand and with a yes each time, before a release that touches it. In CI,
+  `shellcheck` and the tests with stand-ins run on every pull request, so that no sprint is merged without them; the
+  heavy ones (`tofu test`, the server in a container) and those on macOS, only on pull requests to `main`.
 
 ## What was checked, and what was not
 

@@ -94,6 +94,7 @@ deploy/fleet/fleet_e2e.sh
 
 ## Riesgos y límites
 
+- What runs on the computer follows the rules of portability of `docs/fleet-design.md`; it is tested on Linux only, and on macOS in SPRINT-174.
 - What could break: nothing of an existing installation; it is all new.
 - It creates things that cost money: the executor runs nothing against the real API. That is only done by hand.
 - The first connection trusts the host key that the new droplet shows.
