@@ -83,17 +83,17 @@ Tests first in each step.
 - [x] The application container does not see any variable of `backup.conf` — e2e test.
   - `deploy/recovery_e2e.sh` (local, no systemd): `ok   no variable of backup.conf in a container, no secret in the journal, the output or backup.status`
 - [x] No secret in the arguments of any program, in the output, in the journal or in `backup.status` — `deploy/tejente_test.sh`, with the recording stand-ins.
-  - `deploy/tejente_test.sh` (exit 0, 896 ok, 0 FAIL): `ok   not in any argument`, `ok     nor in backup.status`. In the journal of systemd: pending CI (never read here; locally the output of `backup-run` stands for it)
+  - `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL): `ok   not in any argument`, `ok     nor in backup.status`. In the journal of systemd: pending CI (never read here; locally the output of `backup-run` stands for it)
 - [x] With the store down, with a wrong credential and with no room: the application is running again, the run fails, the notice is of failure and nothing half made is left — tests.
-  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   the store down: failed, told, the application runs, nothing half made` (and `a wrong credential`, `no room`); `deploy/tejente_test.sh` (exit 0, 896 ok, 0 FAIL)
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   the store down: failed, told, the application runs, nothing half made` (and `a wrong credential`, `no room`); `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL)
 - [x] With two destinations and one down, the other has its file and the run is failed — test.
-  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   with one destination refused, the other has its file and the run is failed`; `deploy/tejente_test.sh` (exit 0, 896 ok, 0 FAIL): `ok   one destination down: the run fails`
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   with one destination refused, the other has its file and the run is failed`; `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL): `ok   one destination down: the run fails`
 - [x] `deploy/install_e2e.sh` passes with the server without systemd, as before.
   - `deploy/install_e2e.sh` (exit 0): `== All checks passed`
 - [x] A fourth run leaves 3 of its files, and those made by hand and by `update` are intact — test.
   - `deploy/recovery_e2e.sh` (local, no systemd): `ok   a fourth file leaves 3, and those made by hand and by update are intact`
 - [x] A program whose checksum does not match is not run — test.
-  - `deploy/tejente_test.sh` (exit 0, 896 ok, 0 FAIL): `ok   a program that does not match its checksum is not run`
+  - `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL): `ok   a program that does not match its checksum is not run`
 - [x] `tejente update` keeps the schedule and its configuration — `deploy/recovery_e2e.sh`.
   - `deploy/recovery_e2e.sh` (local, no systemd): `ok   backup.conf, the timer and the service as before` (the files only). That systemd keeps the timer enabled and active after the update: pending CI
 
