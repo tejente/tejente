@@ -2452,6 +2452,14 @@ check "a droplet of that name that the state does not know: nothing is removed" 
   "$STATUS:$(droplets):$(many ips):$([ -f "$F/instances/shop/instance.json" ] && echo kept)" 1:2:1:kept
 contains "  naming it" "$OUT" "id 77"
 
+instance moved_ip q1 rq yes
+mv "$CLOUD"/droplets/* "$CLOUD/gone/"
+printf '{"id":"88","name":"else","tags":[]}\n' >"$CLOUD/droplets/88"
+jq -c '.droplet_id = 88' "$CLOUD/ips/$IP" >"$WORK/ip.json" && cp "$WORK/ip.json" "$CLOUD/ips/$IP"
+cloud_run q1 "$(printf '%s\n' 'without backup' shop 'archive anyway')" destroy shop --without-backup
+check "a reserved IP that is now on another droplet is not removed" "$STATUS:$(many ips)" 1:1
+contains "  refused" "$OUT" "refused"
+
 echo "== the plan of destroy is guarded, and both stores are asked"
 instance foreign p1 rp yes
 jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_droplet.other",
@@ -2479,6 +2487,18 @@ echo second >"$CLOUD/bucket_down"
 cloud_run p1 "$(printf '%s\n' y shop)" destroy shop
 kept "the second store does not have the backup"
 contains "  naming it" "$OUT" "bucket second"
+
+instance replaced p2 rp2
+jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_record.instance",
+  mode: "managed", type: "digitalocean_record", change: {actions: ["delete", "create"],
+  before: {domain: "example.org", name: "shop"}, after: {domain: "example.org", name: "shop"}}}]}' >"$CLOUD/force_plan_dns"
+cloud_run p2 "$(droplet_answers '')" create shop
+check "a create whose plan replaces the DNS record: not applied" \
+  "$STATUS:$(count "$CLOUD/applies" '^dns$'):$(many records)" 1:0:0
+contains "  refused" "$OUT" "refused"
+CLOUD="$WORK/clouds/foreign" F="$WORK/p1/fleet" FB="$WORK/p1.git" S="$WORK/servers/rp"
+echo "$CLOUD" >"$WORK/cloud_now"
+echo "$S" >"$HOSTS/${IP}_22"
 
 echo "== Tejente stops for the last backup, and starts again when nothing is removed"
 : >"$S/state/calls"
@@ -2554,22 +2574,31 @@ SECRETS+=("$SERVER_TOKEN" "$DNS_TOKEN")
 # the real `curl` and `tofu`; only the store is a stand-in
 mkdir "$WORK/real_path"
 shim "$WORK/real_path" curl
+shim "$WORK/real_path" setsid
 cp "${FLEET_TEST_TOFU:?}" "$CLOUD_CACHE/tejente-fleet/bin/tofu-$(pin_of TOFU_VERSION)-linux-$HOST_ARCH"
 pin "TOFU_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$FLEET_TEST_TOFU"
 new_cloud real
 python3 -I "$FLEET_DIR/fake_digitalocean.py" "$CLOUD" "$SERVER_TOKEN" "$DNS_TOKEN" >"$WORK/api.log" 2>&1 &
 API_PID=$!
-trap 'kill "$API_PID" 2>/dev/null; rm -rf "${OWN:?}"' EXIT
-for _ in $(seq 100); do
-  [ ! -f "$CLOUD/port" ] || break
-  sleep 0.1
-done
-API="http://127.0.0.1:$(cat "$CLOUD/port")"
+APIS=("$API_PID")
+trap 'kill "${APIS[@]}" 2>/dev/null; rm -rf "${OWN:?}"' EXIT
+# waits for the stand-in of $CLOUD, and points the command at it
+another_api() {
+  for _ in $(seq 100); do
+    [ ! -f "$CLOUD/port" ] || break
+    sleep 0.1
+  done
+  API="http://127.0.0.1:$(cat "$CLOUD/port")"
+  [ -z "${EXTRA[1]:-}" ] || EXTRA[1]="TEJENTE_FLEET_DIGITALOCEAN_API=$API"
+}
+EXTRA=()
+another_api
 USE_SCRIPT="$CLOUD_CMD/tejente-fleet" CACHE="$CLOUD_CACHE" WITH_PATH="$WORK/real_path:$SSH_BIN"
 # a proxy that answers nothing: whatever is not the stand-in cannot be reached
 EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_DIGITALOCEAN_API="$API" TEJENTE_FLEET_SSH_WAIT_SECONDS=0
   HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 https_proxy=http://127.0.0.1:1
   http_proxy=http://127.0.0.1:1 NO_PROXY=127.0.0.1 no_proxy=127.0.0.1)
+stand_in_off() { local file; for file in "$@"; do mv "${file:?}" "${CLOUD:?}/gone/$(basename "$file").$RANDOM"; done; }
 # the provider comes from the mirror that OpenTofu looks for in the home of the user
 provided() { # <computer>
   mkdir -p "$WORK/$1/home/.terraform.d"
@@ -2671,6 +2700,58 @@ blind() { # <state or plan file>
 contains "the state cannot be read" "$(blind terraform.tfstate)" "decryption failed"
 contains "  nor the plan" "$(blind "$WORK/plan.bin")" "decryption failed"
 
+echo "== a signal while the real OpenTofu makes a droplet"
+for signal in INT HUP; do
+  new_cloud "signal_$signal"
+  python3 -I "$FLEET_DIR/fake_digitalocean.py" "$CLOUD" "$SERVER_TOKEN" "$DNS_TOKEN" >>"$WORK/api.log" 2>&1 &
+  APIS+=($!)
+  another_api
+  new_fleet_of_droplets "s$signal"
+  provided "s$signal"
+  new_droplet_server "rs$signal" shop.example.org
+  : >"$CLOUD/slow"
+  environment "s$signal"
+  OUT="$(cd "$F" && printf '%s\n' "$(droplet_answers '')" | timeout 200 python3 -I "$FLEET_DIR/interrupt.py" "$signal" \
+    "$CLOUD/in_apply" env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" create shop 2>&1)" || true
+  stand_in_off "$CLOUD/slow"
+  check "$signal: OpenTofu ends and its state has all, pushed" \
+    "$(many droplets):$(many ips):$(many firewalls):$(states shop)" 1:1:1:server
+  [ "$signal" = HUP ] || contains "  saying that it costs money" "$OUT" "costs money"
+  run "s$signal" "$F" "$(printf '%s\n' "$OR_KEY" backblaze y yes)
+." create shop
+  check "  and the next run goes on with the same droplet" "$STATUS:$(many droplets):$(field_of shop step)" 0:1:done
+  [ "$STATUS" = 0 ] || echo "$OUT"
+done
+
+echo "== a droplet that the real provider could not make"
+new_cloud tainted
+python3 -I "$FLEET_DIR/fake_digitalocean.py" "$CLOUD" "$SERVER_TOKEN" "$DNS_TOKEN" >>"$WORK/api.log" 2>&1 &
+APIS+=($!)
+another_api
+new_fleet_of_droplets t
+provided t
+new_droplet_server rt shop.example.org
+: >"$CLOUD/fail_droplet"
+run t "$F" "$(droplet_answers '')
+." create shop
+check "it fails with the droplet made" "$STATUS:$(many droplets)" 1:1
+contains "  saying that it costs money" "$OUT" "costs money"
+stand_in_off "$CLOUD/fail_droplet"
+run t "$F" "$(printf '%s\n' "$OR_KEY" backblaze y y yes)
+." create shop
+contains "the next run says that it was not made well" "$OUT" "not made well"
+check "  and replaces nothing" "$(many droplets):$([ "$STATUS" != 0 ] && echo refused)" 1:refused
+run t "$F" "$(printf '%s\n' shop)
+." destroy shop
+check "destroy removes it" "$STATUS:$(many droplets)" 0:0
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+CLOUD="$WORK/clouds/real" F="$WORK/real/fleet" FB="$WORK/real.git" S="$ONE"
+# the reserved address leads to the server of the first instance again
+echo "$ONE" >"$HOSTS/${IP}_22"
+echo "$CLOUD" >"$WORK/cloud_now"
+API="http://127.0.0.1:$(cat "$CLOUD/port")"
+EXTRA[1]="TEJENTE_FLEET_DIGITALOCEAN_API=$API"
 echo "== destroy, with the real OpenTofu"
 real_run "$(printf '%s\n' y shop)" destroy shop
 check "destroy ends" "$STATUS" 0
@@ -2679,6 +2760,22 @@ check "  nothing is left" "$(many droplets):$(many ips):$(many firewalls):$(many
 check "  and the record is archived with its recovery key" \
   "$([ -f "$F/archived/shop/recovery.age" ] && [ ! -e "$F/instances/shop" ] && echo archived)" archived
 check "  the stand-in was asked nothing it does not know" "$([ -e "$CLOUD/unknown" ] && cat "$CLOUD/unknown" || echo none)" none
+CLOUD="$WORK/clouds/signal_HUP" F="$WORK/sHUP/fleet" FB="$WORK/sHUP.git"
+echo "$CLOUD" >"$WORK/cloud_now"
+EXTRA[1]="TEJENTE_FLEET_DIGITALOCEAN_API=http://127.0.0.1:$(cat "$CLOUD/port")"
+echo "== a droplet removed by hand, as the real provider sees it"
+hup_run() { run sHUP "$F" "$1
+." "${@:2}"; }
+droplet="$(ls "$CLOUD/droplets")"
+mv "$CLOUD/droplets/$droplet" "$CLOUD/gone/by_hand"
+hup_run "$(printf '%s\n' 'without backup' shop)" destroy shop --without-backup
+check "it asks once more, and archives nothing" "$STATUS:$([ -f "$F/instances/shop/instance.json" ] && echo kept)" 1:kept
+contains "  saying what the plan does not remove" "$OUT" "does not remove both"
+hup_run "$(printf '%s\n' 'without backup' shop 'archive anyway')" destroy shop --without-backup
+check "with that confirmation the address and firewall it left are removed" \
+  "$STATUS:$(many ips):$(many firewalls)" 0:0:0
+[ "$STATUS" = 0 ] || echo "$OUT"
+
 USE_SCRIPT="$SCRIPT" CACHE="" WITH_PATH="" EXTRA=()
 fi
 

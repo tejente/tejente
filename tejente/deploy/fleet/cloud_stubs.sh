@@ -80,6 +80,13 @@ case "$method $path" in
     answer 200 "{\"account\":{\"uuid\":\"user-0001\",\"team\":{\"uuid\":\"$uuid\"}}}"
     ;;
   "GET /v2/firewalls"*) answer 200 "$(list firewalls "$cloud/firewalls")" ;;
+  "GET /v2/reserved_ips/"*)
+    ip="${path#/v2/reserved_ips/}"
+    [ -f "$cloud/ips/$ip" ] || answer 404 '{}'
+    on="$(jq -r '.droplet_id // empty' "$cloud/ips/$ip")"
+    [ -n "$on" ] && [ -f "$cloud/droplets/$on" ] || answer 200 '{"reserved_ip":{"droplet":null}}'
+    answer 200 "{\"reserved_ip\":{\"droplet\":{\"id\":$on}}}"
+    ;;
   "GET /v2/reserved_ips"*) answer 200 "$(list reserved_ips "$cloud/ips")" ;;
   "GET /v2/account/keys"*) answer 200 "$(jq -cs '{ssh_keys: ., links: {}}' "$cloud/keys")" ;;
   "POST /v2/account/keys"*)
@@ -188,13 +195,6 @@ case "$action" in
       id="$(printf '%s' "$object" | jq -r .id)"
       [ ! -f "$cloud/$(place "$address")/$id" ] ||
         kept="$(printf '%s' "$kept" | jq -c --arg a "$address" --argjson o "$object" '.[$a] = $o')"
-      # an address whose droplet is gone is on none
-      case "$address" in
-        *reserved_ip*)
-          [ -f "$cloud/droplets/$(printf '%s' "$object" | jq -r .droplet_id)" ] ||
-            kept="$(printf '%s' "$kept" | jq -c --arg a "$address" 'if .[$a] then .[$a].droplet_id = 0 else . end')"
-          ;;
-      esac
     done
     wanted="digitalocean_droplet.server digitalocean_reserved_ip.server digitalocean_firewall.server"
     [ "$module" = server ] || wanted=digitalocean_record.instance
@@ -220,11 +220,8 @@ case "$action" in
         --argjson after "$after" '. + [{address: $a, mode: "managed", type: ($a | split(".")[0]), name: ($a | split(".")[1]),
           change: {actions: $actions, before: $b, after: $after}}]')"
     done
-    # what the state had and the refresh did not find
-    drift="$(jq -cn --argjson had "$state" --argjson kept "$kept" '[$had | keys[] | . as $a | select($kept[$a] == null)
-      | {address: $a, type: ($a | split(".")[0]), change: {actions: ["delete"]}}]')"
-    plan="$(jq -cn --argjson rc "$changes" --argjson drift "$drift" \
-      '{format_version: "1.2", errored: false, resource_drift: $drift, resource_changes: $rc}')"
+    # like the real one, a plan of destroy says nothing of what the refresh did not find
+    plan="$(jq -cn --argjson rc "$changes" '{format_version: "1.2", errored: false, resource_changes: $rc}')"
     [ ! -f "$cloud/force_plan_$module" ] || plan="$(cat "$cloud/force_plan_$module")"
     printf '%s' "$plan" | jq -c --argjson state "$kept" '{plan: ., state: $state}' | base64 >"$out"
     ;;

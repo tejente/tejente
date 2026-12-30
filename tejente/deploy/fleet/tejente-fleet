@@ -2572,10 +2572,11 @@ tofu_prepare() {
 
 # What is wrong in the plan of PLAN, or nothing. Only what this command knows passes: outside destroy nothing is
 # deleted, replaced nor forgotten, and destroy only deletes the resources of the instance
-plan_problem() { # <create|destroy> <server|dns> <name> <base domain> <record> <address, or empty>
+# `free`: DigitalOcean says that the address of the record is on no droplet, so the droplet it names is a past one
+plan_problem() { # <create|destroy> <server|dns> <name> <base domain> <record> <address, or empty> [free]
   # shellcheck disable=SC2016  # variables of jq
   p_said="$(printf '%s' "$PLAN" | jq -rs --arg mode "$1" --arg module "$2" --arg name "$3" --arg domain "$4" \
-    --arg record "$5" --arg address "$6" '
+    --arg record "$5" --arg address "$6" --arg free "${7:-}" '
     def known: if $module == "server"
       then ["digitalocean_droplet.server", "digitalocean_reserved_ip.server", "digitalocean_firewall.server"]
       else ["digitalocean_record.instance"] end;
@@ -2585,7 +2586,8 @@ plan_problem() { # <create|destroy> <server|dns> <name> <base domain> <record> <
         elif .type == "digitalocean_firewall" then $b.name == "tejente-\($name)"
         elif .type == "digitalocean_record" then $b.domain == $domain and $b.name == $record
         else ($address == "" or $b.ip_address == $address)
-          and (($b.droplet_id // 0) == 0 or ($b.droplet_id | tostring) == $droplet) end;
+          and (($b.droplet_id // 0) == 0 or ($b.droplet_id | tostring) == $droplet
+            or ($free == "free" and $droplet == "" and $b.ip_address == $address)) end;
     def made: .change.after as $a
       | if .type == "digitalocean_droplet" then $a.name == $name
         elif .type == "digitalocean_firewall" then $a.name == "tejente-\($name)"
@@ -2634,8 +2636,8 @@ tofu_plan() {
   return 1
 }
 # the guard: a plan of which plan_problem says something is never applied
-guard() { # <create|destroy> <module> [<base domain> <record> <address>]
-  g_said="$(plan_problem "$1" "$2" "$name" "${3:-}" "${4:-}" "${5:-}")"
+guard() { # <create|destroy> <module> [<base domain> <record> <address> <free>]
+  g_said="$(plan_problem "$1" "$2" "$name" "${3:-}" "${4:-}" "${5:-}" "${6:-}")"
   [ -z "$g_said" ] || die "$name: the plan of the $2 is refused: $g_said. Nothing was applied"
 }
 plan_changes() {
@@ -3076,15 +3078,18 @@ destroy_droplet() {
     server_variables
     tofu_prepare server "$VARIABLES"
     tofu_plan server server destroy || die "$name: the removal could not be planned: nothing was removed"
-    guard destroy server "" "" "$address"
+    free=""
+    # with the droplet gone, its reserved IP still names it: only DigitalOcean says whether it is on another now
+    if [ -n "$address" ] && ! plan_does delete digitalocean_droplet && plan_does delete digitalocean_reserved_ip; then
+      do_api server "/v2/reserved_ips/$address"
+      [ "$API_STATUS" != 200 ] || [ "$(api_value '.reserved_ip.droplet')" != null ] || free=free
+    fi
+    guard destroy server "" "" "$address" "$free"
     server_removes="$(plan_changes)"
     ! plan_does delete digitalocean_droplet || removes_droplet=yes
     ! plan_does delete digitalocean_reserved_ip || removes_address=yes
     droplet_id="$(printf '%s' "$PLAN" | jq -r '[.resource_changes // [] | .[] | select(.type == "digitalocean_droplet")
       | .change.before.id // empty | tostring] | first // ""')"
-    gone="$(printf '%s' "$PLAN" | jq -r '[.resource_drift // [] | .[] | select(.change.actions == ["delete"]
-      and (.type == "digitalocean_droplet" or .type == "digitalocean_reserved_ip")) | .address] | join(", ")' | plain)"
-    [ -z "$gone" ] || doubt "the state had $gone, and DigitalOcean does not show it to this token"
     [ -n "$(jq -r '.cloud_account // ""' "instances/$name/instance.json")" ] || [ -z "$STEP_NAME" ] ||
       doubt "the record does not say in which account of DigitalOcean it was made"
   fi
@@ -3092,8 +3097,9 @@ destroy_droplet() {
   [ -z "$UNKNOWN" ] ||
     doubt "there is a droplet of that name or with its tags, id $UNKNOWN, that the state does not know: it costs money"
   # a record with an address had a droplet and a reserved IP
-  if [ -n "$address" ] && [ -z "$removes_droplet$removes_address" ]; then
-    doubt "the record says there was a server at $address, and this removes no droplet and no reserved IP"
+  if [ -n "$address" ] && { [ -z "$removes_droplet" ] || [ -z "$removes_address" ]; }; then
+    doubt "the record says there was a server at $address, and this does not remove both its droplet and its
+    reserved IP: the state does not have them, or DigitalOcean does not show them to this token"
   fi
   if [ -n "$STEP_NAME" ] && [ -z "$removes_address" ]; then
     free_addresses

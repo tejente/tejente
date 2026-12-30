@@ -5,7 +5,9 @@ tejente-fleet and its two modules ask; anything else is answered 404 and written
 
     fake_digitalocean.py <directory> <token of the servers> <token of the DNS>
 
-It writes its port in <directory>/port. It accepts no other address than 127.0.0.1.
+It writes its port in <directory>/port. It accepts no other address than 127.0.0.1. With <directory>/slow a new
+droplet takes a few seconds to be active, and <directory>/in_apply says that it was made; with
+<directory>/fail_droplet it never becomes active, and OpenTofu fails.
 """
 
 import base64
@@ -14,6 +16,7 @@ import json
 import os
 import re
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -117,6 +120,16 @@ class Handler(BaseHTTPRequestHandler):
         size = {"slug": "s-2vcpu-4gb", "memory": 4096, "vcpus": 2, "available": True, "regions": ["fra1"]}
         self.answer(200, {"sizes": [dict(size, price_monthly=24, price_hourly=0.03571, disk=80)], "links": {}})
 
+    def account(self, query, body):
+        self.answer(200, {"account": {"uuid": "user-0001", "team": {"uuid": "team-0001"}}})
+
+    def all_firewalls(self, query, body):
+        self.answer(200, {"firewalls": every("firewalls"), "links": {}})
+
+    def all_ips(self, query, body):
+        found = [{"ip": name, "droplet": None, "region": {"slug": "fra1"}} for name in os.listdir(path("ips"))]
+        self.answer(200, {"reserved_ips": found, "links": {}})
+
     def keys(self, query, body):
         self.answer(200, {"ssh_keys": every("sshkeys"), "links": {}})
 
@@ -169,6 +182,13 @@ class Handler(BaseHTTPRequestHandler):
                 "v6": [],
             },
         }
+        if os.path.exists(path("fail_droplet")):
+            droplet["status"] = "archive"
+        elif os.path.exists(path("slow")):
+            droplet["status"] = "new"
+            with open(path("ready_%d" % number), "w") as handle:
+                handle.write("%f" % (time.time() + 8))
+            open(path("in_apply"), "w").close()
         keep("droplets", number, droplet)
         keep("created", number, body)
         self.answer(202, {"droplet": droplet, "links": self.action()})
@@ -177,6 +197,11 @@ class Handler(BaseHTTPRequestHandler):
         droplet = read("droplets", number)
         if droplet is None:
             return self.missing()
+        if droplet["status"] == "new":
+            with open(path("ready_%s" % number)) as handle:
+                if time.time() >= float(handle.read()):
+                    droplet["status"] = "active"
+                    keep("droplets", number, droplet)
         self.answer(200, {"droplet": droplet})
 
     def delete_droplet(self, query, body, number):
@@ -293,6 +318,9 @@ class Handler(BaseHTTPRequestHandler):
 
 ROUTES = [
     (r"GET sizes", Handler.sizes),
+    (r"GET account", Handler.account),
+    (r"GET firewalls", Handler.all_firewalls),
+    (r"GET reserved_ips", Handler.all_ips),
     (r"GET account/keys", Handler.keys),
     (r"POST account/keys", Handler.add_key),
     (r"GET droplets", Handler.droplets),
