@@ -4,14 +4,16 @@ What each important operation asks PostgreSQL, and what a network where nothing 
 product code of commit `7dc2882` (SPRINT-155, 2026-12-29); the idle round, the configuration of one request and
 the round of the trays again with SPRINT-158, `search` and `get_claim` with SPRINT-160, the review,
 `list_pending`, `skill list`, `explore` and `pending` with SPRINT-161, `list_claims` with SPRINT-162, and the
-lists of documents, works, cases and pointers with SPRINT-163. No time is measured here: counts do not depend on
+lists of documents, works, cases and pointers with SPRINT-163. The statements of the operations that share a
+transaction are those of SPRINT-164. No time is measured here: counts do not depend on
 the machine. Times and query plans of a large network are at the end, in [Plans at volume](#plans-at-volume).
 
 ## How to read the numbers
 
 - **Reads**: statements that read a table (a `SELECT` or `WITH` with a `FROM`).
 - **Statements**: everything sent. A read on its own is about five statements (`begin`, the network and the
-  role, the query, their reset and `commit`; `shared/infrastructure/sql.ex`).
+  role, the query, their reset and `commit`; `shared/infrastructure/sql.ex`). Reads that share a transaction
+  send four statements around all of them ([Since SPRINT-164](#since-sprint-164)).
 - **2 / 12**: the same operation in a network with 2 and with 12 areas, with one of each thing it lists in
   every area (three claims: one active, one disputed, one suspect).
 - **Listed**: how many of what it lists came back, so that a row that stays flat did list more. Some stop at a
@@ -44,27 +46,27 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 
 | Operation | Listed 2 / 12 | Reads 2 / 12 | Statements 2 / 12 | Grows, fixed by |
 |---|---|---|---|---|
-| `search` | 6 / 36 | 16 / 16 | 82 / 82 | no |
-| `search` answered by documents only (evidence) | 2 / 5 | 23 / 23 | 118 / 118 | no |
+| `search` | 6 / 36 | 16 / 16 | 42 / 42 | no |
+| `search` answered by documents only (evidence) | 2 / 5 | 23 / 23 | 66 / 66 | no |
 | `explore answerable` | 2 / 12 | 8 / 9 | 41 / 46 | bounded (word searches, 6 to a statement) |
 | `explore popular` | 6 / 20 | 3 / 3 | 15 / 15 | no |
 | `explore likely_gaps` | 3 / 13 | 12 / 12 | 63 / 63 | no |
 | `explore for_me` | 10 / 20 | 15 / 16 | 77 / 82 | bounded (the same) |
-| `review_queue` (`explore to_review`) | 2 / 12 | 19 / 19 | 96 / 96 | no |
+| `review_queue` (`explore to_review`) | 2 / 12 | 19 / 19 | 40 / 40 | no |
 | `get_claim` | 2 / 12 | 12 / 12 | 60 / 60 | no |
-| `list_claims` | 2 / 12 | 3 / 3 | 15 / 15 | no |
-| `list_pending` | 9 / 20 | 14 / 13 | 71 / 66 | no |
-| `list_pending` with `count_only` | 9 / 49 | 7 / 7 | 35 / 35 | no |
-| `skill list` | 2 / 12 | 6 / 6 | 30 / 30 | no |
-| `custody list` (documents) | 8 / 48 | 3 / 3 | 15 / 15 | no |
-| `work search` | 4 / 24 | 6 / 6 | 26 / 26 | no |
-| `workflow case-search` | 2 / 12 | 5 / 5 | 25 / 25 | no |
-| `pointer search` | 2 / 12 | 4 / 4 | 20 / 20 | no |
-| `entity search` | 3 / 13 | 2 / 2 | 10 / 10 | no |
-| `whoami` | 17 / 97 pending | 23 / 33 | 103 / 153 | no sprint yet |
+| `list_claims` | 2 / 12 | 3 / 3 | 7 / 7 | no |
+| `list_pending` | 9 / 20 | 14 / 13 | 19 / 18 | no |
+| `list_pending` with `count_only` | 9 / 49 | 7 / 7 | 11 / 11 | no |
+| `skill list` | 2 / 12 | 6 / 6 | 10 / 10 | no |
+| `custody list` (documents) | 8 / 48 | 3 / 3 | 7 / 7 | no |
+| `work search` | 4 / 24 | 6 / 6 | 10 / 10 | no |
+| `workflow case-search` | 2 / 12 | 5 / 5 | 9 / 9 | no |
+| `pointer search` | 2 / 12 | 4 / 4 | 8 / 8 | no |
+| `entity search` | 3 / 13 | 2 / 2 | 6 / 6 | no |
+| `whoami` | 17 / 97 pending | 23 / 33 | 91 / 141 | no sprint yet |
 | configuration of one request | | 7 / 7 | 11 / 11 | no |
-| `pending` without a tray | 17 / 97 | 29 / 49 | 143 / 243 | no sprint yet |
-| `pending` from its tray | 17 / 97 | 20 / 30 | 96 / 146 | no sprint yet |
+| `pending` without a tray | 17 / 97 | 29 / 49 | 43 / 63 | no sprint yet |
+| `pending` from its tray | 17 / 97 | 20 / 30 | 24 / 34 | no sprint yet |
 | one round of the trays after a change | | 18 / 18 | 47 / 47 | no |
 
 "No" means the number of queries does not grow, not that the operation is cheap: `entity search` loads every
@@ -246,6 +248,47 @@ Left as they are:
   are running are still read and counted. The bench does not run it (it answers the retirement of an area).
 - The related works of a search read a row of every standing work, with its title and description: which
   of them carry a word of the question is decided in Elixir, as accents are not compared in SQL.
+
+### Since SPRINT-164
+
+The reads of one operation that only reads share one read only transaction (PF38–PF41, ADR-149): `begin`, the
+network and the role, the queries, their reset and `commit`. The reads do not change. In the network of the
+table:
+
+| Operation | Statements 2 / 12, before | after | Transactions |
+|---|---|---|---|
+| `search` | 82 / 82 | 42 / 42 | the retrieval and its notices; the evidence; the rest of the answer |
+| `search` answered by documents only | 118 / 118 | 66 / 66 | the same |
+| `review_queue` | 96 / 96 | 40 / 40 | the lists; what their page names |
+| `pending` without a tray | 143 / 243 | 43 / 63 | what decides if a tray serves; the answer |
+| `pending` from its tray | 96 / 146 | 24 / 34 | one |
+| `whoami` (its headline of `pending`) | 103 / 153 | 91 / 141 | one |
+| `list_pending` | 71 / 66 | 19 / 18 | one |
+| `list_pending` with `count_only` | 35 / 35 | 11 / 11 | one |
+| `skill list` | 30 / 30 | 10 / 10 | one |
+| `work search` | 26 / 26 | 10 / 10 | one |
+| `workflow case-search` | 25 / 25 | 9 / 9 | one |
+| `pointer search` | 20 / 20 | 8 / 8 | one |
+| `list_claims` | 15 / 15 | 7 / 7 | one |
+| `custody list` | 15 / 15 | 7 / 7 | one |
+| `entity search` | 10 / 10 | 6 / 6 | one |
+
+What is left in `search` is mostly writes (the usage of the question and, in the second row, the predicted
+gap), which are units of work of their own. In `pending` what is left grows with the handoffs, each anchored
+claim one read, now inside the transaction.
+
+Not grouped, and why:
+
+- The start of a request (the member and the configuration): they are read from the repo of `networks`, whose
+  queries are sent bare, with no transaction nor setting around them (11 statements for 7 reads, of which only
+  the access grants are of `knowledge`). A transaction would add statements.
+- `explore` but for `to_review`: `answerable` and `for_me` send statements of seconds each, several, and a
+  group has the time of one query. `popular` and `likely_gaps` stay as they are (`likely_gaps` writes).
+- The claims that may answer the gaps of `review_queue` (the search by vectors), for the same reason.
+- `whoami` as a whole: several of its parts go on after one fails.
+- `get_claim`, `entity get`, `trace`, the graph and the other lists (`access list`, `role list`,
+  `handoff inbox`, `list_imports`, the admin log, members and keys): not asked for by SPRINT-164.
+- The ticks and the round of the trays: they write.
 
 ## The round after a change
 

@@ -5306,3 +5306,58 @@ Measure option 2 in a sprint of its own before choosing; not option 4 without a 
   (`end - span`) can already be past, and `came_due?` ignores one that was past when the tray was computed, so
   that claim is found by the next change or the hourly check.
 
+
+## ADR-149: The reads of one operation share a read only transaction
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-164; it touches the isolation between networks, so a person reviews
+  it. Builds on ADR-031 and ADR-075
+- **Context:** A read outside a unit of work opens a transaction of its own to run as the app role with the
+  network set: `begin`, the setting, the query, the reset and `commit`, five statements for one answer. An
+  operation that reads thirty things does it thirty times.
+
+### Decision
+
+- **A port** (PF38). `Deps.reading(d, fn -> … end)` runs a stretch through the port `ReadGroup`; its Ecto
+  adapter is `Sql.read_only/2`, the one in memory only marks the stretch. One repo (`knowledge`), one network.
+- **Read only, by PostgreSQL** (PF38). The setting that opens the group also sets `transaction_read_only`, in
+  the same statement and before any query: a write inside is refused by the database. A unit of work and the
+  queries across networks, which would change the role or the network of the transaction, are refused by `Sql`.
+- **The same isolation** (PF39). The role, the network and `transaction_read_only` are local to the
+  transaction, so nothing stays in the connection, behind a pooler in transaction mode too. Policies,
+  `TenantGuard` and the reset are the ones of before. A group joins the unit of work or the group of its
+  network, and raises inside those of another. Inside any other transaction of the repo it opens nothing (it
+  would make that one read only). A process started inside it takes its own connection and its own setting.
+- **Nothing outside the server** (PF40). The adapters that call a model, a judge, an embedder, a vault, a
+  webhook, the notifier or the mailer, and the doubles of the tests, first ask
+  `Tejente.Shared.ReadGroup.external!/1`. In the tests it raises, naming the call. In production it only logs a
+  warning: a mistake there holds a connection longer, which is no reason to fail a request that works.
+
+### When to group and when not
+
+Group a stretch that only reads, sends only short queries and whose errors are not caught inside it. Do not
+group:
+
+- anything that writes, also a write made on the way (asking for a tray, the usage of a question, a gap);
+- a stretch with a call outside the server;
+- queries of seconds each: the group holds its connection and has, as a whole, the time limit of one query
+  (15 s), where each read on its own had it;
+- a stretch that goes on after a read fails (a `rescue` with a fallback): the transaction is aborted and every
+  read after it fails;
+- `FOR UPDATE` or an advisory lock of rows to write, which a read only transaction refuses;
+- reads that start processes which read;
+- the repos of `networks` and `accounts`: their reads are sent bare, so a transaction would add statements.
+
+A group is not a picture of one instant: the isolation level stays `READ COMMITTED`.
+
+### Consequences
+
+- Grouped: `search` (retrieval and its notices; the evidence; the rest of the answer), `pending` and the
+  headline of `whoami`, `explore` `to_review` (the review queue, with the search by vectors apart),
+  `list_claims`, `list_pending`, `custody list`, `work search`, `workflow case-search`, `pointer search`,
+  `entity search` and `skill list`.
+- Statements, in the network of 12 areas of `docs/PERFORMANCE.md`: `search` 82 to 42, `review_queue` 96 to 40,
+  `pending` without a tray 243 to 63 and from its tray 146 to 34, the lists 10–71 to 6–19. Reads do not change.
+- An operation that was slow in many short queries could now end at the limit of its group. The review queue
+  and `pending`, the largest, were measured far under it in the large network of the bench.
+- No migration and no change of the API. To go back, revert: nothing is stored.
