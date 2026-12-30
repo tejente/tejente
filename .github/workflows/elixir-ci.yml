@@ -243,14 +243,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shell scripts of the installation
-        run: shellcheck -x deploy/*.sh deploy/tejente
-      - name: Tests of the release scripts, the installer and the command
+        run: shellcheck -x deploy/*.sh deploy/tejente deploy/fleet/tejente-fleet deploy/fleet/*.sh
+      - name: Tests of the release scripts, the installer, the command and the fleet
         run: |
           deploy/check_image_test.sh
           deploy/release_assets_test.sh
           deploy/previous_release_test.sh
           deploy/tejente_test.sh
           deploy/install_test.sh
+          # tejente-fleet, with dash and bash; it downloads the archive of age (checked) from its release
+          deploy/fleet/fleet_test.sh
       - name: Build the image of this branch
         run: docker build --quiet --tag tejente:ci .
       - name: Start the compose, sign in as the administrator and remove it
