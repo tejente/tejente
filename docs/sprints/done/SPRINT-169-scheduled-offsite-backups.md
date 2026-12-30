@@ -2,7 +2,7 @@
 id: SPRINT-169
 title: tejente makes nightly encrypted backups in another place
 slug: scheduled-offsite-backups
-status: running
+status: done
 priority: 46
 created_at: 2026-12-29
 depends_on: []
@@ -128,9 +128,10 @@ deploy/recovery_e2e.sh
 - Branch: feat/tejente-fleet
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
+- PR: none, not pushed
+- CI: not run; pending there: the real timer (criterion 1), the journal (4) and the timer enabled after an update (10)
+- Review: 2 blockers (success told with the application down; an unfinished restore backed up as good), fixed in round 1 of 2; the orchestrator read the diff of the fixes
+- Merge (commit): none
 - End:
-- Notes / blockers:
+- Notes / blockers: `member_tool_test.exs` is run at the end of the chain. No systemd container on a person's computer (decision of 2026-12-30).
+- End: 2026-12-30T13:22:54+01:00
