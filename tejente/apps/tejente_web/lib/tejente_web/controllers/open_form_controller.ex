@@ -13,7 +13,7 @@ defmodule TejenteWeb.OpenFormController do
   """
   use TejenteWeb, :controller
 
-  alias Tejente.Knowledge.Forms.Application.{OpenByLink, SubmitByLink}
+  alias Tejente.Knowledge.Forms.Application.{KnownLink, OpenByLink, SubmitByLink}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias TejenteWeb.{ClientIp, Composition, Format, FormFields, FormInput, RateWindow, Typed}
 
@@ -29,7 +29,7 @@ defmodule TejenteWeb.OpenFormController do
 
   def open(conn, _params) do
     guarded(conn, fn body, started ->
-      with {:ok, deps, network} <- context(body["network"]),
+      with {:ok, deps, network} <- context(body["network"], body["token"]),
            {:ok, view} <- OpenByLink.run(deps, %{token: body["token"]}) do
         html(conn, fragment(view, network, %Typed{}, %{}, request_id()))
       else
@@ -40,7 +40,7 @@ defmodule TejenteWeb.OpenFormController do
 
   def submit(conn, _params) do
     guarded(conn, fn body, started ->
-      case context(body["network"]) do
+      case context(body["network"], body["token"]) do
         {:ok, deps, network} -> send_to(conn, deps, network, body, started)
         :error -> gone(conn, started)
       end
@@ -230,9 +230,11 @@ defmodule TejenteWeb.OpenFormController do
 
   # ── what is asked ───────────────────────────────────────────────────────────
 
-  # the network of the link, only while it is active; the deps name it, the page its name
-  defp context(network) when is_binary(network) and byte_size(network) <= 63 do
+  # The network of the link, only while it is active; the deps name it, the page its name. The token is
+  # looked for first: nothing else of the network is read for one that is nobody's (FM79).
+  defp context(network, token) when is_binary(network) and byte_size(network) <= 63 do
     with true <- String.valid?(network) and not String.contains?(network, <<0>>),
+         true <- KnownLink.run(Composition.link_deps(network), token),
          {:ok, config, :active, name} <- Composition.load_named(network) do
       deps = Composition.deps(network, config, caller: %{actor: "system"})
       {:ok, deps, %{id: network, name: name}}
@@ -241,7 +243,7 @@ defmodule TejenteWeb.OpenFormController do
     end
   end
 
-  defp context(_network), do: :error
+  defp context(_network, _token), do: :error
 
   defp guarded(conn, act) do
     started = System.monotonic_time()

@@ -18,6 +18,7 @@ defmodule TejenteWeb.OpenFormTest do
   }
 
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
+  alias Tejente.Knowledge.Test.QueryCount
   alias Tejente.Knowledge.Work.Application.Get, as: WorkGet
   alias Tejente.Knowledge.Workflows.Application.Propose
   alias Tejente.Networks.Networks.Application.{ResumeNetwork, SuspendNetwork}
@@ -210,6 +211,29 @@ defmodule TejenteWeb.OpenFormTest do
       conn = get(build_conn(), path)
       refute conn.resp_body =~ "Zyxanon"
     end
+  end
+
+  test "FM79 a token that is nobody's costs one look at the links and nothing else" do
+    form = form!()
+    {_, token} = link!(form)
+    unknown = String.duplicate("a", 43)
+
+    for path <- ["open", "send"],
+        {network, given} <- [{@network, unknown}, {@network, 7}, {"nowhere", token}] do
+      {conn, statements} =
+        QueryCount.count(fn -> post_to(path, %{network: network, token: given}) end)
+
+      assert conn.status == 404
+      assert [%{repo: :knowledge, sql: read}] = QueryCount.reads(statements)
+      assert read =~ "knowledge.form_links"
+      # the transaction of the look, its role and network and their reset
+      assert Enum.all?(statements, &(&1.repo == :knowledge))
+      assert length(statements) <= 5
+    end
+
+    {conn, statements} = QueryCount.count(fn -> open(token) end)
+    assert conn.status == 200
+    assert length(QueryCount.reads(statements)) > 1
   end
 
   test "FM63 every link that does not work answers the same bytes, headers included" do

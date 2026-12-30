@@ -64,6 +64,14 @@ defmodule TejenteWeb.Composition do
     end
   end
 
+  @doc """
+  The deps to ask whether a network has an open link (`KnownLink`, FM79): nothing of the network is read
+  to build them.
+  """
+  @spec link_deps(String.t()) :: Deps.t()
+  def link_deps(network_id),
+    do: %Deps{scope: Scope.new(network_id), forms: Stores.postgres().forms}
+
   # The access grants not yet closed (ADR-069): their end is checked on every calculation, not here.
   defp grants(network_id) do
     ActiveGrants.run(%Deps{
