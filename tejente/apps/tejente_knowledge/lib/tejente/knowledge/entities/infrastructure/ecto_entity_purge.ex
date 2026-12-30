@@ -58,6 +58,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "lexical_words" =>
       {:purged,
        "the words of those texts: the trigger of `lexical_index` removes them with their rows"},
+    "lexical_words_pending" =>
+      {:purged,
+       "ids of texts with no words yet: the trigger of `lexical_index` removes them with their rows"},
     "question_cache" => {:purged, "the phrasings generated for each deleted claim"},
     "answer_verdicts" => {:purged, "the verdicts of the answer judge on each deleted claim"},
     "claim_fragments" =>

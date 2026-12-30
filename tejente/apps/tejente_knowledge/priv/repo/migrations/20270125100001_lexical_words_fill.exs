@@ -7,19 +7,31 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
   # with a transaction each. Run again after stopping, it walks the rows again and writes only what is not
   # there.
   #
-  # Unlike there, a row without its words is not found by the search. So each batch locks its rows of
+  # Unlike there, a row without its words is not found through them. So each batch locks its rows of
   # `lexical_index`: a write of the release before cannot change one between reading it and writing its words,
-  # and one that comes after waits, and then removes and writes them with the trigger. And the migration ends
-  # by looking for rows without words, and fails if there is one, so the new release does not start: it says
-  # which rows and why, with the code and message of the error, never its detail, which can carry the values.
+  # and one that comes after waits, and then removes and writes them with the trigger.
+  #
+  # A row whose words cannot be written does not stop the migration: with `tejente update` the release before is
+  # already stopped, so a failure here leaves the network without service. It is listed in
+  # `lexical_words_pending`, which the search reads from `lexical_index`, and a warning says which and why,
+  # with the code and message of the error, never its detail, which can carry the values. Only an error of the
+  # row is listed; any other, as a lost connection or a missing table, stops the migration.
   @disable_ddl_transaction true
   @disable_migration_lock true
+
+  require Logger
 
   @batch 500
   @lock_attempts 90
   @lock_pause_ms 1_000
-  # how many networks, and rows of each, a failure names
+  # The tries of a row held by a write, for all of them together: each waits 1 s for it and 1 s before the
+  # next, so they add at most some 30 s to a deploy.
+  @held_tries 15
+  # how many networks, and rows of each, the warning names
   @named 5
+  # the classes of SQLSTATE of an error of the data of a row: data, integrity, rollback of its transaction and
+  # a limit of the program, as an entry too large for a btree
+  @row_classes ~w(22 23 40 54)
 
   def up do
     networks = networks()
@@ -28,17 +40,19 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
     # without statistics the planner takes hundreds of times longer to look for the rows without words
     query("ANALYZE knowledge.lexical_words")
 
-    case Enum.flat_map(networks, &fill_one_by_one/1) do
-      [] ->
-        # the search reads only the index of the pages vacuum has seen, and plans by what analyze counted
-        query("VACUUM (ANALYZE) knowledge.lexical_words")
+    {left, _tries} = Enum.flat_map_reduce(networks, held_tries(), &fill_one_by_one/2)
 
-      left ->
-        raise failure(left)
-    end
+    # the search reads only the index of the pages vacuum has seen, and plans by what analyze counted
+    query("VACUUM (ANALYZE) knowledge.lexical_words")
+
+    if left != [], do: Logger.warning(warning(left))
   end
 
-  defp failure(left) do
+  # a test lowers it
+  defp held_tries,
+    do: Application.get_env(:tejente_knowledge, __MODULE__, [])[:held_tries] || @held_tries
+
+  defp warning(left) do
     rows = left |> Enum.map(fn {_network, ids, _error} -> length(ids) end) |> Enum.sum()
 
     named =
@@ -47,14 +61,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
           "last error #{cause(error)}"
       end
 
-    "#{rows} row(s) of knowledge.lexical_index have no words in knowledge.lexical_words; " <>
-      "the migration goes on from here when it is run again. " <> Enum.join(named, ". ")
+    "#{rows} row(s) of knowledge.lexical_index have no words in knowledge.lexical_words; they are listed in " <>
+      "knowledge.lexical_words_pending and the search reads them from lexical_index until they are written " <>
+      "again. " <> Enum.join(named, ". ")
   end
 
   defp cause(%Postgrex.Error{postgres: %{pg_code: code, message: message}}),
     do: "#{code}: #{message}"
 
-  defp cause(_other), do: "unknown"
+  defp cause(nil), do: "none: held by a write"
 
   # the words are right filled or not, and go with the migration that adds the table
   def down, do: :ok
@@ -98,45 +113,49 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
     end
   end
 
-  # what was skipped or failed, a row at a time, waiting for it: one lock at once cannot deadlock. Answers the
-  # rows of the network left, with the last error.
-  defp fill_one_by_one(network) do
-    case missing(network) do
-      [] ->
-        []
+  # What was skipped or failed, a row at a time: one lock at once cannot deadlock. Lists the rows of the
+  # network left and answers them, with the last error, and the tries of held rows left.
+  defp fill_one_by_one(network, tries) do
+    {error, tries} =
+      network |> missing() |> Enum.reduce({nil, tries}, &one_by_one(network, &1, &2))
 
-      ids ->
-        error = one_by_one(network, ids)
-
-        case missing(network) do
-          [] -> []
-          left -> [{network, left, error}]
-        end
+    case list_pending(network) do
+      [] -> {[], tries}
+      left -> {[{network, left, error}], tries}
     end
   end
 
-  # A row held by a write through every try ends the pass: the rows after it are likely held by the same one,
-  # and each would take as long. Another error leaves its row and goes on with the rest.
-  defp one_by_one(network, ids) do
-    Enum.reduce_while(ids, nil, fn id, last ->
-      case attempt_held(network, id, @lock_attempts) do
-        :ok -> {:cont, last}
-        {:error, %{postgres: %{code: :lock_not_available}} = error} -> {:halt, error}
-        {:error, error} -> {:cont, error}
-      end
-    end)
+  defp one_by_one(network, id, {last, tries}) do
+    case attempt_held(network, id, tries) do
+      {:ok, tries} -> {last, tries}
+      {{:error, error}, tries} -> {of_row!(error), tries}
+    end
   end
 
-  defp attempt_held(network, id, attempts) do
+  # once the tries are spent, a held row is skipped without waiting
+  defp attempt_held(network, id, 0), do: {attempt(network, [id], "SKIP LOCKED"), 0}
+
+  defp attempt_held(network, id, tries) do
     case attempt(network, [id], "") do
-      {:error, %{postgres: %{code: :lock_not_available}}} when attempts > 1 ->
+      {:error, %{postgres: %{code: :lock_not_available}}} when tries > 1 ->
         Process.sleep(@lock_pause_ms)
-        attempt_held(network, id, attempts - 1)
+        attempt_held(network, id, tries - 1)
+
+      {:error, %{postgres: %{code: :lock_not_available}}} = error ->
+        {error, 0}
 
       result ->
-        result
+        {result, tries}
     end
   end
+
+  defp of_row!(%{postgres: %{code: :lock_not_available}} = error), do: error
+
+  defp of_row!(%{postgres: %{pg_code: <<class::binary-size(2), _::binary>>}} = error)
+       when class in @row_classes,
+       do: error
+
+  defp of_row!(error), do: raise(error)
 
   defp ids(network, after_id) do
     sql = """
@@ -144,6 +163,33 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
     """
 
     network |> as_network(sql, [network, after_id, @batch]) |> List.flatten()
+  end
+
+  # the list of the network is left with its rows that have no words, and no other
+  defp list_pending(network) do
+    as_network(
+      network,
+      """
+      DELETE FROM knowledge.lexical_words_pending p WHERE p.network_id = $1 AND NOT EXISTS (
+        SELECT 1 FROM knowledge.lexical_index l
+         WHERE l.network_id = p.network_id AND l.id = p.id AND length(l.tsv) > 0 AND NOT EXISTS (
+           SELECT 1 FROM knowledge.lexical_words w WHERE w.network_id = l.network_id AND w.seq = l.seq))
+      """,
+      [network]
+    )
+
+    ids = missing(network)
+
+    as_network(
+      network,
+      """
+      INSERT INTO knowledge.lexical_words_pending (network_id, id)
+      SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING
+      """,
+      [network, ids]
+    )
+
+    ids
   end
 
   # the rows with words to write that have none

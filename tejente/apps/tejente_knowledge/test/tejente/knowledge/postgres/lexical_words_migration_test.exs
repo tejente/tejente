@@ -4,6 +4,10 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
   # be, and with one connection, as `bin/migrate`.
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
+  alias Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex, as: Index
+  alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Test.LexicalReference, as: Reference
 
@@ -40,6 +44,7 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
 
     %{
       config: config,
+      role: owner,
       owner: start(:owner, config, after_connect: {Postgrex, :query!, ["SET ROLE #{owner}", []]})
     }
   end
@@ -76,6 +81,12 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
     end
 
     Repo.query!("ALTER TABLE knowledge.lexical_index OWNER TO #{owner}")
+
+    # and, as that role in an instance, what it creates the app role reads and writes
+    Repo.query!(
+      "ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} IN SCHEMA knowledge " <>
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO tejente_app"
+    )
   end
 
   defp migrate(repo, version),
@@ -120,41 +131,153 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
     assert forced == [[true]]
   end
 
-  test "PF44 the fill writes the words of every network, fails while one is missing and goes on when run again",
+  defp pending,
+    do:
+      Repo.query!("SELECT network_id, id FROM knowledge.lexical_words_pending ORDER BY 1, 2").rows
+
+  # what the search of `network` answers, checked against the query on `lexical_index`
+  defp found(network, question) do
+    answer = Index.search(Scope.new(network, nil), question, 10, %{})
+    assert answer == Reference.search(network, question, 10, %{}), question
+    answer
+  end
+
+  defp fill_again(repo) do
+    Ecto.Migrator.run(Repo, Ecto.Migrator.migrations_path(Repo), :down,
+      step: 1,
+      dynamic_repo: repo,
+      migration_lock: false,
+      log: false
+    )
+
+    migrate(repo, @fill)
+  end
+
+  test "PF44 a text the fill cannot write does not stop it: it is listed, warned of and found",
        %{owner: owner} do
-    old_rows("n1", 1100)
+    old_rows("n1", 700)
     old_rows("n2", 3)
     # an old row whose entry is larger than a btree takes: `lexical_index` held it
     word = letters(2047)
 
     Repo.query!(
       "INSERT INTO knowledge.lexical_index (network_id, id, area, text, meta) VALUES ('n2', 'toolong', $1, $2, '{}')",
-      [letters(700), word]
+      [letters(700), word <> " beam"]
     )
 
     assert migrate(owner, @table) == [@table]
     assert Reference.words() == []
 
-    # and a row that a constraint made here keeps out: both stop it, with the others written
+    # and a row that a constraint made here keeps out
     Repo.query!(
       "ALTER TABLE knowledge.lexical_words ADD CONSTRAINT stop CHECK (word <> 'number700')"
     )
 
-    error = assert_raise RuntimeError, fn -> migrate(owner, @fill) end
-    message = Exception.message(error)
+    log = capture_log(fn -> assert migrate(owner, @fill) == [@fill] end)
 
-    assert message =~ "2 row(s) of knowledge.lexical_index have no words"
-    assert message =~ ~s|network "n1": 1 row(s), ids c700; last error 23514:|
-    assert message =~ ~s|network "n2": 1 row(s), ids toolong; last error 54000: index row size|
-    refute message =~ word
-    refute message =~ "the wall"
-    assert length(Reference.words()) > 1100 * 4
+    assert log =~ "2 row(s) of knowledge.lexical_index have no words"
+    assert log =~ ~s|network "n1": 1 row(s), ids c700; last error 23514:|
+    assert log =~ ~s|network "n2": 1 row(s), ids toolong; last error 54000: index row size|
+    refute log =~ word
+    refute log =~ "the wall"
+    assert pending() == [["n1", "c700"], ["n2", "toolong"]]
+    assert length(Reference.words()) > 700 * 4
 
+    assert found("n2", "beam") == [%{id: "toolong", score: 1}]
+    assert found("n2", word) == [%{id: "toolong", score: 1}]
+    assert [%{score: 3}] = found("n1", "the wall number700") |> Enum.filter(&(&1.id == "c700"))
+    assert found("n1", "beam") == []
+
+    # run again, a row that can be written now leaves the list, and the other is warned of again
     Repo.query!("ALTER TABLE knowledge.lexical_words DROP CONSTRAINT stop")
-    Repo.query!("DELETE FROM knowledge.lexical_index WHERE id = 'toolong'")
+    log = capture_log(fn -> assert fill_again(owner) == [@fill] end)
+    assert log =~ "1 row(s) of knowledge.lexical_index have no words"
+    assert pending() == [["n2", "toolong"]]
 
+    # saved again well it leaves the list
+    Repo.query!("UPDATE knowledge.lexical_index SET area = 'a' WHERE id = 'toolong'")
+    assert pending() == []
+    assert found("n2", "beam") == [%{id: "toolong", score: 1}]
+    assert_filled()
+  end
+
+  test "PF44 a text held by a write through every try is listed, and found once it commits",
+       %{config: config, owner: owner} do
+    fill = Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFill
+    Application.put_env(:tejente_knowledge, fill, held_tries: 1)
+    on_exit(fn -> Application.delete_env(:tejente_knowledge, fill) end)
+
+    old_rows("n1", 600)
+    assert migrate(owner, @table) == [@table]
+    gate_at("number1")
+
+    gate = write(start(:gate, config, []), ["SELECT pg_advisory_xact_lock(7)"])
+    writer = start(:writer, config, [])
+
+    log =
+      capture_log(fn ->
+        migration = Task.async(fn -> migrate(owner, @fill) end)
+        # the first batch waits at the gate: `c98` and `c99` are of the second, not locked yet
+        wait_until(fn -> waiting() > 0 end)
+
+        holding =
+          write(writer, [
+            "UPDATE knowledge.lexical_index SET text = 'other words' WHERE id = 'c98'",
+            "UPDATE knowledge.lexical_index SET text = 'held words' WHERE id = 'c99'"
+          ])
+
+        commit(gate)
+        assert Task.await(migration, 30_000) == [@fill]
+
+        # the one try went on `c98`, so `c99` was skipped without waiting
+        assert pending() == [["n1", "c98"], ["n1", "c99"]]
+        assert [%{id: "c99"}] = found("n1", "number99")
+        commit(holding)
+      end)
+
+    assert log =~ ~s|network "n1": 2 row(s), ids c98, c99; last error 55P03:|
+    refute log =~ "held words"
+
+    # the write was under way while the row was listed: it is written and listed, and answered once
+    assert found("n1", "number99") == []
+    assert found("n1", "held") == [%{id: "c99", score: 1}]
+
+    Repo.query!("UPDATE knowledge.lexical_index SET text = 'held again' WHERE id = 'c99'")
+    Repo.query!("DELETE FROM knowledge.lexical_index WHERE id = 'c98'")
+    assert pending() == []
+
+    Repo.query!("DELETE FROM knowledge.lexical_index WHERE id = 'c99'")
+    assert found("n1", "held again") == []
+    assert_filled()
+  end
+
+  test "PF44 an error that is not of a row stops the fill",
+       %{owner: owner, role: role} do
+    old_rows("n1", 3)
+    assert migrate(owner, @table) == [@table]
+    Repo.query!("REVOKE INSERT ON knowledge.lexical_words FROM #{role}")
+
+    assert_raise Postgrex.Error, ~r/permission denied/, fn -> migrate(owner, @fill) end
+    assert pending() == []
+
+    Repo.query!("GRANT INSERT ON knowledge.lexical_words TO #{role}")
     assert migrate(owner, @fill) == [@fill]
     assert_filled()
+  end
+
+  # makes the insert of `word` wait for the advisory lock 7
+  defp gate_at(word) do
+    Repo.query!("""
+    CREATE FUNCTION public.gate() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.word = '#{word}' THEN PERFORM pg_advisory_xact_lock(7); END IF;
+      RETURN NEW;
+    END $$
+    """)
+
+    Repo.query!(
+      "CREATE TRIGGER gate BEFORE INSERT ON knowledge.lexical_words FOR EACH ROW EXECUTE FUNCTION public.gate()"
+    )
   end
 
   test "PF44 the release before holds its writes longer than a try of each step, and no old word is left",
@@ -190,6 +313,7 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
 
     assert Task.await(migration, 30_000) == [@fill]
     assert_filled()
+    assert pending() == []
     assert Enum.any?(Reference.words(), &match?(["n1", "rewritten", _, "c5" | _], &1))
   end
 

@@ -4,7 +4,9 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
   lowercase, no accents, no punctuation. Any word of the query matches; score = how many of them the text has.
 
   The words of each text are those of its generated `tsvector`, one row each in `knowledge.lexical_words`,
-  kept by a trigger of `lexical_index` (PF42); the search reads only that table (PF43, ADR-147).
+  kept by a trigger of `lexical_index` (PF42); the search reads that table (PF43, ADR-147) and, of
+  `lexical_index`, only the rows listed in `knowledge.lexical_words_pending`: those the migration that filled
+  the table could not write (PF44).
 
   A claim can own its own wording and the phrasings generated for it (ADR-039). Each is a
   row; the search groups by `claim_id` and keeps the best row, so a phrasing never makes a
@@ -160,11 +162,15 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
   # of `tejente_words` give one (none when it is too long to be kept), and then the rows found by each word are
   # counted. Some give more, such as `1e5n`, which gives `1e5` and `n`, and two words may then share one: the
   # words are checked one by one.
+  #
+  # The rows listed as without words are read from `lexical_index`, each by its primary key, with the condition
+  # the search had there. The lateral join reads nothing with an empty list, whatever the plan. A row both
+  # written and listed gives the same score and `seq` twice, which the grouping by claim takes as one.
   defp claims(question) do
     """
     SELECT claim_id, max(score) AS score, min(seq) AS first FROM (
       WITH asked AS (
-        SELECT tsvector_to_array(to_tsvector('simple', word)) AS lexemes
+        SELECT word, tsvector_to_array(to_tsvector('simple', word)) AS lexemes
         FROM (
           SELECT DISTINCT word FROM unnest(string_to_array(knowledge.tejente_words(#{question}), ' ')) AS word
           WHERE word <> ''
@@ -182,6 +188,19 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
         AND ($4::text[] IS NULL OR w.kind = ANY($4))
         AND w.origin = ANY($5::text[])
       GROUP BY w.seq, w.claim_id
+      UNION ALL
+      SELECT l.seq, COALESCE(l.claim_id, l.id),
+             (SELECT count(*) FROM asked WHERE l.tsv @@ plainto_tsquery('simple', word))::int
+      FROM knowledge.lexical_words_pending p
+      CROSS JOIN LATERAL (
+        SELECT seq, claim_id, id, tsv FROM knowledge.lexical_index
+        WHERE network_id = $1 AND id = p.id
+          AND ($3::text[] IS NULL OR area = ANY($3))
+          AND ($4::text[] IS NULL OR kind = ANY($4))
+          AND COALESCE(origin, 'text') = ANY($5::text[])
+        OFFSET 0
+      ) l
+      WHERE p.network_id = $1
     ) rows
     WHERE score > 0
     GROUP BY claim_id

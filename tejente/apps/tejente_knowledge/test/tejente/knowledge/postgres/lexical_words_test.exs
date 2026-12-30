@@ -8,6 +8,7 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsTest do
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Test.LexicalReference, as: Reference
+  alias Tejente.Knowledge.Test.QueryCount
 
   @moduletag :postgres
 
@@ -129,6 +130,99 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsTest do
     assert_same(seeded([600, 150, 40]), 200)
   end
 
+  # as the fill leaves a row it could not write; a write under way meanwhile leaves it written too
+  defp list(network, id),
+    do:
+      Repo.query!(
+        "INSERT INTO knowledge.lexical_words_pending (network_id, id) VALUES ($1, $2)",
+        [network, id]
+      )
+
+  defp unwrite(network, id),
+    do:
+      Repo.query!(
+        "DELETE FROM knowledge.lexical_words w USING knowledge.lexical_index l " <>
+          "WHERE l.network_id = $1 AND l.id = $2 AND w.network_id = l.network_id AND w.seq = l.seq",
+        [network, id]
+      )
+
+  defp listed(network),
+    do:
+      Repo.query!(
+        "SELECT id FROM knowledge.lexical_words_pending WHERE network_id = $1 ORDER BY 1",
+        [network]
+      ).rows
+      |> List.flatten()
+
+  test "PF43 with texts listed as without words the search answers as the query on lexical_index" do
+    networks = seeded([40, 15])
+
+    for network <- networks do
+      %{rows: ids} =
+        Repo.query!("SELECT id FROM knowledge.lexical_index WHERE network_id = $1 ORDER BY id", [
+          network
+        ])
+
+      for [id] <- ids, :rand.uniform(3) == 1 do
+        list(network, id)
+        if :rand.uniform(2) == 1, do: unwrite(network, id)
+      end
+
+      # one whose row is gone
+      list(network, "nobody")
+    end
+
+    assert_same(networks, 25)
+  end
+
+  test "PF43 with no text listed neither search reads lexical_index" do
+    [network] = seeded([20])
+
+    {_, statements} =
+      QueryCount.count(fn ->
+        Index.search(scope(network), "de obra", 5, %{})
+        Index.search_each(scope(network), ["de", "muro 1e5n"], 5, %{})
+      end)
+
+    searches = Enum.filter(statements, &(&1.sql =~ "knowledge.lexical_words w"))
+    assert length(searches) == 2
+
+    for %{sql: sql, params: params} <- searches do
+      plan =
+        "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) #{sql}"
+        |> Repo.query!(params)
+        |> Map.fetch!(:rows)
+        |> List.flatten()
+
+      reads = Enum.filter(plan, &(&1 =~ ~r/ on lexical_index\b/))
+      assert reads != []
+      for line <- reads, do: assert(line =~ "(never executed)", Enum.join(plan, "\n"))
+    end
+  end
+
+  test "PF42 a text listed leaves the list when its words are written or it is removed" do
+    [network, other] = [network(), network()]
+
+    for n <- [network, other], id <- ["c1", "c2"] do
+      put(n, id, "the outer wall")
+      unwrite(n, id)
+      list(n, id)
+    end
+
+    # the same words: nothing is written, so it stays listed
+    put(network, "c1", "the outer wall")
+    assert listed(network) == ["c1", "c2"]
+
+    put(network, "c1", "the inner wall")
+    :ok = Index.remove(scope(network), "c2")
+    assert listed(network) == []
+    assert listed(other) == ["c1", "c2"]
+
+    list(network, "c3")
+    put(network, "c3", "a new one")
+    assert listed(network) == []
+  end
+
   test "PF43 accents, numbers, repeated words, no word and a word of every text answer as before" do
     network = network()
     put(network, "c1", "de la Reunión: máxima 1e5 y 100000, 0,41 en DB-HE")
@@ -224,6 +318,7 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsTest do
 
   test "PF43 as the app role a network reads no word of another, and none without a network" do
     [network, other] = seeded([8, 8])
+    for n <- [network, other], do: list(n, "nobody")
 
     count = fn setting, asked ->
       {:ok, count} =
@@ -245,6 +340,30 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsTest do
       count
     end
 
+    listed = fn setting, asked ->
+      {:ok, count} =
+        Repo.transaction(fn ->
+          Repo.query!(
+            "SELECT set_config('app.network_id', $1, true), set_config('role', 'tejente_app', true)",
+            [setting]
+          )
+
+          %{rows: [[count]]} =
+            Repo.query!(
+              "SELECT count(*) FROM knowledge.lexical_words_pending WHERE network_id = $1",
+              [asked]
+            )
+
+          Repo.query!("RESET ROLE")
+          count
+        end)
+
+      count
+    end
+
+    assert listed.(network, network) == 1
+    assert listed.(network, other) == 0
+    assert listed.("", network) == 0
     assert count.(network, network) > 0
     assert count.(network, other) == 0
     assert count.("", network) == 0

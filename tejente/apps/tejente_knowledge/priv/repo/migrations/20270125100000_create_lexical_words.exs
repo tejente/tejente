@@ -9,8 +9,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateLexicalW
   # The table, its indexes and the trigger come first, all at once and on an empty table: from the commit every
   # write keeps its words, and the fill (`LexicalWordsFill`, after this one) only has the rows of before.
   #
+  # `lexical_words_pending` lists the rows of `lexical_index` whose words the fill could not write: the search
+  # reads those from `lexical_index`. The trigger takes a row out of it when it writes or removes its words.
+  # A write under way while the fill lists its row may leave it both written and listed, and one deleted
+  # meanwhile may leave its id: the search answers the same with either.
+  #
   # Creating the trigger waits for the writes of `lexical_index` under way, and the new ones queue behind it. So
-  # it waits 1 s and gives up its turn, and is tried again. Everything here, the table, its indexes, its
+  # it waits 1 s and gives up its turn, and is tried again. Everything here, the tables, their indexes, their
   # security, the function and the trigger, is in one transaction of its own: a try that fails leaves nothing.
   # Out of it is only what Ecto does, noting the version after the commit; `up` finds the table made and does
   # nothing if the process stopped between the two.
@@ -28,6 +33,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateLexicalW
       query("DROP TRIGGER IF EXISTS lexical_index_words ON knowledge.lexical_index")
       query("DROP FUNCTION IF EXISTS knowledge.write_lexical_words()")
       query("DROP TABLE IF EXISTS knowledge.lexical_words")
+      query("DROP TABLE IF EXISTS knowledge.lexical_words_pending")
     end)
   end
 
@@ -78,6 +84,21 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateLexicalW
         USING (network_id = current_setting('app.network_id', true))
         WITH CHECK (network_id = current_setting('app.network_id', true))
       """,
+      # no text: the id is enough to read the row, by the primary key of `lexical_index`
+      """
+      CREATE TABLE knowledge.lexical_words_pending (
+        network_id text NOT NULL,
+        id text NOT NULL,
+        PRIMARY KEY (network_id, id)
+      )
+      """,
+      "ALTER TABLE knowledge.lexical_words_pending ENABLE ROW LEVEL SECURITY",
+      "ALTER TABLE knowledge.lexical_words_pending FORCE ROW LEVEL SECURITY",
+      """
+      CREATE POLICY tenant ON knowledge.lexical_words_pending
+        USING (network_id = current_setting('app.network_id', true))
+        WITH CHECK (network_id = current_setting('app.network_id', true))
+      """,
       # The words are those of `tsv`, not another split of the text. A write that changes nothing held here
       # writes nothing. A change of area only writes them again like any other: updating the column in place,
       # which is in the index, took no less time nor WAL (measured, docs/PERFORMANCE.md).
@@ -87,10 +108,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateLexicalW
       AS $$
       BEGIN
         IF TG_OP = 'UPDATE' THEN
-          IF (OLD.network_id, OLD.seq, COALESCE(OLD.claim_id, OLD.id), OLD.area, OLD.kind,
+          IF (OLD.network_id, OLD.id, OLD.seq, COALESCE(OLD.claim_id, OLD.id), OLD.area, OLD.kind,
               COALESCE(OLD.origin, 'text'), tsvector_to_array(OLD.tsv))
              IS NOT DISTINCT FROM
-             (NEW.network_id, NEW.seq, COALESCE(NEW.claim_id, NEW.id), NEW.area, NEW.kind,
+             (NEW.network_id, NEW.id, NEW.seq, COALESCE(NEW.claim_id, NEW.id), NEW.area, NEW.kind,
               COALESCE(NEW.origin, 'text'), tsvector_to_array(NEW.tsv)) THEN
             RETURN NULL;
           END IF;
@@ -98,6 +119,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateLexicalW
 
         IF TG_OP <> 'INSERT' THEN
           DELETE FROM knowledge.lexical_words WHERE network_id = OLD.network_id AND seq = OLD.seq;
+          DELETE FROM knowledge.lexical_words_pending WHERE network_id = OLD.network_id AND id = OLD.id;
         END IF;
 
         IF TG_OP <> 'DELETE' THEN
@@ -105,6 +127,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateLexicalW
           SELECT NEW.network_id, word, NEW.seq, COALESCE(NEW.claim_id, NEW.id), NEW.area, NEW.kind,
                  COALESCE(NEW.origin, 'text')
             FROM unnest(tsvector_to_array(NEW.tsv)) AS word;
+          DELETE FROM knowledge.lexical_words_pending WHERE network_id = NEW.network_id AND id = NEW.id;
         END IF;
 
         RETURN NULL;
