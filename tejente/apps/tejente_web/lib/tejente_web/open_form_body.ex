@@ -1,7 +1,8 @@
 defmodule TejenteWeb.OpenFormBody do
   @moduledoc """
-  The body of what the public page of a form posts (ADR-153), read before the parsers. Nothing is done with
-  a body over the limit. What was read is kept behind a function in `conn.private`, never among the
+  The body of what the public page of a form posts (ADR-153), read before the parsers. A body over the limit
+  is left unread and marked `:too_large`, which the page answers, in the reader's language, before anything
+  of the link is looked at. What was read is kept behind a function in `conn.private`, never among the
   parameters: no log, error page or crash report that prints the connection prints what somebody wrote, nor
   the token of their link. A body that is no JSON object is an empty one, which the page answers as a link
   that does not work.
@@ -19,15 +20,26 @@ defmodule TejenteWeb.OpenFormBody do
   def init(opts), do: opts
 
   @impl true
-  def call(%Plug.Conn{method: "POST", path_info: ["f", _]} = conn, _opts) do
-    case read_body(conn, length: @max_bytes, read_length: @max_bytes) do
-      {:ok, body, conn} -> keep(conn, decode(body))
-      {:more, _, conn} -> too_large(conn)
-      {:error, _} -> keep(conn, %{})
-    end
+  def call(%Plug.Conn{method: "POST", path_info: [first, _]} = conn, _opts) do
+    if public?(first), do: read(conn), else: conn
   end
 
   def call(conn, _opts), do: conn
+
+  # as the router reads the path: `/%66/send` is `/f/send` too
+  defp public?(segment) do
+    URI.decode(segment) == "f"
+  rescue
+    ArgumentError -> false
+  end
+
+  defp read(conn) do
+    case read_body(conn, length: @max_bytes, read_length: @max_bytes) do
+      {:ok, body, conn} -> keep(conn, decode(body))
+      {:more, _, conn} -> keep(conn, :too_large)
+      {:error, _} -> keep(conn, %{})
+    end
+  end
 
   defp keep(conn, fields),
     do: put_private(%{conn | body_params: %{}}, :open_form, fn -> fields end)
@@ -37,20 +49,5 @@ defmodule TejenteWeb.OpenFormBody do
       {:ok, %{} = fields} -> fields
       _ -> %{}
     end
-  end
-
-  # before anything of the link is looked at, so it is the same for every one
-  defp too_large(conn) do
-    body =
-      Jason.encode!(%{
-        error: "too_large",
-        message: "What you wrote is too large. Shorten the longest texts and send again."
-      })
-
-    conn
-    |> TejenteWeb.SecretHeaders.call([])
-    |> put_resp_content_type("application/json")
-    |> send_resp(413, body)
-    |> halt()
   end
 end

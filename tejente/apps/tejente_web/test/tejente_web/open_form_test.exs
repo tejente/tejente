@@ -344,6 +344,40 @@ defmodule TejenteWeb.OpenFormTest do
     assert bag(form) == []
   end
 
+  test "FM70 the limit of the body holds however the path is written, and is said in the reader's language" do
+    {_, token} = link!(form!())
+    big = Jason.encode!(%{network: @network, token: token, x: String.duplicate("z", 160_000)})
+
+    for path <- ["/f/send", "/%66/send", "/f/%6Fpen"] do
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("accept-language", "es")
+        |> post(path, big)
+
+      assert %{"error" => "too_large", "message" => message} = json_response(conn, 413)
+      assert message =~ "demasiado largo"
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
+    end
+  end
+
+  test "FM63 FM68 a post with no usable request id is refused saying so, never a failure" do
+    form = form!()
+    {_, token} = link!(form)
+
+    for request <- [nil, 7, %{"a" => 1}, ["x"], "short", String.duplicate("a", 65)],
+        version <- [1, 0, nil],
+        data <- [%{"name" => "Ana"}, %{}] do
+      conn = send_it(token, %{request: request, version: version, form_data: data})
+      assert %{"error" => "bad_request", "message" => message} = json_response(conn, 422)
+      assert message =~ "reload the page"
+    end
+
+    # a link that does not work answers as ever
+    assert send_it("x", %{request: 7}).status == 404
+    assert bag(form) == []
+  end
+
   defmodule Raising do
     @moduledoc false
     def detect(value, _rules), do: raise("boom #{value}")
@@ -506,6 +540,20 @@ defmodule TejenteWeb.OpenFormTest do
     assert %{"html" => html} = json_response(conn, 422)
     assert text(html, "#field-name-error") =~ "does not take"
     assert bag(form) == []
+  end
+
+  test "FM30 what a person wrote keeps its lines, with none of the page's own around it" do
+    fields = [%{key: "name", label: "Name", type: :short_text, help: "First\nSecond"}]
+
+    form =
+      form!(%{description: "Line one\nLine two", privacy: "Ours\nalone", fields: fields})
+
+    {_, token} = link!(form)
+    html = html_response(open(token), 200)
+
+    assert text(html, "#form-description .cj-form-lines") == "Line one\nLine two"
+    assert text(html, "#form-privacy .cj-form-lines") == "Ours\nalone"
+    assert text(html, "#field-name-help .cj-form-lines") == "First\nSecond"
   end
 
   test "FM69 the privacy text is always shown: the default names the network, in en and es" do

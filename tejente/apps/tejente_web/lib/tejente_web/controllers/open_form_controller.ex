@@ -55,9 +55,11 @@ defmodule TejenteWeb.OpenFormController do
       {:ok, view} ->
         typed = typed(view, body["form_data"])
 
-        if seen == view.version,
-          do: accept(conn, deps, network, {view, typed}, body, started, tries),
-          else: changed(conn, view, network, typed, body)
+        cond do
+          not request?(body["request"]) -> unreadable(conn)
+          seen == view.version -> accept(conn, deps, network, {view, typed}, body, started, tries)
+          true -> changed(conn, view, network, typed, body)
+        end
 
       {:error, _} ->
         gone(conn, started)
@@ -95,7 +97,21 @@ defmodule TejenteWeb.OpenFormController do
     end
   end
 
+  # what the page makes (FM67); anything else did not come from it
+  defp request?(id), do: is_binary(id) and Regex.match?(~r/\A[A-Za-z0-9_-]{16,64}\z/, id)
+
   # ── what is answered ────────────────────────────────────────────────────────
+
+  defp unreadable(conn),
+    do:
+      answer(
+        conn,
+        422,
+        :bad_request,
+        gettext(
+          "What this page sent could not be read. Copy what you wrote, reload the page and send again."
+        )
+      )
 
   # the version is the one thing said when the fields changed, with what still fits kept (FM68)
   defp changed(conn, view, network, %Typed{values: values}, body) do
@@ -232,13 +248,26 @@ defmodule TejenteWeb.OpenFormController do
     body = Map.get(conn.private, :open_form, fn -> %{} end)
 
     try do
-      act.(body.(), started)
+      case body.() do
+        :too_large -> too_large(conn)
+        fields -> act.(fields, started)
+      end
     rescue
       error -> failed(conn, inspect(error.__struct__))
     catch
       kind, _ -> failed(conn, to_string(kind))
     end
   end
+
+  # before anything of the link is looked at, so it is the same for every one
+  defp too_large(conn),
+    do:
+      answer(
+        conn,
+        413,
+        :too_large,
+        gettext("What you wrote is too large. Shorten the longest texts and send again.")
+      )
 
   defp failed(conn, kind) do
     Logger.error("open form failed (#{kind})")
