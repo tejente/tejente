@@ -3785,7 +3785,7 @@ droplet_env() {
     GIT_CONFIG_GLOBAL="$WORK/dt/home/.gitconfig" GIT_TERMINAL_PROMPT=0 TEJENTE_FLEET_DIGITALOCEAN_API="$CLOUD_API"
     TEJENTE_FLEET_SSH_WAIT_SECONDS=0 DROPLET_TEST_DIR="$RUNS" DROPLET_TEST_FLEET="$DT_FLEET"
     DROPLET_TEST_CACHE="$CLOUD_CACHE" DROPLET_TEST_RELEASE="$RELEASE" DROPLET_TEST_NAME="$NAME"
-    DROPLET_TEST_CERTIFICATE_TRIES=1 DROPLET_TEST_CERTIFICATE_WAIT=0
+    DROPLET_TEST_CERTIFICATE_TRIES=1 DROPLET_TEST_CERTIFICATE_WAIT=0 DROPLET_TEST_REMOVE_WAIT=0
     DROPLET_TEST_TOKEN="$SERVER_TOKEN" DROPLET_TEST_TOKEN_DNS="$DNS_TOKEN" DROPLET_TEST_DOMAIN=example.org
     DROPLET_TEST_BUCKET=backups DROPLET_TEST_ENDPOINT=https://s3.example.org DROPLET_TEST_PREFIX=copies
     DROPLET_TEST_WRITE_KEY_ID="$WRITE_ID" DROPLET_TEST_WRITE_SECRET="$WRITE_SECRET"
@@ -3882,18 +3882,86 @@ contains "  listing the droplet of the test" "$OUT" "droplet"
 contains "  by its name" "$OUT" "$NAME"
 lacks "  and not the one of somebody else" "$OUT" " acme"
 droplet_test $'remove\n' --clean
-check "  with 'remove' it takes what a test left, and only that" "$STATUS:$(in_cloud)" 0:1:1:1:1:1
-[ "$STATUS" = 0 ] || echo "$OUT"
+# (it ends in 1: an address of nobody known stays)
+check "  with 'remove' it takes what a test left, and only that" "$STATUS:$(in_cloud)" 1:1:1:1:1:1
 check "  which is what is of others" \
   "$(cd "$CLOUD" && [ -f droplets/77 ] && [ -f ips/192.0.2.9 ] && [ -f firewalls/88 ] && [ -f records/99 ] && echo theirs)" theirs
 contains "  an address that may be of anybody is said, not removed" "$OUT" "not known to be of a test: 192.0.2.9"
 droplet_test '' --clean
-check "  run again, nothing of a test is left" "$STATUS" 0
+check "  run again with an address of nobody known, it does not say that nothing is left" "$STATUS:$(many ips)" 1:1
+lacks "  in those words" "$OUT" "Nothing of a test is left"
+contains "  that it may cost money" "$OUT" "may cost money"
+contains "  and where to look" "$OUT" "Reserved IPs"
+rm "$CLOUD/ips/192.0.2.9"
+droplet_test '' --clean
+check "  without it, nothing of a test is left" "$STATUS" 0
 contains "  saying so" "$OUT" "Nothing of a test is left"
 : >"$CLOUD/outage"
 droplet_test '' --clean
 check "with an API that does not answer, it does not say that nothing is left" "$STATUS" 1
 rm "$CLOUD/outage"
+
+echo "== an address that stays when its droplet goes"
+# the address is made and `create` is cut before it has it; DigitalOcean refuses to remove it
+new_test_cloud refused
+: >"$CLOUD/cut_ip"
+echo 999 >"$CLOUD/ip_refusals"
+droplet_test "$(all_answers)"$'\n'
+check "FL6 an address that cannot be removed: it fails" "$STATUS:$(droplets):$(many ips)" 1:0:1
+contains "  saying that it still costs money" "$OUT" "IT STILL COSTS MONEY"
+contains "  which address" "$OUT" "$IP"
+contains "  in the report too" "$(report)" "FAILED: it still costs money"
+lacks "  which does not say that nothing is left" "$(report)" "| nothing of the run is left | ok |"
+check "  the address is written down" "$(grep -cx "$IP" "$RUNS/$NAME/addresses" 2>/dev/null | sed 's/^[1-9].*/yes/')" yes
+droplet_test $'remove\n' --clean
+check "  --clean, still refused: it fails" "$STATUS:$(many ips)" 1:1
+contains "    saying that it still costs money" "$OUT" "IT STILL COSTS MONEY"
+lacks "    and not that nothing is left" "$OUT" "Nothing of a test is left"
+rm "$CLOUD/ip_refusals"
+droplet_test $'remove\n' --clean
+check "  --clean, once it can: it is removed" "$STATUS:$(many ips)" 0:0
+
+new_test_cloud busy
+: >"$CLOUD/cut_ip"
+echo 1 >"$CLOUD/ip_refusals"
+droplet_test "$(all_answers)"$'\n'
+check "an address refused once is tried again once its droplet is gone" "$STATUS:$(droplets):$(many ips)" 1:0:0
+contains "  and then nothing is left" "$(report)" "| nothing of the run is left | ok |"
+lacks "  nor said to cost money" "$OUT" "IT STILL COSTS MONEY"
+
+# --clean alone: the droplet goes, the address stays, and a later --clean still knows it
+new_test_cloud alone
+printf '{"id":"5","name":"fleet-test-old1","tags":["tejente-fleet","fleet-test"]}\n' >"$CLOUD/droplets/5"
+printf '{"id":"192.0.2.77","ip_address":"192.0.2.77","region":"fra1","droplet_id":5}\n' >"$CLOUD/ips/192.0.2.77"
+echo 999 >"$CLOUD/ip_refusals"
+droplet_test $'remove\n' --clean
+check "--clean whose removal of an address fails: it fails" "$STATUS:$(droplets):$(many ips)" 1:0:1
+contains "  saying that it still costs money" "$OUT" "IT STILL COSTS MONEY"
+rm "$CLOUD/ip_refusals"
+droplet_test $'remove\n' --clean
+check "  and the next one knows the address, and removes it" "$STATUS:$(many ips)" 0:0
+
+# what an earlier run wrote down is for --clean, which asks: the end of a run does not remove it
+new_test_cloud earlier
+mkdir -p "$RUNS/fleet-test-old2"
+echo 192.0.2.9 >"$RUNS/fleet-test-old2/addresses"
+printf '{"id":"192.0.2.9","ip_address":"192.0.2.9","region":"fra1","droplet_id":null}\n' >"$CLOUD/ips/192.0.2.9"
+: >"$CLOUD/bad_certificate"
+droplet_test "$(all_answers)"$'\n'
+check "the end of a run removes only what that run made" "$STATUS:$(droplets):$(many ips)" 1:0:1
+contains "  and says what an earlier one left" "$OUT" "earlier run"
+
+new_test_cloud declined
+droplet_test "$(printf '%s\n' spend '' "$EMAIL" "$OR_KEY" backblaze n)"$'\n'
+check "'n' at 'Create it?': it fails and makes nothing" "$STATUS:$(droplets):$(many ips)" 1:0:0
+lacks "  and the report does not say that it was created" "$(report)" "| create | ok |"
+contains "  but that it failed" "$(report)" "| create | FAILED |"
+
+# nothing to back up: `destroy --without-backup` asks only the name
+new_test_cloud bare
+droplet_test "$(printf '%s\n' spend '' "$EMAIL" "$OR_KEY" backblaze y n)"$'\n'
+check "'n' at the host key, with nothing installed: it fails and nothing is left" "$STATUS:$(droplets):$(many ips)" 1:0:0
+contains "  and tejente-fleet removes what its state has" "$(report)" "| removal with tejente-fleet | ok |"
 
 echo "== a signal while the droplet is made"
 new_test_cloud signal

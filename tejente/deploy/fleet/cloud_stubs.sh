@@ -83,7 +83,16 @@ removed() { # <directory> <name of the file>
 }
 case "$method $path" in
   "DELETE /v2/droplets/"*) removed droplets "${path##*/}" ;;
-  "DELETE /v2/reserved_ips/"*) removed ips "${path##*/}" ;;
+  "DELETE /v2/reserved_ips/"*)
+    # as many refusals as the test asks for, as DigitalOcean refuses an address that is being unassigned
+    left=0
+    [ ! -f "$cloud/ip_refusals" ] || left="$(cat "$cloud/ip_refusals")"
+    if [ "$left" -gt 0 ]; then
+      echo $((left - 1)) >"$cloud/ip_refusals"
+      answer 422 '{"id":"unprocessable_entity"}'
+    fi
+    removed ips "${path##*/}"
+    ;;
   "DELETE /v2/firewalls/"*) removed firewalls "${path##*/}" ;;
   "DELETE /v2/domains/"*"/records/"*) removed records "${path##*/}" ;;
   "DELETE /v2/account/keys/"*)

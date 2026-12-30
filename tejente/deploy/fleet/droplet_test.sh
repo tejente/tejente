@@ -27,8 +27,10 @@
 # the commit, the version and the result of each step.
 #
 # Everything it makes is named fleet-test-*, and the droplet has the tag fleet-test. Removal runs at the end, also
-# after a failure or a signal. What DigitalOcean does not let tag (reserved IP, firewall, record, SSH key) is
-# known by that name, or by what this run wrote down. A test that leaves something says so, loudly.
+# after a failure or a signal, and takes only what this run made. What DigitalOcean does not let tag (reserved IP,
+# firewall, record, SSH key) is known by that name, or, for an address, by being on a droplet of a test: it is
+# written down before anything is removed, so that a later --clean still knows it. A test that leaves something
+# says so, loudly, and nothing says that nothing is left while an address is on no droplet and nobody knows whose.
 set -euo pipefail
 set +x
 umask 077
@@ -96,27 +98,62 @@ listing() {
 
 # ── What a run left ─────────────────────────────────────────────────────────────────────────────
 
-# leftovers <name or "fleet-test-"> [addresses of this and earlier runs]: sets LEFT, one "kind id description" a
-# line, and fails when something could not be looked at. A name ending in "-" is every run
+# remember <address>...: written in $ADDRESSES, the file of this run or of --clean
+remember() {
+  local address
+  for address in "$@"; do
+    case "$address" in '' | *[!0-9.]*) continue ;; esac
+    grep -qxF "$address" "$ADDRESSES" 2>/dev/null || printf '%s\n' "$address" >>"$ADDRESSES"
+  done
+}
+# record_addresses <directory of a run>...: remembers the addresses that tejente-fleet wrote in the records
+record_addresses() {
+  local run record
+  for run in "$@"; do
+    for record in "$run"/fleet/instances/*/instance.json "$run"/fleet/archived/*/instance.json; do
+      [ ! -f "$record" ] || remember "$(jq -r '.address // empty' "$record" 2>/dev/null || true)"
+    done
+  done
+}
+# the addresses that any run wrote down
+known_addresses() { cat "$BASE_DIR"/addresses "$BASE_DIR"/*/addresses 2>/dev/null | tr '\n' ' ' || true; }
+# those of this run
+run_addresses() { cat "$RUN/addresses" 2>/dev/null | tr '\n' ' ' || true; }
+
+# leftovers <name or "fleet-test-"> <addresses that may be removed> [addresses that other runs wrote down]: sets
+# LEFT, what is to be removed, one "kind id description" a line; STRAY, the addresses on no droplet that no run
+# knows; and EARLIER, those that only another run knows. Fails when something could not be looked at. A name ending
+# in "-" is every run
 leftovers() {
-  local match="$1" addresses="${2:-}" droplets listed ips code=0 id name
-  LEFT=""
+  local match="$1" addresses="${2:-}" others="${3:-}" droplets listed ips code=0 id name
+  LEFT="" STRAY="" EARLIER=""
   droplets=""
   listed="$(listing server "/v2/droplets?tag_name=$TAG" '.droplets[] | "\(.id) \(.name)"')" || code=1
   while read -r id name; do
     [ -n "$id" ] && named "$name" "$match" && droplets+="droplet $id $name"$'\n'
     :
   done <<<"$listed"
-  # an address is of a test when it is on one of those droplets, or a run wrote it down and it is on no droplet
+  # an address is of a test when it is on one of those droplets, which is written down here, or when a run wrote it
+  # down and it is on no droplet
   ips="$(listing server /v2/reserved_ips '.reserved_ips[] | "\(.ip) \(.droplet.id // "none")"')" || code=1
   local ip on
   while read -r ip on; do
     [ -n "$ip" ] || continue
     case $'\n'"$droplets" in
-      *$'\n'"droplet $on "*) LEFT+="ip $ip reserved IP on droplet $on"$'\n' ;;
+      *$'\n'"droplet $on "*)
+        remember "$ip"
+        LEFT+="ip $ip reserved IP on droplet $on"$'\n'
+        ;;
       *)
+        [ "$on" = none ] || continue
         case " $addresses " in
-          *" $ip "*) [ "$on" != none ] || LEFT+="ip $ip reserved IP on no droplet"$'\n' ;;
+          *" $ip "*) LEFT+="ip $ip reserved IP on no droplet"$'\n' ;;
+          *)
+            case " $others " in
+              *" $ip "*) EARLIER+="$ip " ;;
+              *) STRAY+="$ip " ;;
+            esac
+            ;;
         esac
         ;;
     esac
@@ -153,33 +190,61 @@ named() {
   return 1
 }
 
-# remove_left: what LEFT lists, the droplet after what hangs from it
+# delete <kind> <id>: whether it is gone
+delete() {
+  case "$1" in
+    record) api dns DELETE "/v2/domains/$DOMAIN/records/$2" ;;
+    ip) api server DELETE "/v2/reserved_ips/$2" ;;
+    firewall) api server DELETE "/v2/firewalls/$2" ;;
+    droplet) api server DELETE "/v2/droplets/$2" ;;
+    key) api server DELETE "/v2/account/keys/$2" ;;
+  esac
+  case "$API_STATUS" in 204 | 404) return 0 ;; *) return 1 ;; esac
+}
+# remove_left: removes what LEFT lists, and adds to UNREMOVED every one that could not be removed. DigitalOcean may
+# refuse an address while its droplet is there or going: those are tried again after the droplets
+UNREMOVED=""
 remove_left() {
-  local kind id rest
+  local kind what id rest refused="" try
   for kind in record ip firewall droplet key; do
     while read -r what id rest; do
       [ "$what" = "$kind" ] || continue
-      case "$kind" in
-        record) api dns DELETE "/v2/domains/$DOMAIN/records/$id" ;;
-        ip) api server DELETE "/v2/reserved_ips/$id" ;;
-        firewall) api server DELETE "/v2/firewalls/$id" ;;
-        droplet) api server DELETE "/v2/droplets/$id" ;;
-        key) api server DELETE "/v2/account/keys/$id" ;;
-      esac
-      case "$API_STATUS" in
-        204 | 404) say "Removed: $what $id $rest" ;;
-        *) warn "NOT removed (HTTP $API_STATUS): $what $id $rest" ;;
-      esac
+      if delete "$kind" "$id"; then
+        say "Removed: $what $id $rest"
+      elif [ "$kind" = ip ]; then
+        refused+="$id "
+      else
+        warn "NOT removed (HTTP $API_STATUS): $what $id $rest"
+        UNREMOVED+="$what $id $rest"$'\n'
+      fi
     done <<<"$LEFT"
+  done
+  for id in $refused; do
+    try=1
+    until delete ip "$id"; do
+      if [ "$try" -ge 6 ]; then
+        warn "NOT removed (HTTP $API_STATUS): ip $id"
+        UNREMOVED+="ip $id reserved IP"$'\n'
+        break
+      fi
+      try=$((try + 1))
+      sleep "${DROPLET_TEST_REMOVE_WAIT:-10}"
+    done
+    case "$API_STATUS" in 204 | 404) say "Removed: ip $id" ;; esac
   done
 }
 
-# the addresses that runs wrote down, which may be on no droplet now
-known_addresses() { cat "$BASE_DIR"/*/address 2>/dev/null | tr '\n' ' ' || true; }
+say_stray() {
+  local ip
+  for ip in $STRAY; do
+    say "Reserved IP on no droplet, not known to be of a test: $ip. It may cost money: it is not removed here; look at
+it in the panel, Networking > Reserved IPs."
+  done
+}
 
 still_costs() {
   printf '\n!!! SOMETHING MAY BE LEFT IN DIGITALOCEAN, AND IT STILL COSTS MONEY !!!\n' >&2
-  [ -z "$LEFT" ] || printf '%s' "$LEFT" >&2
+  [ -z "$UNREMOVED$LEFT" ] || printf '%s%s' "$UNREMOVED" "$LEFT" | sort -u >&2
   printf 'Run "%s --clean", and look in the panel: Droplets, Networking > Reserved IPs, Firewalls, Domains.\n' "$0" >&2
 }
 
@@ -187,11 +252,11 @@ still_costs() {
 
 if [ "$MODE" = clean ]; then
   code=0
+  mkdir -p "$BASE_DIR"
+  ADDRESSES="$BASE_DIR/addresses"
+  record_addresses "$BASE_DIR"/*
   leftovers fleet-test- "$(known_addresses)" || code=1
-  if [ -z "$LEFT" ]; then
-    [ "$code" = 0 ] || die "not everything could be looked at: it cannot be said that nothing is left"
-    say "Nothing of a test is left: no droplet with the tag $TAG, nor anything named fleet-test-*."
-  else
+  if [ -n "$LEFT" ]; then
     say "Left by tests:"
     printf '%s' "$LEFT"
     printf 'Remove all of it? Type "remove": '
@@ -199,14 +264,19 @@ if [ "$MODE" = clean ]; then
     [ "$answer" = remove ] || die "nothing was removed: what is listed still costs money"
     remove_left
     leftovers fleet-test- "$(known_addresses)" || code=1
-    if [ -n "$LEFT" ] || [ "$code" != 0 ]; then
+    if [ -n "$UNREMOVED$LEFT" ] || [ "$code" != 0 ]; then
+      say_stray
       still_costs
       exit 1
     fi
-    say "Nothing of a test is left."
   fi
-  # an address that no run can be told of cannot be known to be of a test: said, never removed
-  listing server /v2/reserved_ips '.reserved_ips[] | select(.droplet == null) | "Reserved IP on no droplet, not known to be of a test: \(.ip)"' || exit 1
+  [ "$code" = 0 ] || die "not everything could be looked at: it cannot be said that nothing is left"
+  if [ -n "$STRAY" ]; then
+    say_stray
+    exit 1
+  fi
+  say "Nothing of a test is left: no droplet with the tag $TAG, nor anything named fleet-test-*, nor an address on no
+droplet."
   exit 0
 fi
 
@@ -239,6 +309,7 @@ RUN="$BASE_DIR/$NAME"
 [ ! -e "$RUN" ] || die "$RUN is there already"
 mkdir -p "$RUN/home" "$RUN/cache" "$RUN/tmp" "$RUN/fleet"
 REPORT="$RUN/report.md"
+ADDRESSES="$RUN/addresses"
 STEPS=""
 COMMIT="$(git -C "$FLEET_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
 [ -z "$(git -C "$FLEET_DIR" status --porcelain 2>/dev/null)" ] || COMMIT="$COMMIT with changes that are not committed"
@@ -278,6 +349,9 @@ fleet() {
   )
 }
 
+# look: what this run left, and what of others is to be said
+look() { leftovers "$NAME" "$(run_addresses)" "$(known_addresses)"; }
+
 # removal of everything this run made, whatever happened. What tejente-fleet does not remove is removed through the
 # API, and what stays is said
 finish() {
@@ -289,25 +363,34 @@ finish() {
     [ "$status" -eq 0 ] || record "$PHASE" "FAILED"
     say ""
     say "Removing what this run made..."
+    # before anything is removed, every address is written down: with its droplet gone, nothing names it
+    record_addresses "$RUN"
+    look
     if [ -z "$DESTROYED" ]; then
-      if printf 'without backup\n%s\n' "$NAME" | fleet destroy "$NAME" --without-backup >/dev/null 2>&1; then
+      # `destroy --without-backup` asks to type 'without backup' only when there is something to back up, and
+      # otherwise only the name: the first attempt removes nothing when the second is the one that fits
+      if printf 'without backup\n%s\n' "$NAME" | fleet destroy "$NAME" --without-backup >/dev/null 2>&1 ||
+        printf '%s\n' "$NAME" | fleet destroy "$NAME" --without-backup >/dev/null 2>&1; then
         record "removal with tejente-fleet" ok
       else
         record "removal with tejente-fleet" "FAILED or nothing to remove"
       fi
     fi
     # the key that tejente-fleet registered, which `destroy` leaves on purpose, and whatever is left
-    leftovers "$NAME" "$(known_addresses)" || code=1
+    look || code=1
     remove_left
-    leftovers "$NAME" "$(known_addresses)" || code=1
-    if [ -n "$LEFT" ] || [ "$code" != 0 ]; then
+    look || code=1
+    if [ -n "$UNREMOVED$LEFT$STRAY" ] || [ "$code" != 0 ]; then
       record "nothing of the run is left" "FAILED: it still costs money"
+      say_stray
       still_costs
       [ "$status" -ne 0 ] || status=1
       say "The directory of the run, with the states that remove it, is kept: $RUN" >&2
     else
       record "nothing of the run is left" ok
     fi
+    [ -z "$EARLIER" ] || warn "addresses that an earlier run wrote down are on no droplet, and cost money: $EARLIER.
+'$0 --clean' lists them and removes them after asking"
   fi
   write_report
   say "The report: $REPORT"
@@ -342,9 +425,12 @@ MADE=yes
 say "Now 'tejente-fleet create' asks as it asks anybody. Domain: $NAME.$DOMAIN (the one it offers). E-mail:
 ${DROPLET_TEST_EMAIL:-admin@$DOMAIN}. For OpenRouter, a key of no value is enough for this test."
 fleet create "$NAME" || die "create failed"
+# 'n' at "Create it?" ends well too
+[ "$(jq -r '.step // empty' "$RUN/fleet/instances/$NAME/instance.json" 2>/dev/null)" = "done" ] ||
+  die "create did not end"
 record create ok
-ADDRESS="$(jq -r '.address // empty' "$RUN/fleet/instances/$NAME/instance.json")"
-printf '%s\n' "$ADDRESS" >"$RUN/address"
+record_addresses "$RUN"
+look || die "cannot look at what was made"
 
 PHASE="valid certificate"
 url="https://$NAME.$DOMAIN"
@@ -373,21 +459,23 @@ fleet verify "$NAME" || die "verify failed"
 record verify ok
 
 PHASE=destroy
+record_addresses "$RUN"
+look || die "cannot look at what is about to be removed"
 printf 'y\n%s\n' "$NAME" | fleet destroy "$NAME" || die "destroy failed"
 DESTROYED=yes
 record "destroy, with a last backup checked" ok
 
 PHASE="nothing left"
 code=0
-leftovers "$NAME" "$(known_addresses)" || code=1
+look || code=1
 # the SSH key stays on purpose after destroy: this run removes the one it registered
 kept="$LEFT"
 LEFT="$(printf '%s' "$kept" | grep '^key ' || true)"
 [ -z "$LEFT" ] || { LEFT+=$'\n'; remove_left; }
-leftovers "$NAME" "$(known_addresses)" || code=1
+look || code=1
 # what `destroy` itself left, other than the key, is a failure even though the removal that follows takes it
 [ -z "$(printf '%s' "$kept" | grep -v '^key ' || true)" ] || die "destroy left: $(printf '%s' "$kept" | grep -v '^key ')"
-{ [ -z "$LEFT" ] && [ "$code" = 0 ]; } || die "something is left after destroy"
+{ [ -z "$UNREMOVED$LEFT$STRAY" ] && [ "$code" = 0 ]; } || die "something is left after destroy"
 record "nothing of the run is left" ok
 FINISHED=yes
 others="$(listing server "/v2/droplets?tag_name=$TAG" '.droplets[] | .name')" || die "cannot list the droplets with $TAG"
