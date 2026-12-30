@@ -1,8 +1,8 @@
 ---
 id: SPRINT-167
-title: "A submission becomes a case of the workflow of its area"
+title: A submission becomes a case of the workflow of its area
 slug: submission-becomes-a-case
-status: queue
+status: running
 priority: 38
 created_at: 2026-12-29
 depends_on: [SPRINT-166]
@@ -120,3 +120,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T13:12:15+01:00
+- Branch: feat/forms
