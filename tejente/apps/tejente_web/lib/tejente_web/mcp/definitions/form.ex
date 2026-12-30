@@ -211,7 +211,7 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
       [
         act(
           "list",
-          "The forms given to you: those of the areas you see and the published ones offered to members. visibility of a form decides: inherit (who sees the area, and every member when the area is discoverable), listed (every member), hidden (only who writes or decides there).",
+          "The forms given to you: those of the areas you see and the published ones offered to members. visibility of a form decides: inherit (who sees the area, and every member when the area is discoverable), listed (every member), hidden (only who writes or decides there; in an open area, where all write, only who decides there and who created the form). The address of a form works for every member whatever its visibility.",
           ["action"],
           ~w(area archived limit cursor),
           %{"action" => "list"}

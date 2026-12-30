@@ -243,7 +243,7 @@ defmodule Tejente.Knowledge.FormsTest do
   @table %{
     {"open", :inherit} => {true, true},
     {"open", :listed} => {true, true},
-    {"open", :hidden} => {true, true},
+    {"open", :hidden} => {false, false},
     {"doors", :inherit} => {true, true},
     {"doors", :listed} => {true, true},
     {"doors", :hidden} => {false, false},
@@ -261,8 +261,26 @@ defmodule Tejente.Knowledge.FormsTest do
       assert id in listed(w, "outsider") == unquote(outsider)
       assert id in listed(w, "reader") == unquote(reader)
       assert id in listed(w, "boss")
-      assert id in listed(w, "writer")
+      # in an open area all write, so writing there lists no hidden form (FM77)
+      assert id in listed(w, "writer") == unquote({area, visibility} != {"open", :hidden})
     end
+  end
+
+  test "FM77 a hidden form of an open area is listed to who decides there and who created it", %{
+    w: w
+  } do
+    id = draft!(w, %{area: "open"})
+    {:ok, _} = publish(w, "boss", id)
+    {:ok, _} = update(w, "boss", id, %{visibility: "hidden"})
+
+    assert id in listed(w, "boss")
+    assert id in listed(w, "writer")
+    refute id in listed(w, "outsider")
+    refute id in listed(w, "reader")
+    refute id in listed(w, "agent:bot")
+    # the address keeps working for everybody
+    assert {:ok, _} = submit(w, "outsider", id)
+    assert get!(w, "outsider", id).name == "Holidays"
   end
 
   test "FM14 list follows a change of the area at once", %{w: w} do

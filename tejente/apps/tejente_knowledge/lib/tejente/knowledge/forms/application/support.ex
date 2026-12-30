@@ -41,6 +41,8 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
     sees? = sees?(d, actor, area.id)
 
     %{
+      actor: actor.id,
+      open?: open?(d, area.id),
       record: area,
       sees?: sees?,
       door?: not sees? and d.access.door?(d.scope, actor, area.id),
@@ -49,10 +51,18 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
     }
   end
 
+  # open as the product says it (ADR-065): somebody with no role at all writes there
+  defp open?(d, area_id),
+    do: d.access.level(d.scope, %{id: "nobody", kind: :agent, roles: []}, area_id) != nil
+
   @doc """
   Whether `list` gives the form to who has that `standing` in its area (FM14). `takes?` says whether it
   takes submissions.
   """
+  # in an open area all write, so there writing there lists no hidden form (FM77)
+  def listed?(%Form{visibility: :hidden} = form, %{open?: true} = standing, _takes?),
+    do: standing.decides? or form.author == standing.actor
+
   def listed?(%Form{visibility: :hidden}, standing, _takes?), do: standing.writes?
 
   def listed?(%Form{visibility: :inherit}, standing, takes?),
