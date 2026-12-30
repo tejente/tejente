@@ -22,7 +22,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
     networks = networks()
     Enum.each(networks, &fill(&1, ""))
 
-    # without statistics the planner looks for the rows without words some forty times slower
+    # without statistics the planner takes hundreds of times longer to look for the rows without words
     query("ANALYZE knowledge.lexical_words")
 
     left = Enum.map(networks, &fill_one_by_one/1)
