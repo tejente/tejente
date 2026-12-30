@@ -156,9 +156,10 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
   # The claims of one question, whose text is the SQL `question`, best first. It is searched in
   # `lexical_words` (ADR-147): equality of text enters its index under row level security, `@@` enters none.
   #
-  # A word of the question counts for a row that has every lexeme `plainto_tsquery` would ask for. The parser
-  # gives one for a word of `tejente_words` (none when it is too long to be kept), so the rows found by each
-  # are counted; should a word ever have more, or two the same, they are checked word by word.
+  # A word of the question counts for a row that has every lexeme `plainto_tsquery` would ask for. Most words
+  # of `tejente_words` give one (none when it is too long to be kept), and then the rows found by each word are
+  # counted. Some give more, such as `1e5n`, which gives `1e5` and `n`, and two words may then share one: the
+  # words are checked one by one.
   defp claims(question) do
     """
     SELECT claim_id, max(score) AS score, min(seq) AS first FROM (

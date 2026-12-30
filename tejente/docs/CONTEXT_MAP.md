@@ -425,3 +425,7 @@ anything new and no contract changes.
 Indexed lists (PF19–PF22, ADR-146). No port changes: the Ecto adapters of `handoffs` and `work` read columns and
 `work_claims` that triggers keep, and a migration fills the old rows. No context subscribes
 to anything new and no contract changes.
+
+Words of the search (PF42–PF44, ADR-147). No port changes: the Ecto adapter of the search by words reads
+`lexical_words`, which a trigger of `lexical_index` keeps, and a migration fills the old rows. No context
+subscribes to anything new and no contract changes.

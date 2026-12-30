@@ -124,58 +124,104 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
        %{owner: owner} do
     old_rows("n1", 1100)
     old_rows("n2", 3)
+    # an old row whose entry is larger than a btree takes: `lexical_index` held it
+    word = letters(2047)
+
+    Repo.query!(
+      "INSERT INTO knowledge.lexical_index (network_id, id, area, text, meta) VALUES ('n2', 'toolong', $1, $2, '{}')",
+      [letters(700), word]
+    )
+
     assert migrate(owner, @table) == [@table]
     assert Reference.words() == []
 
-    # one row that cannot be written stops it, with the others written
+    # and a row that a constraint made here keeps out: both stop it, with the others written
     Repo.query!(
       "ALTER TABLE knowledge.lexical_words ADD CONSTRAINT stop CHECK (word <> 'number700')"
     )
 
-    assert_raise RuntimeError, ~r/1 row\(s\) of knowledge.lexical_index/, fn ->
-      migrate(owner, @fill)
-    end
+    error = assert_raise RuntimeError, fn -> migrate(owner, @fill) end
+    message = Exception.message(error)
 
+    assert message =~ "2 row(s) of knowledge.lexical_index have no words"
+    assert message =~ ~s|network "n1": 1 row(s), ids c700; last error 23514:|
+    assert message =~ ~s|network "n2": 1 row(s), ids toolong; last error 54000: index row size|
+    refute message =~ word
+    refute message =~ "the wall"
     assert length(Reference.words()) > 1100 * 4
 
     Repo.query!("ALTER TABLE knowledge.lexical_words DROP CONSTRAINT stop")
+    Repo.query!("DELETE FROM knowledge.lexical_index WHERE id = 'toolong'")
+
     assert migrate(owner, @fill) == [@fill]
     assert_filled()
   end
 
-  test "PF44 the release before writes while the words are filled, and no old word is left", %{
-    config: config,
-    owner: owner
-  } do
+  test "PF44 the release before holds its writes longer than a try of each step, and no old word is left",
+       %{
+         config: config,
+         owner: owner
+       } do
     old_rows("n1", 600)
-    assert migrate(owner, @table) == [@table]
     writer = start(:writer, config, [])
-    test = self()
+
+    # making the trigger gives up its turn while a write is under way, so the writes behind it go on
+    writing = write(writer, ["UPDATE knowledge.lexical_index SET text = 'early' WHERE id = 'c1'"])
+    migration = Task.async(fn -> migrate(owner, @table) end)
+    wait_until(fn -> waiting() > 0 end)
+    wait_until(fn -> waiting() == 0 end)
+    assert table() == nil
+    Repo.query!("UPDATE knowledge.lexical_index SET text = 'meanwhile' WHERE id = 'c2'")
+    commit(writing)
+    assert Task.await(migration, 30_000) == [@table]
 
     # the writes are under way, not committed, when the fill reaches their rows
     writing =
+      write(writer, [
+        "UPDATE knowledge.lexical_index SET text = 'rewritten' WHERE id = 'c5'",
+        "UPDATE knowledge.lexical_index SET area = 'b' WHERE id = 'c6'",
+        "DELETE FROM knowledge.lexical_index WHERE id = 'c7'"
+      ])
+
+    migration = Task.async(fn -> migrate(owner, @fill) end)
+    wait_until(fn -> waiting() > 0 end)
+    wait_until(fn -> waiting() == 0 end)
+    commit(writing)
+
+    assert Task.await(migration, 30_000) == [@fill]
+    assert_filled()
+    assert Enum.any?(Reference.words(), &match?(["n1", "rewritten", _, "c5" | _], &1))
+  end
+
+  # a transaction of the release before that stays open until `commit/1`
+  defp write(writer, statements) do
+    test = self()
+
+    task =
       Task.async(fn ->
         Repo.put_dynamic_repo(writer)
 
         Repo.transaction(fn ->
-          Repo.query!("UPDATE knowledge.lexical_index SET text = 'rewritten' WHERE id = 'c5'")
-          Repo.query!("UPDATE knowledge.lexical_index SET area = 'b' WHERE id = 'c6'")
-          Repo.query!("DELETE FROM knowledge.lexical_index WHERE id = 'c7'")
+          Enum.each(statements, &Repo.query!/1)
           send(test, :written)
           receive do: (:commit -> :ok)
         end)
       end)
 
     assert_receive :written, 5_000
-    migration = Task.async(fn -> migrate(owner, @fill) end)
-    wait_until(fn -> waiting() > 0 end)
+    task
+  end
+
+  defp commit(writing) do
     send(writing.pid, :commit)
     Task.await(writing)
-
-    assert Task.await(migration, 30_000) == [@fill]
-    assert_filled()
-    assert Enum.any?(Reference.words(), &match?(["n1", "rewritten", _, "c5" | _], &1))
   end
+
+  defp table,
+    do: Repo.query!("SELECT to_regclass('knowledge.lexical_words')::text").rows |> hd() |> hd()
+
+  # random letters do not compress
+  defp letters(length), do: for(_ <- 1..length, into: "", do: <<Enum.random(?a..?z)>>)
 
   defp waiting do
     %{rows: [[count]]} =

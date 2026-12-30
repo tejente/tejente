@@ -8,91 +8,113 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateLexicalW
   #
   # The table, its indexes and the trigger come first, all at once and on an empty table: from the commit every
   # write keeps its words, and the fill (`LexicalWordsFill`, after this one) only has the rows of before.
-  # Creating the trigger waits for the writes under way.
-  @prefix "knowledge"
+  #
+  # Creating the trigger waits for the writes of `lexical_index` under way, and the new ones queue behind it. So
+  # it waits 1 s and gives up its turn, and is tried again. Everything here, the table, its indexes, its
+  # security, the function and the trigger, is in one transaction of its own: a try that fails leaves nothing.
+  # Out of it is only what Ecto does, noting the version after the commit; `up` finds the table made and does
+  # nothing if the process stopped between the two.
+  @disable_ddl_transaction true
+  @disable_migration_lock true
 
-  def up do
-    create table(:lexical_words, prefix: @prefix, primary_key: false) do
-      add :network_id, :text, null: false
-      add :word, :text, null: false
-      add :seq, :bigint, null: false
-      add :claim_id, :text, null: false
-      add :area, :text
-      add :kind, :text
-      add :origin, :text, null: false
-    end
+  @lock_attempts 90
+  @lock_pause_ms 1_000
 
-    # holds what the search filters by and returns, so that it reads only the index
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute """
-    ALTER TABLE knowledge.lexical_words ADD CONSTRAINT lexical_words_pkey
-      PRIMARY KEY (network_id, word, seq) INCLUDE (claim_id, area, kind, origin)
-    """
-
-    # the words of a row, for the trigger and the fill
-    # excellent_migrations:safety-assured-for-next-line index_not_concurrently
-    create index(:lexical_words, [:network_id, :seq], prefix: @prefix, name: :lexical_words_row)
-
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute "ALTER TABLE knowledge.lexical_words ENABLE ROW LEVEL SECURITY"
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute "ALTER TABLE knowledge.lexical_words FORCE ROW LEVEL SECURITY"
-
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute """
-    CREATE POLICY tenant ON knowledge.lexical_words
-      USING (network_id = current_setting('app.network_id', true))
-      WITH CHECK (network_id = current_setting('app.network_id', true))
-    """
-
-    # The words are those of `tsv`, not another split of the text. A write that changes nothing held here
-    # writes nothing. A change of area only writes them again like any other: updating the column in place,
-    # which is in the index, took no less time nor WAL (measured, docs/PERFORMANCE.md).
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute """
-    CREATE FUNCTION knowledge.write_lexical_words() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-    BEGIN
-      IF TG_OP = 'UPDATE' THEN
-        IF (OLD.network_id, OLD.seq, COALESCE(OLD.claim_id, OLD.id), OLD.area, OLD.kind,
-            COALESCE(OLD.origin, 'text'), tsvector_to_array(OLD.tsv))
-           IS NOT DISTINCT FROM
-           (NEW.network_id, NEW.seq, COALESCE(NEW.claim_id, NEW.id), NEW.area, NEW.kind,
-            COALESCE(NEW.origin, 'text'), tsvector_to_array(NEW.tsv)) THEN
-          RETURN NULL;
-        END IF;
-      END IF;
-
-      IF TG_OP <> 'INSERT' THEN
-        DELETE FROM knowledge.lexical_words WHERE network_id = OLD.network_id AND seq = OLD.seq;
-      END IF;
-
-      IF TG_OP <> 'DELETE' THEN
-        INSERT INTO knowledge.lexical_words (network_id, word, seq, claim_id, area, kind, origin)
-        SELECT NEW.network_id, word, NEW.seq, COALESCE(NEW.claim_id, NEW.id), NEW.area, NEW.kind,
-               COALESCE(NEW.origin, 'text')
-          FROM unnest(tsvector_to_array(NEW.tsv)) AS word;
-      END IF;
-
-      RETURN NULL;
-    END
-    $$
-    """
-
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute """
-    CREATE TRIGGER lexical_index_words AFTER INSERT OR UPDATE OR DELETE ON knowledge.lexical_index
-    FOR EACH ROW EXECUTE FUNCTION knowledge.write_lexical_words()
-    """
-  end
+  def up, do: in_one_turn(fn -> unless made?(), do: Enum.each(statements(), &query/1) end)
 
   # contract: rolling back the release that reads the words; the one before reads only `lexical_index`
   def down do
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute "DROP TRIGGER lexical_index_words ON knowledge.lexical_index"
-    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
-    execute "DROP FUNCTION knowledge.write_lexical_words()"
-    drop table(:lexical_words, prefix: @prefix)
+    in_one_turn(fn ->
+      query("DROP TRIGGER IF EXISTS lexical_index_words ON knowledge.lexical_index")
+      query("DROP FUNCTION IF EXISTS knowledge.write_lexical_words()")
+      query("DROP TABLE IF EXISTS knowledge.lexical_words")
+    end)
+  end
+
+  defp made?, do: query("SELECT to_regclass('knowledge.lexical_words') IS NOT NULL") == [[true]]
+
+  defp in_one_turn(fun, attempts \\ @lock_attempts) do
+    repo().transaction(
+      fn ->
+        query("SET LOCAL lock_timeout = '1s'")
+        fun.()
+      end,
+      timeout: :infinity
+    )
+  rescue
+    error in Postgrex.Error ->
+      if error.postgres[:code] == :lock_not_available and attempts > 1 do
+        Process.sleep(@lock_pause_ms)
+        in_one_turn(fun, attempts - 1)
+      else
+        reraise error, __STACKTRACE__
+      end
+  end
+
+  defp query(sql), do: repo().query!(sql, [], timeout: :infinity).rows || []
+
+  defp statements do
+    [
+      # the primary key holds what the search filters by and returns, so that it reads only the index
+      """
+      CREATE TABLE knowledge.lexical_words (
+        network_id text NOT NULL,
+        word text NOT NULL,
+        seq bigint NOT NULL,
+        claim_id text NOT NULL,
+        area text,
+        kind text,
+        origin text NOT NULL,
+        CONSTRAINT lexical_words_pkey
+          PRIMARY KEY (network_id, word, seq) INCLUDE (claim_id, area, kind, origin)
+      )
+      """,
+      # the words of a row, for the trigger and the fill
+      "CREATE INDEX lexical_words_row ON knowledge.lexical_words (network_id, seq)",
+      "ALTER TABLE knowledge.lexical_words ENABLE ROW LEVEL SECURITY",
+      "ALTER TABLE knowledge.lexical_words FORCE ROW LEVEL SECURITY",
+      """
+      CREATE POLICY tenant ON knowledge.lexical_words
+        USING (network_id = current_setting('app.network_id', true))
+        WITH CHECK (network_id = current_setting('app.network_id', true))
+      """,
+      # The words are those of `tsv`, not another split of the text. A write that changes nothing held here
+      # writes nothing. A change of area only writes them again like any other: updating the column in place,
+      # which is in the index, took no less time nor WAL (measured, docs/PERFORMANCE.md).
+      """
+      CREATE FUNCTION knowledge.write_lexical_words() RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        IF TG_OP = 'UPDATE' THEN
+          IF (OLD.network_id, OLD.seq, COALESCE(OLD.claim_id, OLD.id), OLD.area, OLD.kind,
+              COALESCE(OLD.origin, 'text'), tsvector_to_array(OLD.tsv))
+             IS NOT DISTINCT FROM
+             (NEW.network_id, NEW.seq, COALESCE(NEW.claim_id, NEW.id), NEW.area, NEW.kind,
+              COALESCE(NEW.origin, 'text'), tsvector_to_array(NEW.tsv)) THEN
+            RETURN NULL;
+          END IF;
+        END IF;
+
+        IF TG_OP <> 'INSERT' THEN
+          DELETE FROM knowledge.lexical_words WHERE network_id = OLD.network_id AND seq = OLD.seq;
+        END IF;
+
+        IF TG_OP <> 'DELETE' THEN
+          INSERT INTO knowledge.lexical_words (network_id, word, seq, claim_id, area, kind, origin)
+          SELECT NEW.network_id, word, NEW.seq, COALESCE(NEW.claim_id, NEW.id), NEW.area, NEW.kind,
+                 COALESCE(NEW.origin, 'text')
+            FROM unnest(tsvector_to_array(NEW.tsv)) AS word;
+        END IF;
+
+        RETURN NULL;
+      END
+      $$
+      """,
+      """
+      CREATE TRIGGER lexical_index_words AFTER INSERT OR UPDATE OR DELETE ON knowledge.lexical_index
+      FOR EACH ROW EXECUTE FUNCTION knowledge.write_lexical_words()
+      """
+    ]
   end
 end

@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsTest do
   @areas ["building", "regulations", "projects"]
   # accents, numbers, what looks like a number, and words that only differ in what `tejente_words` removes
   @vocabulary ~w(la el de obra muro fachada aislamiento lana mineral máxima maxima MÁXIMA reunión cubierta
-                 epdm 1e5 100000 0,41 db-he ñandú ø straße x2y 007 a1 1a transmitancia zona b)
+                 epdm 1e5 1e5n n 100000 0,41 db-he ñandú ø straße x2y 007 a1 1a transmitancia zona b)
   @questions [
     "",
     " ",
@@ -150,6 +150,23 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsTest do
     assert Index.search(scope(network), String.duplicate("z", 2100), 10, %{}) == []
   end
 
+  test "PF43 a word the parser splits in two counts only for a text that has both" do
+    network = network()
+    put(network, "both", "1e5n")
+    put(network, "apart", "n of 1e5")
+    put(network, "number", "1e5 only")
+    put(network, "letter", "only n")
+
+    for question <- ["1e5n", "1e5n 1e5", "1e5n n only"] do
+      assert Index.search(scope(network), question, 10, %{}) ==
+               Reference.search(network, question, 10, %{}),
+             question
+    end
+
+    assert Index.search(scope(network), "1e5n", 10, %{}) ==
+             [%{id: "both", score: 1}, %{id: "apart", score: 1}]
+  end
+
   test "PF42 the words are those of lexical_index after adding, changing, moving and removing" do
     [network, other] = seeded([60, 10])
     assert Reference.words() == Reference.expected_words()
@@ -197,7 +214,7 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsTest do
 
   test "PF42 the longest word a text can have, with long network, area and claim names, is written and found" do
     network = String.pad_trailing(network(), 63, "x")
-    {long, area, claim} = {letters(2046), letters(200), letters(200)}
+    {long, area, claim} = {letters(2047), letters(200), letters(200)}
 
     put(network, claim, "wall #{long}", %{area: area, kind: :claim})
 
