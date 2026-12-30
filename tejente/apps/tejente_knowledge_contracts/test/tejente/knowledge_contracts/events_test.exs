@@ -15,12 +15,14 @@ defmodule Tejente.KnowledgeContracts.EventsTest do
     end
   end
 
-  test "FM75 the refusal carries the submissions, and one stored before still decodes" do
+  test "FM75 the refusal carries the documents and the submissions, and one stored before still decodes" do
     event = Tejente.KnowledgeContracts.AreaRetirementRejected
     path = "test/fixtures/events/#{event.name()}.submissions.json"
     payload = path |> File.read!() |> Jason.decode!()
 
-    assert {:ok, %{counts: %{"submissions" => 3}} = decoded} = event.from_map(payload)
+    assert {:ok, %{counts: %{"documents" => 2, "submissions" => 3}} = decoded} =
+             event.from_map(payload)
+
     assert event.to_map(decoded) == payload
 
     assert {:error, {:invalid_payload, ^event, _}} =

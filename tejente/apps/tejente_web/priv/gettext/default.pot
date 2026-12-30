@@ -14208,3 +14208,10 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Who decides in the area deletes what was sent through its forms, one by one, in the bag of each form."
 msgstr ""
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} document in custody"
+msgid_plural "%{count} documents in custody"
+msgstr[0] ""
+msgstr[1] ""

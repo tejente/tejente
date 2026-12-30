@@ -267,7 +267,7 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 .cj-row { display: flex; flex-wrap: wrap; gap: 16px; }
 .cj-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .cj-actions-end { justify-content: flex-end; }
-.cj-link-limit { align-items: flex-end; }
+.cj-link-limit { align-items: flex-end; margin: 8px 0 10px; }
 
 .cj-page-head {
   display: flex;

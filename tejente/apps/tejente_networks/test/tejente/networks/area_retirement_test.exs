@@ -8,6 +8,7 @@ defmodule Tejente.Networks.AreaRetirementTest do
 
   alias Tejente.Networks.Settings.Application.{
     AnswerAreaRetirement,
+    AreaOpenNow,
     CreateArea,
     RequestAreaRetirement
   }
@@ -63,6 +64,16 @@ defmodule Tejente.Networks.AreaRetirementTest do
 
     assert [%AreaRetirementRequested{network_id: "estudio", area_id: "roofs", actor_id: "ana"}] =
              requests()
+  end
+
+  test "FM76 an area takes writes until it is being retired, read from the settings of now" do
+    deps = world()
+    assert AreaOpenNow.run("estudio", "roofs", deps)
+    {:ok, _} = request(deps, "roofs")
+    refute AreaOpenNow.run("estudio", "roofs", deps)
+    assert AreaOpenNow.run("estudio", "building", deps)
+    refute AreaOpenNow.run("estudio", "nope", deps)
+    refute AreaOpenNow.run("other", "roofs", deps)
   end
 
   test "AR4 only an admin asks, an area with sub-areas cannot be retired, and an unknown area is refused" do

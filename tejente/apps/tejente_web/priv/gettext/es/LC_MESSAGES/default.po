@@ -14208,3 +14208,10 @@ msgstr "Lo que escribas en este formulario se envía a la red «%{network}», qu
 #, elixir-autogen, elixir-format
 msgid "Who decides in the area deletes what was sent through its forms, one by one, in the bag of each form."
 msgstr "Quien decide en el área borra lo enviado por sus formularios, uno a uno, en la bandeja de cada formulario."
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} document in custody"
+msgid_plural "%{count} documents in custody"
+msgstr[0] "%{count} documento en custodia"
+msgstr[1] "%{count} documentos en custodia"

@@ -677,6 +677,13 @@ defmodule TejenteWeb.AreaLive do
               @current["retirementRejection"]["imports"]
             )}
           </li>
+          <li :if={(@current["retirementRejection"]["documents"] || 0) > 0}>
+            {ngettext(
+              "%{count} document in custody",
+              "%{count} documents in custody",
+              @current["retirementRejection"]["documents"]
+            )}
+          </li>
           <li :if={(@current["retirementRejection"]["submissions"] || 0) > 0}>
             {ngettext(
               "%{count} form submission that still holds its data",

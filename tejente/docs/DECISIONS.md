@@ -5016,7 +5016,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - The case is composed when sent, from the areas the system is allowed. No actor is asked: each thing is
     taken only when its own area is one of them; a claim also when its visibility is `public`, `internal` or
     the default of its area, and a document when it was never restricted. What is left out leaves no trace,
-    so the bytes are the same as without it. E-mail addresses are removed from every text at the end.
+    so the bytes are the same as without it. E-mail addresses are removed from every text at the end, but from
+    the values somebody sent through a form (FM51, ADR-152).
   - A claim goes only in the states `search` answers with by default (`Claim.answer_states/0`, shared with
     it), with the same marks but no text of a dispute or of a cause, which may be of another area. A gap goes
     while open, proposed or resolved; a pointer and a document while active; a work with its state.

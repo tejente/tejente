@@ -1,14 +1,14 @@
 defmodule Tejente.KnowledgeContracts.AreaRetirementRejected do
   @moduledoc """
   Published by the core when an area being retired still has content (AR6): `networks` reopens it and keeps the
-  counts to show. Counts only (`claims`, `proposals`, `gaps`, `disputes`, `imports`, and `submissions`,
-  which a payload of before does not carry), never what the content says.
+  counts to show. Counts only (`claims`, `proposals`, `gaps`, `disputes`, `imports`, and `documents`
+  and `submissions`, which a payload of before does not carry), never what the content says.
   """
   use Tejente.Shared.DomainEvent
 
   @keys ~w(claims proposals gaps disputes imports)
   # added later: absent in the events already stored
-  @optional ~w(submissions)
+  @optional ~w(documents submissions)
 
   @enforce_keys [:network_id, :area_id, :counts]
   defstruct [:network_id, :area_id, :counts]

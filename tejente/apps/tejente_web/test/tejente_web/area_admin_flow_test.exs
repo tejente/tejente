@@ -154,14 +154,15 @@ defmodule TejenteWeb.AreaAdminFlowTest do
     {:ok, %{submission_id: sent}} =
       Submit.run(d, "ana", %{request_id: "retire-send", id: form, data: %{"name" => "Zyx"}})
 
-    retire = fn ->
-      {:ok, _} =
-        RequestAreaRetirement.run(%{actor: admin, network: "estudio", area_id: "projects"})
+    ask = %{actor: admin, network: "estudio", area_id: "projects"}
 
-      drain_all()
-    end
+    # who loaded the network before the retirement began is refused during it (FM76)
+    before = WebHelpers.deps("estudio")
+    {:ok, _} = RequestAreaRetirement.run(ask)
+    late = %{request_id: "retire-late", id: form, data: %{"name" => "Late"}}
+    assert {:error, %{code: :area_retiring}} = Submit.run(before, "ana", late)
 
-    retire.()
+    drain_all()
     projects = Enum.find(areas(), &(&1["id"] == "projects"))
     assert %{"submissions" => 1, "claims" => 0} = projects["retirementRejection"]
 
@@ -171,7 +172,8 @@ defmodule TejenteWeb.AreaAdminFlowTest do
 
     mark = %{request_id: "retire-delete", id: sent, mark: :delete}
     {:ok, _} = Mark.run(WebHelpers.deps("estudio"), "ana", mark)
-    retire.()
+    {:ok, _} = RequestAreaRetirement.run(ask)
+    drain_all()
     assert settings().retired_area_ids == ["projects"]
   end
 end
