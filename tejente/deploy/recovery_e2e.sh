@@ -35,7 +35,9 @@ for version in v0.1.0 v0.2.0; do
   sed -i '0,/^    restart: unless-stopped$/s//    restart: unless-stopped\n    extra_hosts: ["openrouter.ai:127.0.0.1"]/' \
     "$release/docker-compose.yml"
   grep -q 'openrouter.ai:127.0.0.1' "$release/docker-compose.yml" || fail "the model provider was not blocked"
-  (cd "$release" && sha256sum Caddyfile docker-compose.yml env.example install.sh tejente >SHA256SUMS)
+  # the same names as the release, those of tejente-fleet included: `tejente update` has to read such a file
+  (cd "$release" && awk '{ print $2 }' SHA256SUMS | xargs sha256sum >SHA256SUMS.new && mv SHA256SUMS.new SHA256SUMS)
+  grep -q "  tejente-fleet-$version.tar.gz\$" "$release/SHA256SUMS" || fail "SHA256SUMS does not list tejente-fleet"
   publish "$IMAGE" "tejente:$version"
 done
 clean_server --volume "$WORK/releases:/releases:ro"

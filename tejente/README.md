@@ -273,7 +273,7 @@ mkdir tejente-install && cd tejente-install
 for file in install.sh tejente docker-compose.yml Caddyfile env.example SHA256SUMS; do
   curl -fsSLO "https://github.com/tejente/tejente/releases/download/vX.Y.Z/$file"
 done
-sha256sum --check SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
 less install.sh tejente
 sudo sh install.sh --from .
 ```
