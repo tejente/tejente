@@ -57,8 +57,8 @@ defmodule Tejente.Knowledge.Forms.Domain.FormLink do
       is_nil(name) ->
         invalid("A link needs a name of 1 to #{@max_name} characters")
 
-      not (is_integer(limit) and limit in 1..@max_limit) ->
-        invalid("dailyLimit of a link goes from 1 to #{@max_limit}")
+      not limit?(limit) ->
+        invalid_limit()
 
       not (is_nil(ends_at) or
                (is_struct(ends_at, DateTime) and DateTime.after?(ends_at, attrs.at))) ->
@@ -105,6 +105,25 @@ defmodule Tejente.Knowledge.Forms.Domain.FormLink do
 
   def revoke(%__MODULE__{} = link, _by, _at),
     do: {:error, DomainError.new(:invalid_transition, "Link #{link.id} is already revoked")}
+
+  @doc "Another limit a day for a link that is alive at `at` (FM78)."
+  @spec limit(t(), term(), DateTime.t()) :: {:ok, t()} | {:error, DomainError.t()}
+  def limit(%__MODULE__{} = link, value, at) do
+    case {state(link, at), limit?(value)} do
+      {:active, true} ->
+        {:ok, %{link | daily_limit: value}}
+
+      {:active, false} ->
+        invalid_limit()
+
+      {state, _} ->
+        {:error, DomainError.new(:invalid_transition, "Link #{link.id} is #{state}")}
+    end
+  end
+
+  defp limit?(value), do: is_integer(value) and value in 1..@max_limit
+
+  defp invalid_limit, do: invalid("dailyLimit of a link goes from 1 to #{@max_limit}")
 
   @doc "One more submission came by it."
   def used(%__MODULE__{} = link, at), do: %{link | uses: link.uses + 1, last_used_at: at}

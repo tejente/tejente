@@ -166,6 +166,29 @@ defmodule TejenteWeb.FormsLinksLiveTest do
     refute has_element?(view, "#link_revoke-#{link}")
   end
 
+  test "FM78 the daily limit of an open link is changed in its row, and a closed one has no control",
+       %{marta: marta} do
+    form = form!()
+    {link, token} = link!(form)
+    send!(token)
+    {:ok, view, _} = open(marta, form)
+
+    change = fn limit ->
+      view |> form("#link-limit-#{link}", %{"limit" => limit}) |> render_submit()
+    end
+
+    assert change.("5") =~ "The daily limit of the link is changed."
+    assert view |> element("#link-#{link} [data-use]") |> render() =~ "1 of 5 today"
+    assert change.("3") =~ "1 of 3 today"
+
+    html = render_submit(view, "link_update", %{"link" => link, "limit" => "0", "request" => "x"})
+    assert html =~ "A daily limit goes from 1 to 1,000"
+
+    view |> element("#link_revoke-#{link}") |> render_click()
+    view |> element("#confirm-ok") |> render_click()
+    refute has_element?(view, "#link-limit-#{link}")
+  end
+
   test "FM73 whoever stops deciding with the page open creates, revokes and reads nothing", %{
     marta: marta
   } do
@@ -183,6 +206,10 @@ defmodule TejenteWeb.FormsLinksLiveTest do
 
     html = render_click(revoker, "link_revoke", %{"id" => link})
     assert html =~ "not allowed" or html =~ "no such form"
+
+    change = %{"link" => link, "limit" => "1000", "request" => "late"}
+    render_submit(lister, "link_update", change)
+    assert [%{daily_limit: 100}] = deps().forms.list_links(deps().scope, form)
 
     html = render_click(lister, "spam_link", %{})
     refute html =~ "spam-preview"

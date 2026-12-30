@@ -1,6 +1,7 @@
 defmodule TejenteWeb.FormLinks do
   @moduledoc """
-  The open links of a form on its management page (FM73): each with its use, creating one and revoking it.
+  The open links of a form on its management page (FM73, FM78): each with its use, creating one, changing
+  its daily limit and revoking it.
   The events are `TejenteWeb.FormsLive`'s.
   """
   use TejenteWeb, :html
@@ -71,6 +72,30 @@ defmodule TejenteWeb.FormLinks do
               {gettext("Last used %{when} UTC", when: Format.datetime(link.last_sent_at))}
             </span>
           </p>
+          <form
+            :if={link.state == :active and not @read_only}
+            id={"link-limit-#{link.id}"}
+            class="cj-actions cj-link-limit"
+            phx-submit="link_update"
+          >
+            <input type="hidden" name="link" value={link.id} />
+            <input type="hidden" name="request" value={@request} />
+            <div class="cj-field">
+              <label for={"link-limit-input-#{link.id}"}>{gettext("Submissions a day")}</label>
+              <input
+                id={"link-limit-input-#{link.id}"}
+                name="limit"
+                type="number"
+                min="1"
+                max="1000"
+                value={link.daily_limit}
+                required
+              />
+            </div>
+            <button type="submit" class="cj-btn cj-btn-ghost" phx-disable-with={gettext("Saving…")}>
+              {gettext("Change the limit")}
+            </button>
+          </form>
           <div class="cj-actions">
             <.link class="cj-btn cj-btn-ghost" patch={@bag <> "&link=" <> link.id}>
               {gettext("What it sent")}

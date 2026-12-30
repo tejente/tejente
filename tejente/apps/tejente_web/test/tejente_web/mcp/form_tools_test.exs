@@ -261,6 +261,13 @@ defmodule TejenteWeb.Mcp.FormToolsTest do
 
         assert code(w, w.other, %{"action" => "link-revoke", "id" => link}) == "not_found"
 
+        # FM78: who decides changes the daily limit of the link
+        more = %{"action" => "link-update", "id" => link, "dailyLimit" => 7}
+        assert code(w, w.other, more) == "not_found"
+        assert %{"linkId" => ^link, "dailyLimit" => 7} = ok(w, w.boss, more)
+
+        assert code(w, w.boss, Map.put(more, "dailyLimit", 1001)) == "invalid_input"
+
         ok(w, w.other, %{"action" => "submit", "id" => id, "data" => %{"name" => "Ana"}})
 
         assert %{"submissions" => []} =

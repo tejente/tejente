@@ -13,14 +13,14 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
     obj(
       %{
         action:
-          enum(~w(list get create update publish pause archive submit link-create link-revoke
+          enum(~w(list get create update publish pause archive submit link-create link-update link-revoke
                submissions submission-get submission-process submission-spam submission-delete)),
         requestId: request_id(),
         id:
           Map.put(
             id(),
             :description,
-            "get, update, publish, pause, archive, submit, link-create, submissions: the form, form_<id>. link-revoke: the link, formlink_<id>. submission-get, -process, -spam, -delete: the submission, submission_<id>."
+            "get, update, publish, pause, archive, submit, link-create, submissions: the form, form_<id>. link-update, link-revoke: the link, formlink_<id>. submission-get, -process, -spam, -delete: the submission, submission_<id>."
           ),
         area: Map.put(id(), :description, "create: the area of the form. list: only this area."),
         name:
@@ -58,7 +58,7 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
           Map.put(
             int(1, 10_000),
             :description,
-            "update: submissions of members and agents taken in a day (UTC). link-create: those of the link, 1 to 1000. Default 100."
+            "update: submissions of members and agents taken in a day (UTC). link-create, link-update: those of the link, 1 to 1000; a new link takes 100 unless given."
           ),
         endsAt:
           Map.put(
@@ -181,8 +181,8 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
       "area also reads its versions; address is its web page, to share), submit (requestId, id, data by field key: the whole data is checked " <>
       "and nothing is cut; a repeated requestId makes no second submission; a form takes a limit of " <>
       "submissions a day), link-create (requestId, id, name, endsAt, dailyLimit) makes a link with which " <>
-      "somebody with no account sends the form, shown once, and link-revoke (requestId, id) closes it, both " <>
-      "by who decides there, create (requestId, area, name, fields, description, privacy, or copyOf) and " <>
+      "somebody with no account sends the form, shown once, link-update (requestId, id, dailyLimit) changes " <>
+      "how many it takes a day and link-revoke (requestId, id) closes it, all by who decides there, create (requestId, area, name, fields, description, privacy, or copyOf) and " <>
       "update (requestId, id and what changes) prepare a draft, by who writes in the area; publish " <>
       "(requestId, id: also resumes a paused one), pause and archive, by who decides there, and only they " <>
       "change visibility and dailyLimit (update) and read what was sent: submissions (id, states, since, " <>
@@ -286,6 +286,18 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
             "requestId" => rid(),
             "id" => "form_<id>",
             "name" => "Website"
+          }
+        ),
+        act(
+          "link-update",
+          "Change the daily limit of a living open link, from 1 to 1,000, by who decides in the area. What came today stays counted: a full link given more takes more the same day.",
+          ~w(action requestId id dailyLimit),
+          [],
+          %{
+            "action" => "link-update",
+            "requestId" => rid(),
+            "id" => "formlink_<id>",
+            "dailyLimit" => 200
           }
         ),
         act(

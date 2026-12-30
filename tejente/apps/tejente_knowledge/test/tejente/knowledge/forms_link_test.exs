@@ -13,6 +13,7 @@ defmodule Tejente.Knowledge.FormsLinkTest do
     GetSubmission,
     LinkCreate,
     LinkRevoke,
+    LinkUpdate,
     Mark,
     OpenByLink,
     Pause,
@@ -276,6 +277,78 @@ defmodule Tejente.Knowledge.FormsLinkTest do
     assert {:ok, _} = submit(w, "outsider", form)
     assert code(submit(w, "outsider", form)) == :daily_limit_reached
     assert {:ok, _} = send_by(w, token)
+  end
+
+  defp limit(w, actor, link, value, extra \\ %{}) do
+    cmd = Map.merge(%{request_id: req(), id: link, daily_limit: value}, extra)
+    LinkUpdate.run(w.d, actor, cmd)
+  end
+
+  test "FM78 who decides changes the daily limit of a link: the count of the day stays", %{
+    w: w,
+    form: form
+  } do
+    {link, token} = link!(w, form, %{daily_limit: 1})
+    assert {:ok, _} = send_by(w, token)
+    assert code(send_by(w, token)) == :daily_limit_reached
+    assert [full] = notices(w)
+
+    assert {:ok, %{link_id: ^link, form_id: ^form, daily_limit: 3}} = limit(w, "boss", link, 3)
+    assert {:ok, %{links: [%{daily_limit: 3, sent_today: 1}]}} = Get.run(w.d, "boss", %{id: form})
+
+    # open again the same day, and neither notice goes twice in a day
+    assert {:ok, _} = send_by(w, token)
+    assert {:ok, _} = send_by(w, token)
+    assert code(send_by(w, token)) == :daily_limit_reached
+    assert notices(w) == [full]
+
+    # lowered under what already came in: full
+    assert {:ok, _} = limit(w, "boss", link, 2)
+    assert code(send_by(w, token)) == :daily_limit_reached
+  end
+
+  test "FM78 a limit raised after the warning tells once that the link is full", %{
+    w: w,
+    form: form
+  } do
+    {link, token} = link!(w, form, %{daily_limit: 5})
+    for _ <- 1..4, do: assert({:ok, _} = send_by(w, token))
+    assert [near] = notices(w)
+    assert near =~ "80 %"
+
+    {:ok, _} = limit(w, "boss", link, 6)
+    for _ <- 1..2, do: assert({:ok, _} = send_by(w, token))
+    assert [^near, full] = notices(w)
+    assert full =~ "is full"
+  end
+
+  test "FM78 only who decides changes it, from 1 to 1,000, on a living link", %{
+    w: w,
+    form: form
+  } do
+    {link, _} = link!(w, form)
+
+    for who <- ["writer", "reader"], do: assert(code(limit(w, who, link, 5)) == :forbidden)
+    assert code(limit(w, "outsider", link, 5)) == :not_found
+    assert code(limit(w, "boss", "formlink_nope", 5)) == :not_found
+
+    for bad <- [0, 1001, nil, "5", 1.5],
+        do: assert(code(limit(w, "boss", link, bad)) == :invalid_input)
+
+    request = %{request_id: req()}
+    assert {:ok, first} = limit(w, "boss", link, 7, request)
+    assert {:ok, ^first} = limit(w, "boss", link, 9, request)
+    assert {:ok, %{links: [%{daily_limit: 7}]}} = Get.run(w.d, "boss", %{id: form})
+
+    Env.update_net(w.d.scope, fn net -> put_in(net.areas["hr"].status, :retiring) end)
+    assert code(limit(w, "boss", link, 8)) == :area_retiring
+    Env.update_net(w.d.scope, fn net -> put_in(net.areas["hr"].status, :active) end)
+
+    {ended, _} = link!(w, form, %{ends_at: DateTime.add(at(), 3600)})
+    {:ok, _} = revoke(w, "boss", link)
+    assert code(limit(w, "boss", link, 8)) == :invalid_transition
+    Clock.advance_days(w.env, 1)
+    assert code(limit(w, "boss", ended, 8)) == :invalid_transition
   end
 
   test "FM66 the address gate is asked only before storing something new", %{w: w, form: form} do

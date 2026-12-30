@@ -11,6 +11,7 @@ defmodule TejenteWeb.Mcp.Form do
     GetSubmission,
     LinkCreate,
     LinkRevoke,
+    LinkUpdate,
     ListForms,
     Mark,
     Pause,
@@ -45,6 +46,7 @@ defmodule TejenteWeb.Mcp.Form do
     "archive" => {Archive, ["requestId", "id"]},
     "submit" => {Submit, ["requestId", "id", "data"]},
     "link-create" => {LinkCreate, ["requestId", "id", "name"]},
+    "link-update" => {LinkUpdate, ["requestId", "id", "dailyLimit"]},
     "link-revoke" => {LinkRevoke, ["requestId", "id"]},
     "submission-process" => {{Mark, :process}, ["requestId", "id"]},
     "submission-spam" => {{Mark, :spam}, ["requestId", "id"]},
@@ -79,7 +81,7 @@ defmodule TejenteWeb.Mcp.Form do
         session,
         "invalid_input",
         ~s(form has no action "#{action}": action is list, get, create, update, publish, pause, ) <>
-          "archive, submit, link-create, link-revoke, submissions, submission-get, " <>
+          "archive, submit, link-create, link-update, link-revoke, submissions, submission-get, " <>
           "submission-process, submission-spam or submission-delete."
       )
 

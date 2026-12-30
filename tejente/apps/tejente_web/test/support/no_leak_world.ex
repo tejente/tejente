@@ -1273,6 +1273,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{"action" => "submission-spam", "link" => id.("flink")})},
         {"form link-create #{area}", "form",
          w.(%{"action" => "link-create", "id" => id.("formpub"), "name" => "n"})},
+        {"form link-update #{area}", "form",
+         w.(%{"action" => "link-update", "id" => id.("flink"), "dailyLimit" => 5})},
         {"form link-revoke #{area}", "form",
          w.(%{"action" => "link-revoke", "id" => id.("flink")})},
         {"form submission-delete #{area}", "form",

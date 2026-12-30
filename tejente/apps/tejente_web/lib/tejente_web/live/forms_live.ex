@@ -18,6 +18,7 @@ defmodule TejenteWeb.FormsLive do
     Desk,
     LinkCreate,
     LinkRevoke,
+    LinkUpdate,
     Mark,
     Overview,
     Pause,
@@ -293,6 +294,10 @@ defmodule TejenteWeb.FormsLive do
     end)
   end
 
+  def handle_event("link_update", %{"link" => id, "limit" => limit, "request" => nonce}, socket)
+      when is_binary(nonce) and byte_size(nonce) <= 40,
+      do: acting(socket, &update_link(&1, id, limit, nonce))
+
   def handle_event("link_done", _params, socket),
     do: {:noreply, assign(socket, new_link: nil)}
 
@@ -351,6 +356,25 @@ defmodule TejenteWeb.FormsLive do
 
       {:error, error} ->
         told(socket, nil, link_error(error))
+    end
+  end
+
+  defp update_link(socket, id, limit, nonce) do
+    cmd = %{
+      request_id: "#{socket.assigns.member.id}:web:#{nonce}",
+      id: id,
+      daily_limit: whole(limit)
+    }
+
+    case Net.write(socket, :work_write, &LinkUpdate.run/3, cmd) do
+      {:ok, _} ->
+        told(socket, gettext("The daily limit of the link is changed."), nil)
+
+      {:error, %{code: :invalid_input}} ->
+        told(socket, nil, gettext("A daily limit goes from 1 to 1,000."))
+
+      {:error, error} ->
+        told(socket, nil, Net.message(error))
     end
   end
 
