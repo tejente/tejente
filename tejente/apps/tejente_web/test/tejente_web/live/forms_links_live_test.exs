@@ -252,6 +252,9 @@ defmodule TejenteWeb.FormsLinksLiveTest do
       end
 
     for html <- [opened | pages] do
+      # nothing of the template is inside what keeps its lines
+      values = html |> LazyHTML.from_fragment() |> LazyHTML.query(".cj-form-value")
+      assert Enum.map(values, &LazyHTML.text/1) == ["Mar 1, 2027", "2027-03-02"]
       assert html =~ "Mar 1, 2027"
       refute html =~ "2027-03-01"
       # a text that looks like a date is left as written

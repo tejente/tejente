@@ -77,8 +77,11 @@ defmodule TejenteWeb.SubmissionLive do
             <dl :if={@sent[:data]} class="cj-form-values">
               <div :for={field <- @sent.fields}>
                 <dt class="cj-label">{field.label}</dt>
-                <dd class="cj-form-value">
-                  {FormInput.show(@sent.data.values[field.key], field.type)}
+                <dd>
+                  <span class="cj-form-value">{FormInput.show(
+                    @sent.data.values[field.key],
+                    field.type
+                  )}</span>
                 </dd>
               </div>
             </dl>
