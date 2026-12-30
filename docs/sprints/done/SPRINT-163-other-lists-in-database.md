@@ -95,7 +95,7 @@ scripts/verify.sh
 
 - Worktree: `../tejente-sql-reads`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
 - CI: not run
 - Review: sprint-reviewer: one blocker (the related works of a question with no long word came without title, and the Ask screen failed), fixed in round 1 of 2 with a test of the screen; the executor went through every other place where a light row is used; the orchestrator read the fix, with no second review
 - Merge (commit): none

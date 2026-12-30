@@ -13,6 +13,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.QueryColumnsFi
   @disable_migration_lock true
 
   @batch 500
+  @lock_attempts 60
+  @lock_pause_ms 2_000
 
   # table => what an unfilled row looks like
   @tables [{"handoffs", "expires_at IS NULL"}, {"work_items", "claims_linked IS NULL"}]
@@ -32,10 +34,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.QueryColumnsFi
   # the rows are right filled or not, and the columns go with the migrations that add them
   def down, do: :ok
 
-  defp networks(table, unfilled) do
+  # The exclusive lock is asked for a second at a time: while it waits, everybody else waits behind it. After
+  # some three minutes the migration fails, and the next start goes on from here.
+  defp networks(table, unfilled, attempts \\ @lock_attempts) do
     {:ok, rows} =
       repo().transaction(
         fn ->
+          query("SET LOCAL lock_timeout = '1s'")
           query("ALTER TABLE knowledge.#{table} NO FORCE ROW LEVEL SECURITY")
 
           rows = query("SELECT DISTINCT network_id FROM knowledge.#{table} WHERE #{unfilled}")
@@ -46,6 +51,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.QueryColumnsFi
       )
 
     List.flatten(rows)
+  rescue
+    error in Postgrex.Error ->
+      if error.postgres[:code] == :lock_not_available and attempts > 1 do
+        Process.sleep(@lock_pause_ms)
+        networks(table, unfilled, attempts - 1)
+      else
+        reraise error, __STACKTRACE__
+      end
   end
 
   # Walks the ids once. A row somebody is writing is skipped (the trigger fills it), and a batch that fails is

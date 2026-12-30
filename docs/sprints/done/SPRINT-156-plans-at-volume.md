@@ -105,7 +105,7 @@ scripts/verify.sh
 
 - Worktree: `../tejente-sql-reads`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
 - CI: not run
 - Review: sprint-reviewer: one blocker (a signal during `docker create` left the container), fixed in round 1 of 2 with six minor points; the orchestrator read the fixes and they were not reviewed again
 - Merge (commit): none

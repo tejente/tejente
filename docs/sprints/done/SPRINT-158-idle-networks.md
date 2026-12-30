@@ -96,7 +96,7 @@ scripts/verify.sh
 
 - Worktree: `../tejente-sql-reads`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
 - CI: not run
 - Review: sprint-reviewer: four blockers (a configuration up to 30 s old decided things never tried again: external notices, subscribers, owners told once; and a false sentence in ADR-145), fixed in round 1 of 2 as one rule, `Deps.deciding`; reviewed again: no blockers
 - Merge (commit): none

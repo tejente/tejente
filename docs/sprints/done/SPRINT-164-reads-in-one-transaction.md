@@ -97,7 +97,7 @@ scripts/verify.sh
 
 - Worktree: `../tejente-sql-reads`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
 - CI: not run
 - Review: sprint-reviewer, one pass over the sprint and over the ten together: no blockers; its two points on the time limit were added to ADR-149
 - Merge (commit): none

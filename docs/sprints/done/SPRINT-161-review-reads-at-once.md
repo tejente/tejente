@@ -96,7 +96,7 @@ scripts/verify.sh
 
 - Worktree: `../tejente-sql-reads`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-155 to SPRINT-164, from the branch `perf/sql-reads`
 - CI: not run
 - Review: sprint-reviewer: one blocker (the saved answers left the searches out of the 30-day window, so parts of `explore` were compared empty), fixed in round 1 of 2; the reviewer had already compared those parts on its own, and the orchestrator read the fixes and ran their tests
 - Merge (commit): none

@@ -5219,7 +5219,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **The fill is a migration** (`20270124100000_query_columns_fill`), so a deploy needs no command after it. Row
   level security holds back the owner of the tables too and nothing in this schema lists the networks: they are
   read in one short transaction that lifts it for the owner (`NO FORCE`, then `FORCE` again), which nobody else
-  sees; it takes an exclusive lock on the table while it reads. The rows are written as each network, in batches
+  sees; it takes an exclusive lock on the table while it reads,
+  asked for a second at a time and up to 60 times, so that a long read does not hold back everybody else. The rows are written as each network, in batches
   of 500. A row that cannot be filled is logged and does not stop the deploy.
 
 ### Rejected

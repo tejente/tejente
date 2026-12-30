@@ -12,9 +12,9 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
-  # A claim owns its text row plus up to three phrasings and the excerpt: 4 rows per claim.
   # the most vectors searched by one statement: in a large network each takes some tens of milliseconds
   @at_once 40
+  # A claim owns its text row plus up to three phrasings and the excerpt: 4 rows per claim.
   @overfetch 4
 
   @impl true

@@ -40,6 +40,7 @@ defmodule Tejente.Knowledge.Postgres.QueryColumnsMigrationTest do
     hand_over(owner)
 
     %{
+      config: config,
       admin: admin,
       owner: start(:owner, config, after_connect: {Postgrex, :query!, ["SET ROLE #{owner}", []]})
     }
@@ -162,5 +163,56 @@ defmodule Tejente.Knowledge.Postgres.QueryColumnsMigrationTest do
     assert log =~ "knowledge.handoffs: 1 row(s)"
     assert count("handoffs WHERE expires_at IS NULL") == 1
     assert count("work_items WHERE claims_linked IS NULL") == 0
+  end
+
+  test "PF21 a long read of the table does not hold back the others behind the migration", %{
+    config: config,
+    owner: owner
+  } do
+    old_rows("n1", 3)
+    reader = start(:reader, config, [])
+    test = self()
+
+    long_read =
+      Task.async(fn ->
+        Repo.put_dynamic_repo(reader)
+
+        Repo.transaction(fn ->
+          count("handoffs")
+          send(test, :reading)
+          receive do: (:stop -> :ok)
+        end)
+      end)
+
+    assert_receive :reading, 5_000
+    migration = Task.async(fn -> migrate(owner, @migration) end)
+
+    # until the migration waits for the lock, and then until it lets the others go by
+    wait_until(fn -> waiting() == 1 end)
+    assert count("handoffs") == 3
+    wait_until(fn -> waiting() == 0 end)
+
+    send(long_read.pid, :stop)
+    Task.await(long_read)
+    assert Task.await(migration, 30_000) == [@migration]
+    assert count("handoffs WHERE sender IS NULL") == 0
+    assert forced() == [[true]]
+  end
+
+  defp waiting do
+    %{rows: [[count]]} =
+      Repo.query!(
+        "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'knowledge.handoffs'::regclass"
+      )
+
+    count
+  end
+
+  defp wait_until(fun, tries \\ 500) do
+    cond do
+      fun.() -> :ok
+      tries == 0 -> flunk("it did not happen in time")
+      true -> Process.sleep(10) && wait_until(fun, tries - 1)
+    end
   end
 end
