@@ -7,9 +7,14 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   area is one of those, and what is left out leaves no trace, no count and no mark. A claim also needs to be
   read by whoever reads its area; a document must never have been shared with certain people. Secrets,
   handoffs and e-mail addresses never go.
+
+  A case a form opened carries the submission it came with, whole and marked as data from outside (FM51),
+  read when the notice is composed: a deleted one leaves nothing.
   """
   alias Tejente.Knowledge.Cases.Domain.{Case, Flow}
   alias Tejente.Knowledge.Claims.Domain.Claim
+  alias Tejente.Knowledge.Forms.Application.Beside
+  alias Tejente.Knowledge.Forms.Application.Support
   alias Tejente.Knowledge.ExternalSystems.Application.PhaseWork
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, Endpoint, NoticeBody, PhaseCode}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
@@ -184,8 +189,27 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
       pointers: shown.pointers,
       gaps: shown.gaps,
       works: Enum.map(works.hanging, &work(view, works.all[&1], shown)),
-      documents: shown.documents
+      documents: shown.documents,
+      submission: submission(view, c)
     })
+  end
+
+  # the whole submission, only while the system is allowed its area and it still has its data
+  defp submission(%{d: d} = view, c) do
+    with %{data: %{}} = sent <- d.forms.submission_of_case(d.scope, c.id),
+         %{} <- area(view, sent.area) do
+      version = d.forms.get_version(d.scope, sent.form_id, sent.version)
+
+      %{
+        id: sent.id,
+        form_id: sent.form_id,
+        submitted_at: time(sent.submitted_at),
+        notice: Support.outside_notice(),
+        data: Beside.values(version, sent, Enum.map(version.fields, & &1.key))
+      }
+    else
+      _ -> nil
+    end
   end
 
   # what hangs from the case and from its works, and what of it the system may be told

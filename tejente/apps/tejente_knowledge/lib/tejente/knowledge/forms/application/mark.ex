@@ -3,6 +3,8 @@ defmodule Tejente.Knowledge.Forms.Application.Mark do
   form submission-process, submission-spam and submission-delete (FM17): who decides in the area marks a
   submission as done, as spam, or removes its data for good, keeping who and when. `process` of one whose
   form has a destination and has no case yet tries to open it again (FM42), and fails with the reason.
+  `spam` of one that opened a case cancels it when nobody has started or changed it (FM52), and says so in
+  `case`: `:cancelled` or `:left`.
 
   `cmd`: `request_id`, `id` (the submission), `mark` (`:process`, `:spam` or `:delete`). Returns
   `{:ok, %{submission_id, form_id, state}}`, with `case_id` of the case it opened.
@@ -67,12 +69,30 @@ defmodule Tejente.Knowledge.Forms.Application.Mark do
     {sent, _} = Support.submission!(d, actor, cmd[:id], d.scope)
     ctx = Context.new(d, actor)
 
-    Support.once(d, sent.area, key, fn tx ->
-      {sent, form} = Support.submission!(d, actor, sent.id, tx)
-      marked = Context.ok!(change.(sent, actor.id, Context.now(d)))
-      :ok = d.forms.save_submission(tx, marked)
-      Support.emit(ctx, tx, type, form, %{submission_id: marked.id})
-      %{submission_id: marked.id, form_id: form.id, state: marked.state}
-    end)
+    result =
+      Support.once(d, sent.area, key, fn tx ->
+        {sent, form} = Support.submission!(d, actor, sent.id, tx)
+        marked = Context.ok!(change.(sent, actor.id, Context.now(d)))
+        :ok = d.forms.save_submission(tx, marked)
+        Support.emit(ctx, tx, type, form, %{submission_id: marked.id})
+        result = %{submission_id: marked.id, form_id: form.id, state: marked.state}
+        cancel(d, ctx, tx, marked, cmd.mark, result)
+      end)
+
+    {closed, result} = Map.pop(result, :closed, [])
+    if closed != [], do: d.case_opener.closed(d, closed)
+    result
   end
+
+  defp cancel(d, ctx, tx, %{case_id: id}, :spam, result) when is_binary(id) do
+    case d.case_opener.cancel_untouched(d, ctx, tx, id) do
+      {:cancelled, closed} ->
+        Map.merge(result, %{case_id: id, case: :cancelled, closed: closed})
+
+      :left ->
+        Map.merge(result, %{case_id: id, case: :left})
+    end
+  end
+
+  defp cancel(_d, _ctx, _tx, _sent, _mark, result), do: result
 end

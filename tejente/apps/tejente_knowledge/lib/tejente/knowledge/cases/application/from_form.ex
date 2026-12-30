@@ -11,13 +11,13 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
   """
   @behaviour Tejente.Knowledge.Forms.Domain.CaseOpener
 
-  alias Tejente.Knowledge.Cases.Application.Support
+  alias Tejente.Knowledge.Cases.Application.{Cancel, Support}
   alias Tejente.Knowledge.Cases.Domain.Case
   alias Tejente.Knowledge.Forms.Domain.{CaseCode, Destination, Submission}
   alias Tejente.Knowledge.Handoffs.Application.Support, as: Network
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.Notify
+  alias Tejente.Knowledge.Work.Application.{Notify, Unblock}
   alias Tejente.Knowledge.Work.Domain.Work
   alias Tejente.Knowledge.Workflows.Domain.WorkflowVersion
 
@@ -43,6 +43,43 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
       Logger.error("form case not opened (#{inspect(error.__struct__)}) #{submission_id}")
       note(as_network(d), submission_id, @unexpected)
   end
+
+  @spam "Spam: the form submission that opened it was marked as spam"
+  # what the network and its processes write by themselves is nobody touching it
+  @automatic ["system", "system:scheduler"]
+
+  @impl true
+  def untouched?(%Deps{} = d, reader, case_id) do
+    case d.cases.get(reader, case_id) do
+      %Case{state: :open, attachments: []} = c ->
+        Enum.all?(c.history, &(&1.by in @automatic)) and
+          reader
+          |> d.work.get_many(Enum.map(c.steps, & &1.work_id))
+          |> Enum.all?(&untouched_work?(d, &1))
+
+      _ ->
+        false
+    end
+  end
+
+  # its notes are counted with the removed ones: somebody wrote
+  defp untouched_work?(d, work),
+    do:
+      work.claim == nil and Enum.all?(work.history, &(&1.by in @automatic)) and
+        d.work_notes.count(d.scope, work.id) == 0
+
+  @impl true
+  def cancel_untouched(%Deps{} = d, ctx, tx, case_id) do
+    if untouched?(d, tx, case_id) do
+      {_case, closed} = Cancel.down(d, ctx, tx, d.cases.get(tx, case_id), @spam)
+      {:cancelled, closed}
+    else
+      :left
+    end
+  end
+
+  @impl true
+  def closed(%Deps{} = d, work_ids), do: Unblock.closed(d, work_ids)
 
   # nothing of who sent goes into what the opening writes, not even the name of their key
   defp as_network(d), do: %{d | scope: %{d.scope | caller: %{actor: Network.system_id()}}}

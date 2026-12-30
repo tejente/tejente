@@ -6,8 +6,10 @@ defmodule Tejente.Knowledge.Postgres.FormsCaseTest do
   import Tejente.Knowledge.Test.FormCasesWorld
 
   alias Tejente.Knowledge.Cases.Application.FromForm
+  alias Tejente.Knowledge.ExternalSystems.Application.Deliver
   alias Tejente.Knowledge.Forms.Application.{Mark, Submissions}
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
+  alias Tejente.Knowledge.Test.InMemory.Sender
   alias Tejente.Knowledge.Test.Postgres
   alias Tejente.Knowledge.Work.Application.Close
 
@@ -123,10 +125,26 @@ defmodule Tejente.Knowledge.Postgres.FormsCaseTest do
     end
   end
 
-  test "FM46 before deleting it, only the submission holds it", %{w: w, wf: wf} do
-    form = form!(w, wf, %{highlights: ["why"]})
-    {:ok, _} = submit(w, "outsider", form, %{"name" => "Zyxname", "why" => "Zyxwhy"})
-    assert [_] = cases(w)
+  test "FM46 before deleting it, only the submission holds it, also once a system was told", %{
+    w: w
+  } do
+    system = system!(w, "doors")
+    wf = workflow!(w, "doors", phases(), [%{system: system, events: [%{event: "case.started"}]}])
+    form = form!(w, wf, %{highlights: ["why"]}, "doors")
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        {:ok, _} = submit(w, "outsider", form, %{"name" => "Zyxname", "why" => "Zyxwhy"})
+        {:ok, _} = Deliver.run(w.d)
+      end)
+
+    Logger.configure(level: level)
+    assert [%{body: body}] = Sender.sent(w.env)
+    assert body =~ "Zyxwhy"
+    refute log =~ "Zyx"
     assert holding("Zyxname") == ["form_submissions"]
     assert holding("Zyxwhy") == ["form_submissions"]
   end

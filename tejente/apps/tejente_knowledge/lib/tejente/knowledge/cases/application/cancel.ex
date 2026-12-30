@@ -42,29 +42,37 @@ defmodule Tejente.Knowledge.Cases.Application.Cancel do
 
     d.uow.in_area(d.scope, area.id, fn tx ->
       c = Support.visible!(d, actor, seen.id, tx)
-      now = Context.now(d)
-      c = Context.ok!(Case.cancel(c, actor.id, reason, now))
-
-      closed =
-        for work <- d.work.get_many(tx, Enum.map(c.steps, & &1.work_id)), Work.open?(work) do
-          done = Context.ok!(Work.close(work, :obsolete, reason, actor.id, now))
-          :ok = d.work.save(tx, done)
-
-          Context.emit(ctx, tx, "WorkClosed", "work:#{work.id}", work.area, %{
-            outcome: :obsolete,
-            reason: reason,
-            claim_id: nil
-          })
-
-          work.id
-        end
-
-      :ok = d.cases.save(tx, c)
-      Support.emit(ctx, tx, "CaseCancelled", c, %{phase: c.phase})
+      {c, closed} = down(d, ctx, tx, c, reason)
       result = %{case_id: c.id, state: c.state, closed: closed}
       :ok = d.idempotency.save(tx, key, result)
       result
     end)
+  end
+
+  @doc false
+  # Ends the case and closes its open works as obsolete, by the actor of `ctx`, inside its unit of work.
+  def down(d, ctx, tx, %Case{} = c, reason) do
+    by = ctx.actor.id
+    now = Context.now(d)
+    c = Context.ok!(Case.cancel(c, by, reason, now))
+
+    closed =
+      for work <- d.work.get_many(tx, Enum.map(c.steps, & &1.work_id)), Work.open?(work) do
+        done = Context.ok!(Work.close(work, :obsolete, reason, by, now))
+        :ok = d.work.save(tx, done)
+
+        Context.emit(ctx, tx, "WorkClosed", "work:#{work.id}", work.area, %{
+          outcome: :obsolete,
+          reason: reason,
+          claim_id: nil
+        })
+
+        work.id
+      end
+
+    :ok = d.cases.save(tx, c)
+    Support.emit(ctx, tx, "CaseCancelled", c, %{phase: c.phase})
+    {c, closed}
   end
 
   defp reason!(d, area, value) do
