@@ -432,7 +432,8 @@ As `tejente_app` a condition whose function is not leakproof is not used to ente
 comparisons of `timestamptz`; not leakproof are `@>` of `jsonb` and of arrays, `@@` (`ts_match_vq`), `->>`,
 `->`, `?`, `#>` and `<=>`.
 
-**The search by words does not use its GIN index** (`lexical_index_tsv`). The owner plan below is only the
+**The GIN index of the words cannot be entered** (`lexical_index_tsv`), and since SPRINT-175 the search by words
+does not ask it: it reads a table of words ([Since SPRINT-175](#since-sprint-175)). What follows is the first run. The owner plan below is only the
 contrast (the owner has no policy); "only the GIN" drops the other indexes and turns the sequential scan off,
 in a transaction that is rolled back.
 
@@ -506,3 +507,44 @@ above, on rows all filled, are those after the migrations, which fill the old ro
 to 4 (the new one is empty once filled), `work_claims` new with 2 (`work_claims_work` serves the delete the
 trigger and the cascade make), `document_fragments` 2 to 3. A write of a handoff or a work also fires a trigger.
 
+### Since SPRINT-175
+
+The search by words reads `lexical_words` (PF43, ADR-147): equality of text is leakproof, so it enters a btree
+under row level security. The same run, size full, one machine, before (`b29b8d5`) and after:
+
+| Large network (102 751 rows of `lexical_index`) | Before | After |
+|---|---|---|
+| search of one question: plan | `Seq Scan` of `lexical_index` | `Index Only Scan lexical_words_pkey` |
+| the same: ms, shared buffers | 775, 6 764 | 98, 4 423 |
+| 6 questions in one statement (`explore`): ms, buffers | 3 082, 40 584 | 361, 13 203 |
+| `search`, the whole operation | 852 ms | 654 ms |
+| `search` answered by documents only | 231 ms | 81 ms |
+| `explore answerable` | 10 151 ms | 4 264 ms |
+| `explore for_me` | 12 592 ms | 6 626 ms |
+
+Statements and reads of each operation do not change. 6 questions still share a statement (PF29): each takes
+some 60 ms here, and more in each statement would only save a statement in every 6 questions.
+
+**What it costs**, measured apart, in a Postgres 17 container on the same machine:
+
+| | Before | After |
+|---|---|---|
+| size, 102 000 texts of 8 to 39 words (2.2 million words) | `lexical_index` 82 MB | and `lexical_words` 178 MB, 272 MB of indexes |
+| a write of one text, each in its transaction (2 000, two runs) | 0.9–1.0 ms, 1.5 KB of WAL | 0.9–1.5 ms, 8.9 KB |
+| import of 500 texts and their run | 2.7–3.0 s | the same: it writes no text of the search |
+| approval of those 500 proposals | 5.2–5.4 s, 4.7 MB of WAL | 5.2–5.6 s, 8.6 MB |
+| the migration that writes the words of 102 000 rows | — | 12 to 24 s over several runs |
+
+- **Texts without words** (`lexical_words_pending`, PF44). A text the migration cannot write does not stop it:
+  it is listed, and the search reads the listed ones from `lexical_index` by their primary key. With none listed
+  it reads nothing there: the same run of the bench with that branch gave 94 ms for one question (98 without
+  it), 362 ms for 6 (361) and the same buffers. The writes above were measured before the trigger also removed
+  the text from that list.
+- **Before a vacuum.** With a fifth of the texts of the large network written again and no vacuum, the search of a
+  question of 8 words took 167 ms instead of 64: the index is read with the table. The migration vacuums after
+  writing the old words; later writes wait for autovacuum.
+- **A change of area** writes the words of the text again. Updating the column in place, which the index holds,
+  took 0.17–0.20 ms and 8.7–9.3 KB of WAL for each text, against 0.14–0.15 ms and 9.1–9.2 KB.
+- **In the fill** of those 102 000 rows, asking each batch which rows have no words made the migration take 75 s
+  instead of 12, and looking for them before an `ANALYZE` of the new table took 52 s instead of 0.1 s: the
+  batches walk the primary key, and the table is analyzed before the check.

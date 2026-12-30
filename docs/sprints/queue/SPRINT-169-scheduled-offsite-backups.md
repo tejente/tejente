@@ -27,6 +27,7 @@ Read first `docs/fleet-design.md`: the whole design, the folder and the rules th
 
 - `tejente backup` (ADR-110, INS13) writes one file with the database, the files and `.env`, stops the application while it copies, and nothing schedules, rotates or sends it.
 - `work_69f4eb5f-6129-4216-b51b-4fb7859896a1` (area `despliegue`) asks for scheduled backups, retention and an external destination. This covers them, but not its notice in the panel.
+- The server of `deploy/e2e_server.sh` runs a script as its first process, not systemd: today no timer can run in it.
 - `.env` reaches the application container whole (`env_file`): the credentials of the backups cannot live there.
 
 ## Alcance
@@ -38,9 +39,10 @@ Read first `docs/fleet-design.md`: the whole design, the folder and the rules th
 - A systemd timer and service, written by the command. Without systemd it refuses and says what to schedule by hand.
 - `tejente backup-run`, which the timer calls: `tejente backup`, encrypt with `age` to the public key, upload with `rclone` as `<prefix>/tejente-backup-<UTC date>.tar.age`, and check what the store says it received when the credential allows it.
 - Several destinations: one that fails does not stop the others, and the run counts as failed.
-- On the server it keeps the last 3 backups that this command made; it never removes one made by hand or by `update`. In the store it removes nothing: expiry is a rule of the bucket, and the guide says how to set it.
+- `backup-run` writes in a directory of its own, `/opt/tejente/backups/nightly`, and keeps its last 3 there. It never removes anything outside it: those made by hand and by `update` are in `/opt/tejente/backups` with the same pattern of name. In the store it removes nothing: expiry is a rule of the bucket, and the guide says how to set it.
 - `backup.status`: date, version, size and result by destination, with no secret, for `tejente status` and for the fleet.
 - Notice: a request to the address when it goes well, and to the same address with `/fail` when it does not. A notice that fails does not change the result.
+- `deploy/e2e_server.sh` gets an option to start the server with systemd as its first process; without it, the server is the one of today.
 - `rclone` and `age` at a fixed version, for amd64 and arm64, checked against a checksum written in `tejente`.
 - Guide (`docs/INSTALL.md`, `tejente/README.md`), `docs/SPEC.md` with the next free INS ids, its index, and the next free ADR.
 
@@ -56,7 +58,7 @@ Tests first in each step.
 1. Configuration: write, show, remove; refusals.
 2. Download and check of the two programs.
 3. `backup-run`: encrypt, upload, keep 3, status and notice.
-4. The timer.
+4. The timer, and the server with systemd in `deploy/e2e_server.sh`.
 5. On a real server in a container with SeaweedFS, in `deploy/recovery_e2e.sh`.
 6. Docs.
 
@@ -65,6 +67,7 @@ Tests first in each step.
 - Ricardo, 2026-12-29 (chat): every night from the first version; to any S3, also of AWS or Google Cloud, so that they are not all with the same provider; encrypted so that the server can write them but not read them.
 - Settled while planning, not asked: it goes in `tejente` and not in the fleet, so that whoever installs one server has it too.
 - Settled while planning, not asked: 3 copies on the server, 03:00 UTC, and the notice as two addresses, which is what the usual services of this kind take.
+- Ricardo, 2026-12-30 (chat): the nightly backups have their own directory, and the timer is tested with a real systemd.
 
 ## Preguntas abiertas
 
@@ -72,12 +75,13 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A backup made by the timer, downloaded and opened with the private key, restores on a clean server with its data — `deploy/recovery_e2e.sh`.
+- [ ] A backup made by the timer, started by systemd in the server of the test and not by calling `backup-run`, downloaded and opened with the private key, restores on a clean server with its data — `deploy/recovery_e2e.sh`.
 - [ ] With only what is on the server, the uploaded file cannot be opened — test that looks for a private key and tries.
 - [ ] The application container does not see any variable of `backup.conf` — e2e test.
 - [ ] No secret in the arguments of any program, in the output, in the journal or in `backup.status` — `deploy/tejente_test.sh`, with the recording stand-ins.
 - [ ] With the store down, with a wrong credential and with no room: the application is running again, the run fails, the notice is of failure and nothing half made is left — tests.
 - [ ] With two destinations and one down, the other has its file and the run is failed — test.
+- [ ] `deploy/install_e2e.sh` passes with the server without systemd, as before.
 - [ ] A fourth run leaves 3 of its files, and those made by hand and by `update` are intact — test.
 - [ ] A program whose checksum does not match is not run — test.
 - [ ] `tejente update` keeps the schedule and its configuration — `deploy/recovery_e2e.sh`.
@@ -98,6 +102,7 @@ deploy/recovery_e2e.sh
 ## Riesgos y límites
 
 - What could break: `backup`, `update` and `restore`, which share the lock and the stopping of the application.
+- If systemd does not start in the container, here or in the runner of CI, the sprint is blocked and asks: the criterion of the timer is not replaced by a stand-in.
 - The application stops for a moment each night: the guide says so, and how to change the hour.
 - A credential that can also delete lets whoever enters the server delete the copies: the guide asks for one that only writes, or for versions in the bucket.
 - Only SeaweedFS is tested. The guide does not say that another store works until somebody tries it.

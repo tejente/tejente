@@ -93,6 +93,7 @@ deploy/fleet/fleet_e2e.sh
 
 ## Riesgos y límites
 
+- What runs on the computer follows the rules of portability of `docs/fleet-design.md`; it is tested on Linux only, and on macOS in SPRINT-174.
 - What must not be touched: the questions and refusals of `install.sh`; what is missing there is added without changing them.
 - The container of the test is privileged: it never gets the Docker socket of this machine.
 - Certificates are not tested here (`http://localhost`): they are in SPRINT-174.

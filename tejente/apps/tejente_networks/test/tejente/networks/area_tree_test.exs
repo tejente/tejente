@@ -32,6 +32,26 @@ defmodule Tejente.Networks.AreaTreeTest do
              AreaTree.create([], [], %{"id" => "x", "owner" => "role:a", "steward" => "b"})
   end
 
+  test "AR1 a new id has at most 200 characters" do
+    longest = String.duplicate("a", 200)
+
+    assert {:ok, [%{"id" => ^longest}]} = AreaTree.create([], [], area(%{"id" => longest}))
+    assert {:error, :id_too_long} = AreaTree.create([], [], area(%{"id" => longest <> "a"}))
+    assert {:error, :id_too_long} = AreaTree.new_ids(@areas ++ [%{"id" => longest <> "a"}])
+    assert AreaTree.new_ids(@areas ++ [%{"id" => longest}, %{}]) == :ok
+  end
+
+  test "AR1 an area with a longer id from before is edited, and others are made under it" do
+    long = String.duplicate("a", 201)
+    areas = [%{"id" => long, "owner" => "role:site-manager"}]
+
+    assert {:ok, [%{"owner" => "role:other"}]} =
+             AreaTree.update(areas, long, %{"owner" => "role:other"})
+
+    assert {:ok, [_, %{"id" => "roofs"}]} =
+             AreaTree.create(areas, [], area(%{"id" => "roofs", "parent" => long}))
+  end
+
   test "AR1 the tree is at most five levels deep" do
     chain =
       for n <- 1..5, do: area(%{"id" => "a#{n}", "parent" => if(n > 1, do: "a#{n - 1}")})
