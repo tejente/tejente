@@ -1,8 +1,8 @@
 ---
 id: SPRINT-172
-title: "tejente-fleet creates and removes the server in DigitalOcean"
+title: tejente-fleet creates and removes the server in DigitalOcean
 slug: fleet-digitalocean
-status: queue
+status: running
 priority: 43
 created_at: 2026-12-29
 depends_on: [SPRINT-171]
@@ -114,3 +114,5 @@ deploy/fleet/fleet_e2e.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T16:11:39+01:00
+- Branch: feat/tejente-fleet
