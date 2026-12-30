@@ -70,14 +70,22 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Instance with a network, a claim, a document and a work; its server is destroyed; `create --from-backup latest` on another one: search answers, the document has its hash and the work its history — `deploy/fleet/fleet_e2e.sh`.
-- [ ] The same with the instance in `archived/` and with the first destination down, from the second — test.
-- [ ] With the old server answering, or with a backup of a newer version, it changes nothing — tests.
-- [ ] `verify` fails with a file cut short, one of another key, one with a changed member and one of 3 days ago, each with its reason — tests.
-- [ ] Nothing decrypted is left on the computer or on the server after ending well, failing or being killed by a signal — test.
-- [ ] After restoring, the administrator signs in with the password of the backup and not with the provisional one, `.env` has no provisional value and the output shows none — e2e.
-- [ ] Stopped between the installation and the restore, it says that the instance is not usable, and run again it restores — test.
-- [ ] The night after restoring makes its backup in the same place, and it opens with the same recovery key — e2e.
+- [x] Instance with a network, a claim, a document and a work; its server is destroyed; `create --from-backup latest` on another one: search answers, the document has its hash and the work its history — `deploy/fleet/fleet_e2e.sh`.
+  - `deploy/fleet/fleet_e2e.sh`: `ok   after the loss: search answers, the document has its hash and the work keeps its history`, `== All checks passed`. The instance had been destroyed (so it came from `archived/`), its server removed with its volumes, and another clean one made.
+- [x] The same with the instance in `archived/` and with the first destination down, from the second — test.
+  - `deploy/fleet/fleet_test.sh` (1026 ok, 0 FAIL with dash and with bash): `ok   from the archive and the second destination: run again it restores`.
+- [x] With the old server answering, or with a backup of a newer version, it changes nothing — tests.
+  - `fleet_test.sh`: `ok   an old server that answers: nothing is changed`, `ok   a backup of a newer version: nothing is changed`. With the check removed on a copy, 12 and 5 checks of the `restore` part fail.
+- [x] `verify` fails with a file cut short, one of another key, one with a changed member and one of 3 days ago, each with its reason — tests.
+  - `fleet_test.sh`: `ok   a file cut short: verify fails`, `ok   another key: verify fails`, `ok   changed: verify fails`, `ok   three days old: verify fails`, each followed by `ok     saying why`.
+- [x] Nothing decrypted is left on the computer or on the server after ending well, failing or being killed by a signal — test.
+  - `fleet_test.sh`: `ok   a restore: nothing is left in the temporary directory of the computer`, `ok   HUP: nothing is left in the temporary directory of the computer`, `ok     nothing decrypted stays on the server` (also INT, TERM and QUIT, a connection cut and a restore that fails). The signals are sent against the stand-in of the server, not a real one.
+- [x] After restoring, the administrator signs in with the password of the backup and not with the provisional one, `.env` has no provisional value and the output shows none — e2e.
+  - `fleet_e2e.sh`: `ok   signed in with the password of the backup and not with the provisional one`, `ok   no provisional value in .env, and nothing decrypted left on the server`, `ok   the output shows no password`.
+- [x] Stopped between the installation and the restore, it says that the instance is not usable, and run again it restores — test.
+  - `fleet_test.sh`: `ok     saying that the instance is not usable`, `ok   between the installation and the restore: run again it restores`.
+- [x] The night after restoring makes its backup in the same place, and it opens with the same recovery key — e2e.
+  - `fleet_e2e.sh`: `ok   made by hand with backup-run (no timer), in <prefix>/acme/, opened with the same recovery key`. `backup-run` was run by hand: no timer of systemd was tried, the server of the test has a stand-in of `systemctl`.
 
 ## Verificación
 
@@ -99,6 +107,26 @@ deploy/fleet/fleet_e2e.sh
 - An old server that is off and comes back would work at the same time as the new one: it is said at the end.
 - What was written after the last backup is lost, and it says the date of that backup before asking.
 - Migrations, schema or public API changes: no.
+
+## Decisions taken while executing
+
+Narrowest and most reversible option in each doubt.
+
+- `create --from-backup` needs the record of the instance, in `instances/` or `archived/`, also when a file is given by
+  hand: its recovery key is what proves whose backup it is. A file of an instance with no record is restored with
+  `sudo tejente restore` on a server.
+- A file given by hand has to be an encrypted backup; a plain tar is refused.
+- `latest` is the newest name of all destinations. If that one does not pass the check in any of them, an older one is
+  not taken by itself.
+- A backup made with provisional values (an instance installed and never restored) is refused.
+- The old server is taken as gone without asking only when DigitalOcean shows that its droplet does not exist and
+  nothing answers with its host key. In every other case the user types `the old server is gone`.
+- A droplet is restored in its own account of DigitalOcean; anything else asks which account.
+- `verify` fails also for a date more than 5 minutes in the future, and looks at the date of the manifest and at that
+  of the name.
+- The `trap` of signals of `tejente-fleet` has `PIPE` now: with a closed terminal the shell died on its own next
+  message and left its temporary files, the fleet key among them, and the lock. It is for every command.
+- The three small things of the review of SPRINT-172 are in a commit of their own (0d80c6b).
 
 ## Registro de ejecución
 

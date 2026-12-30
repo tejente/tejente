@@ -3324,6 +3324,15 @@ check "  nor another image or user data" "$STATUS:$OUT" "0:guard:"
 plan_of_shop 'VARIABLES="$(printf "%s" "$VARIABLES" | jq -c ".region = \"ams3\"")"'
 contains "another region would replace it, and is refused" "$OUT" "guard:it would"
 contains "  by the guard" "$OUT" "delete and create digitalocean_droplet.server"
+# what `create --from-backup` plans for a droplet that is lost
+mkdir "$WORK/lost"
+mv "${CLOUD:?}"/droplets/* "$WORK/lost/"
+plan_of_shop ':'
+contains "a droplet that is gone is made again" "$OUT" "create digitalocean_droplet.server"
+check "  which the guard lets pass" "$STATUS:$(head -n 1 <<<"$OUT")" "0:guard:"
+contains "  its reserved IP kept, and moved to it" "$OUT" "update digitalocean_reserved_ip.server"
+lacks "  nothing else replaced nor removed" "$OUT" delete
+mv "$WORK/lost"/* "$CLOUD/droplets/"
 
 echo "== what the states and the plan hold, read with the passphrase"
 lib real "$F" "SELF_DIRECTORY='$CLOUD_CMD'; name=shop account=cloud; open_fleet; do_api_address

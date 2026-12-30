@@ -2,8 +2,8 @@
 
 Agreed with Ricardo in the chat of 2026-12-29, corrected in that of 2026-12-30 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Implemented
 so far: the backups of `tejente` (169), the fleet folder and `init` (170), `create`, `ssh` and `list` on a server
-of your own (171), and the server in DigitalOcean with `destroy` (172), tried only against stand-ins: no real droplet
-yet. The rest is not. Code first read at `dev` fb57627.
+of your own (171), the server in DigitalOcean with `destroy` (172), tried only against stand-ins: no real droplet
+yet, and `backup`, `verify` and `create --from-backup` (173). The rest is not. Code first read at `dev` fb57627.
 
 ## What it is
 
@@ -28,8 +28,8 @@ nothing from this command.
 | `create <name> [--from-backup latest\|<file>]` | Server, address, Tejente, nightly backups. Run again, it goes on from the step it reached |
 | `list` | Each instance with its address, version, health and last backup; after a failed one, the last good one too |
 | `ssh <name>` | Opens a session on its server |
-| `backup <name>` | Makes a backup now, and may download it |
-| `verify <name>` | Downloads the last backup, opens it and checks it |
+| `backup <name> [--download <directory> [--decrypt]]` | Makes a backup now, and may download it |
+| `verify <name>` | Downloads the last backup of each destination, opens it and checks it; an archived instance too |
 | `destroy <name> [--without-backup]` | Last backup, checked; then removes the server, or stops Tejente on one of your own |
 | `forget <name>` | Stops managing it and touches nothing on the server |
 | `unlock <name>` | Removes the lock of a run that died |
@@ -108,6 +108,48 @@ then are left as they are.
 **Shown once.** The password is read back from the `.env` of the server and the recovery key from `recovery.age`:
 neither is kept on the computer. Both are shown until the user answers that they are stored.
 
+## Checking a backup, and rebuilding from it
+
+- **What is checked**, the same for `verify`, `backup --download`, `destroy` and `create --from-backup`: the recovery
+  key of the folder opens the file, it holds exactly the five members of a backup, all regular files, every checksum
+  matches, the manifest has a known format, version and date, the copy of the database is one, and the copy of the
+  files has no link nor a path that leaves the vault. What is decrypted goes by pipes and is never written on the
+  computer, but by `--decrypt`, which says that the file holds the keys, gives it mode 600, never overwrites and
+  writes neither into the fleet folder nor into a Git work tree.
+- **A backup of another instance** is one that the recovery key does not open. The names that a store gives are only
+  taken when they have the form of a backup.
+- **`verify`** says each destination on its own and exits 1 if any fails: it cannot be listed or downloaded, it has no
+  backup, its last one does not pass the check, or it is more than 48 hours old, or dated in the future (more than 5
+  minutes), by its manifest or by its name.
+- **`create <name> --from-backup latest|<file>`** needs the record of the instance, in `instances/` or `archived/`: its
+  recovery key is what opens the backup, also for a file given by hand, and it is never replaced. `latest` is the
+  newest name in the destinations that answer, taken from any that has it whole; a destination that cannot be listed
+  is said. An older backup is never taken by itself. A backup of a newer release than the one `tejente-fleet`
+  installs is refused, saying which one is needed. All of this, and the old server, is looked at before anything is
+  made or written.
+- **The old server.** If its address still shows the host key that was kept, it stops. For a droplet the API is asked
+  too: with a droplet of the instance there, or its address on one, it stops, and with an API that does not answer it
+  stops as well. A droplet that DigitalOcean shows to be gone needs nothing more. In every other case its absence
+  cannot be proved (no answer, another host key, a server of one's own), so `the old server is gone` has to be typed
+  after reading what two instances at once do. It is looked at again just before restoring.
+- **Order.** The record says `restore: pending` from the moment the new server is recorded until the backup is on it,
+  and `restored` until the address and the backups are set. `list` and `create` say that the instance is not usable;
+  `create <name> --from-backup latest` goes on from where it stopped, and once restored `create <name>` is enough. The
+  installation before the restore has the domain and administrator e-mail of the record, a random password and
+  `provisional-until-restore` as OpenRouter key, none of them shown.
+- **What it restores over:** only an installation with that fixed key, or a restore that was cut
+  (`restore.unfinished`). With the `.env` of the backup it is restored already; with any other it stops. After the
+  restore the `.env` of the server has to be, byte for byte, that of the backup.
+- **On the server** the file arrives by the input of SSH, in a directory of mode 700 of `/opt/tejente` that goes at
+  the end, on failure and on a signal. Once the whole file is there, a lost connection does not stop the restore.
+- **After restoring:** another domain is set with `tejente config set TEJENTE_PUBLIC_URL` and `tejente restart`; the
+  old DNS record, the links already sent, the redirect address of sign-in with Google, the address in the MCP clients
+  and the domain of the mail are not changed, which is said. The nightly backups are set again for the same recovery
+  key. An archived record leaves `archived/` at the end.
+- **A lost droplet** is made again from its state: the reserved IP stays and moves to the new one. A restore on another
+  account takes no state with it; what is left in the old account of DigitalOcean is said.
+- **`destroy`** downloads the last backup from every destination and checks it before anything is removed.
+
 ## The server in DigitalOcean
 
 Two OpenTofu modules in `deploy/fleet/digitalocean/`, which travel with `tejente-fleet`, each with its own state:
@@ -132,7 +174,7 @@ DNS. Neither token reaches the process of the other. The modules are copied to a
 - **`destroy`** first checks that the recovery key in the folder opens with the fleet key and is the one the server
   encrypts for, shows what goes and what stays, and asks for the name. Only then it stops Tejente, so that nothing is
   written after the backup, makes the backup, asks every store (with the credential that reads) for that file and its
-  size, removes the DNS record and the server, and moves the record to `archived/`. If it fails or is cut while the
+  size, downloads and checks it, removes the DNS record and the server, and moves the record to `archived/`. If it fails or is cut while the
   droplet stays, it starts Tejente again, or says that it is stopped and how to start it: which is decided from what
   each OpenTofu did and from the droplets that DigitalOcean shows. When no answer comes, the droplet is taken as
   there. If all was removed when a signal arrives, it says so, and running `destroy` again archives the record.
@@ -234,4 +276,8 @@ made by hand or by `update`.
   access to the folder only to who administers the instances.
 - Whoever has root on a server can read its data, encrypted or not. A provider normally processes personal data for its
   clients, which their contract has to cover.
+- That an old server is gone cannot be proved for a server of one's own: it rests on what the user types. One that
+  is off and comes back later works beside the new one.
+- What was written after the last backup is lost with the server.
+- A restore with `--from-backup` is not tried with a real droplet, on macOS, nor with a timer of systemd.
 - `LICENSE` asks for a paid license per instance in some cases, and says how a provider may use the name.
