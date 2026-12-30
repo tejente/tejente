@@ -121,6 +121,30 @@ defmodule TejenteWeb.AskLiveTest do
     refute has_element?(view, "#answer [data-claim]")
   end
 
+  test "PF37 a question without a word that carries it still names the work of the claim found",
+       %{
+         conn: conn
+       } do
+    d = WebHelpers.deps("estudio")
+
+    %{claim_id: claim} =
+      WebHelpers.propose("estudio", "marta", "projects", "El ERP va los lunes.")
+
+    {:ok, _} =
+      Tejente.Knowledge.Work.Application.Create.run(d, "marta", %{
+        request_id: "explore-work-erp",
+        area: "projects",
+        title: "Order the mineral wool",
+        links: [%{type: :claim, id: claim}]
+      })
+
+    {:ok, view, _} = live(conn, "/n/estudio/explore")
+    ask(view, "El ERP va")
+    view |> element("#tab-works") |> render_click()
+
+    assert has_element?(view, "#answer", "Order the mineral wool")
+  end
+
   test "VF2 opening a question's address again does not ask it twice", %{conn: conn} do
     q = "How much mineral wool in zone B facades?"
     d = WebHelpers.deps("estudio")

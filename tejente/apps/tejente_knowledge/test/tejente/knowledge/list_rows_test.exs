@@ -5,8 +5,10 @@ defmodule Tejente.Knowledge.ListRowsTest do
 
   alias Tejente.Knowledge.Documents.Application.{ListDocuments, PendingDocuments}
   alias Tejente.Knowledge.Documents.Domain.{Document, DocumentRow}
+  alias Tejente.Knowledge.Search.Application.Search
   alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Test.ListsWorld, as: World
+  alias Tejente.Knowledge.Work.Application.Create, as: CreateWork
 
   @now World.now()
   @names ~w(marta pedro ana role:partner role:site-manager)
@@ -88,6 +90,23 @@ defmodule Tejente.Knowledge.ListRowsTest do
       assert Document.pending?(row, viewer, key) == Document.pending?(document, viewer, key)
       assert Document.next_share_end(row, @now) == Document.next_share_end(document, @now)
     end
+  end
+
+  test "PF37 a question with no significant word gives the title of the work of a claim found" do
+    w = Fixture.setup()
+    claim = Fixture.active_claim(w, area: "projects", text: "El ERP va los lunes.")
+
+    {:ok, %{work_id: work}} =
+      CreateWork.run(w.d, "marta", %{
+        request_id: "work-erp",
+        area: "projects",
+        title: "Call the supplier",
+        links: [%{type: :claim, id: claim}]
+      })
+
+    {:ok, result} = Search.run(w.d, "marta", %{question: "El ERP va"}, %{related: true})
+
+    assert [%{id: ^work, title: "Call the supplier"}] = result.related.works
   end
 
   test "PF35 the documents waiting are as many as the list of the unread for every member and key" do
@@ -221,7 +240,7 @@ defmodule Tejente.Knowledge.ListRowsPostgresTest do
             do: s.num_rows
 
       # the works of the page, or those its cases stand on; never one read for each
-      assert length(of_works) <= 1 and Enum.sum(of_works) <= 20
+      assert length(of_works) == 1 and Enum.sum(of_works) <= 20
     end
   end
 
