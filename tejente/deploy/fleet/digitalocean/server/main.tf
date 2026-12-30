@@ -73,6 +73,12 @@ variable "droplet_backups" {
   default = true
 }
 
+# tags besides those of the instance: the test with a real droplet knows its own by one
+variable "extra_tags" {
+  type    = list(string)
+  default = []
+}
+
 # no secret goes here: whoever reaches the metadata of the droplet reads it
 variable "user_data" {
   type    = string
@@ -96,7 +102,7 @@ resource "digitalocean_droplet" "server" {
   user_data  = var.user_data
   monitoring = true
   backups    = var.droplet_backups
-  tags       = ["tejente-fleet", var.name]
+  tags       = concat(["tejente-fleet", var.name], var.extra_tags)
 
   # changing any of these would make the droplet again, and its data would be lost
   lifecycle {

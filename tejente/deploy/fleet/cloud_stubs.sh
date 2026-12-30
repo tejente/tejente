@@ -55,6 +55,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+case "$url" in
+  https://*.example.org/health-check)
+    [ ! -f "$cloud/bad_certificate" ] || { echo "curl: (60) SSL certificate problem" >&2; exit 60; }
+    exit 0
+    ;;
+esac
 case "$url" in "$api"/v2/*) ;; *) echo "REAL ADDRESS: $url" >>"$cloud/leaked"; echo "curl: (7) refused" >&2; exit 7 ;; esac
 path="${url#"$api"}"
 answer() { printf '%s\n%s' "$2" "$1"; exit 0; }
@@ -68,7 +74,25 @@ echo "$method $path $who" >>"$cloud/requests"
 list() { # <key> <directory>: the JSON files of the directory
   cat "$2"/* 2>/dev/null | jq -cs --arg key "$1" '{($key): ., links: {}}'
 }
+# removal by the API, which only droplet_test.sh does
+removed() { # <directory> <name of the file>
+  [ ! -f "$cloud/fail_delete" ] || answer 500 '{"message":"Server Error"}'
+  [ -f "$cloud/$1/$2" ] || answer 404 '{}'
+  mv "$cloud/$1/$2" "$cloud/gone/$1-$2"
+  answer 204 ''
+}
 case "$method $path" in
+  "DELETE /v2/droplets/"*) removed droplets "${path##*/}" ;;
+  "DELETE /v2/reserved_ips/"*) removed ips "${path##*/}" ;;
+  "DELETE /v2/firewalls/"*) removed firewalls "${path##*/}" ;;
+  "DELETE /v2/domains/"*"/records/"*) removed records "${path##*/}" ;;
+  "DELETE /v2/account/keys/"*)
+    [ ! -f "$cloud/fail_delete" ] || answer 500 '{"message":"Server Error"}'
+    jq -c --arg print "${path##*/}" 'select(.fingerprint != $print)' "$cloud/keys" >"$cloud/keys.new"
+    mv "$cloud/keys.new" "$cloud/keys"
+    answer 204 ''
+    ;;
+  "GET /v2/domains/"*"/records?type=A&per_page="*) answer 200 "$(list domain_records "$cloud/records")" ;;
   "GET /v2/sizes"*)
     [ ! -f "$cloud/no_sizes" ] || answer 500 '{"message":"Server Error"}'
     price=24
@@ -218,7 +242,7 @@ case "$action" in
     for address in $wanted; do
       before="$(printf '%s' "$kept" | jq -c --arg a "$address" '.[$a] // null')"
       after="$(jq -c --arg a "$address" '
-        if ($a | test("droplet")) then {name: .name, size: .size, backups: .droplet_backups, tags: ["tejente-fleet", .name]}
+        if ($a | test("droplet")) then {name: .name, size: .size, backups: .droplet_backups, tags: (["tejente-fleet", .name] + (.extra_tags // []))}
         elif ($a | test("firewall")) then {name: ("tejente-" + .name)}
         elif ($a | test("record")) then {domain: .domain, name: .record, value: .address}
         else {region: .region} end' "$vars")"
@@ -354,10 +378,11 @@ pin() { # <variable> <file>
   cp "$CLOUD_CMD/next" "$CLOUD_CMD/tejente-fleet"
 }
 UPPER_ARCH="$(printf '%s' "$HOST_ARCH" | tr '[:lower:]' '[:upper:]')"
-pin "TOFU_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$CLOUD_BIN/tofu"
-pin "RCLONE_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$CLOUD_BIN/rclone"
-cp "$CLOUD_BIN/tofu" "$CLOUD_CACHE/tejente-fleet/bin/tofu-$(pin_of TOFU_VERSION)-linux-$HOST_ARCH"
-cp "$CLOUD_BIN/rclone" "$CLOUD_CACHE/tejente-fleet/bin/rclone-$(pin_of RCLONE_VERSION)-linux-$HOST_ARCH"
+UPPER_OS="$(printf '%s' "$HOST_OS" | tr '[:lower:]' '[:upper:]')"
+pin "TOFU_${UPPER_OS}_${UPPER_ARCH}_BINARY_SHA256" "$CLOUD_BIN/tofu"
+pin "RCLONE_${UPPER_OS}_${UPPER_ARCH}_BINARY_SHA256" "$CLOUD_BIN/rclone"
+cp "$CLOUD_BIN/tofu" "$CLOUD_CACHE/tejente-fleet/bin/tofu-$(pin_of TOFU_VERSION)-$HOST_OS-$HOST_ARCH"
+cp "$CLOUD_BIN/rclone" "$CLOUD_CACHE/tejente-fleet/bin/rclone-$(pin_of RCLONE_VERSION)-$HOST_OS-$HOST_ARCH"
 # `curl` of the cloud stands in for the API, and no other call of curl is made: the programs are in the cache
 mkdir "$CLOUD_BIN/path"
 cp "$CLOUD_BIN/curl" "$CLOUD_BIN/path/curl"
@@ -418,5 +443,5 @@ states() { # <name>: which of its states were pushed, encrypted
 
 # the real `age` in the cache of the computers that use the stand-ins
 for tool in age age-keygen; do
-  cp "$WORK/age/$tool" "$CLOUD_CACHE/tejente-fleet/bin/$tool-$AGE_VERSION-linux-$HOST_ARCH"
+  cp "$WORK/age/$tool" "$CLOUD_CACHE/tejente-fleet/bin/$tool-$AGE_VERSION-$HOST_OS-$HOST_ARCH"
 done

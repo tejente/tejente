@@ -13,7 +13,7 @@ SSH_BIN="$WORK/ssh_bin"
 HOSTS="$WORK/hosts"
 mkdir -p "$SSH_BIN" "$HOSTS"
 
-printf '#!/bin/sh\nhosts="%s"\nargv="%s"\n' "$HOSTS" "$ARGV" >"$SSH_BIN/ssh"
+printf '#!/bin/sh\nhosts="%s"\nargv="%s"\ngnu="%s"\n' "$HOSTS" "$ARGV" "${FLEET_TEST_SERVER_PATH:-}" >"$SSH_BIN/ssh"
 cat >>"$SSH_BIN/ssh" <<'STUB'
 printf 'ssh %s\n' "$*" >>"$argv"
 port=22 login="" known="" strict=""
@@ -78,7 +78,7 @@ if [ "$cut" = half ]; then
   mv "$server/half" "$server/script"
 fi
 status=0
-path="$server/bin:/usr/bin:/bin"
+path="$server/bin:${gnu:+$gnu:}/usr/bin:/bin"
 # a server where Docker is not installed: nothing of this machine may answer in its place
 [ ! -f "$server/state/nodocker" ] || path="$server/bin"
 # the scripts that are a command read their data from the input of ssh
@@ -244,7 +244,7 @@ STUB
 new_server() {
   S="$WORK/servers/$1"
   mkdir -p "$S/state" "$S/bin" "$S/opt" "$S/usr" "$S/etc" "$S/tmp"
-  tool_path "$S/bin"
+  TOOL_PATH_FROM="${FLEET_TEST_SERVER_PATH:+$FLEET_TEST_SERVER_PATH:}/usr/bin:/bin" tool_path "$S/bin"
   local host="${2%:*}" port=22
   case "$2" in *:*) port="${2##*:}" ;; esac
   [ "$host" != "$2" ] || host="$2"

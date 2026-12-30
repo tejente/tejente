@@ -9,6 +9,12 @@
 # The only download: the archive of `age` of this machine (about 20 MB), from its release, once, so that the
 # fleet keys of the test are real ones. It is checked against the checksum written in tejente-fleet. With
 # FLEET_TEST_ARCHIVES=<directory that holds it> nothing is downloaded.
+# The shells are those of FLEET_TEST_SHELLS, separated by "|" (by default dash and `bash --posix`; on macOS its own
+# /bin/sh). Parts run FLEET_TEST_JOBS at a time (by default twice the processors).
+#
+# On macOS, which this was never run on, the tests themselves need GNU tools on the PATH (bash 4 or later,
+# coreutils, findutils, sed, tar and grep), and the stand-in of a server, which is a Linux one, takes them from
+# FLEET_TEST_SERVER_PATH. What tejente-fleet runs there is still what macOS has.
 # The code and the values given to the shell under test are literal on purpose.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -21,7 +27,13 @@ trap 'rm -rf "${OWN:?}"' EXIT
 pin_of() { sed -n "s/^$1=//p" "$SCRIPT"; }
 AGE_VERSION="$(pin_of AGE_VERSION)"
 case "$(uname -m)" in x86_64 | amd64) HOST_ARCH=amd64 ;; *) HOST_ARCH=arm64 ;; esac
-HOST_ARCHIVE="age-$AGE_VERSION-linux-$HOST_ARCH.tar.gz"
+case "$(uname -s)" in Darwin) HOST_OS=darwin ;; *) HOST_OS=linux ;; esac
+HOST_ARCHIVE="age-$AGE_VERSION-$HOST_OS-$HOST_ARCH.tar.gz"
+if [ "$HOST_OS" = darwin ] && ! { command -v timeout >/dev/null && command -v sha256sum >/dev/null &&
+  date -d now >/dev/null 2>&1 && [ "${BASH_VERSINFO[0]}" -ge 4 ]; }; then
+  echo "FAIL on macOS these tests need GNU tools and bash 4 on the PATH: see the head of this file"
+  exit 1
+fi
 
 if [ -z "${SHELL_UNDER_TEST:-}" ]; then
   [ -f "$SCRIPT" ] || { echo "FAIL there is no $SCRIPT"; exit 1; }
@@ -34,17 +46,28 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
       "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/$HOST_ARCHIVE"
   fi
   status=0 pids=()
-  for shell in dash bash; do
-    for part in base safety recovery create corrections cloud destroy billing removal backup restore; do
-      under="$shell"
-      [ "$shell" != bash ] || under="bash --posix"
-      SHELL_UNDER_TEST="$under" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
-        >"$OWN/$shell-$part.log" 2>&1 &
+  default_shells="dash|bash --posix"
+  [ "$HOST_OS" != darwin ] || default_shells=/bin/sh
+  IFS='|' read -r -a shells <<<"${FLEET_TEST_SHELLS:-$default_shells}"
+  shell_names=()
+  # A few parts at once and not all: with all of them together each takes as long as the whole run, which is what
+  # its `timeout` counts, and they are slower in all. First those that mostly wait
+  jobs_at_once="${FLEET_TEST_JOBS:-$(($(getconf _NPROCESSORS_ONLN) * 2))}"
+  for under in "${shells[@]}"; do
+    shell="${under%% *}"
+    shell="${shell##*/}"
+    shell_names+=("$shell")
+  done
+  for part in safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore; do
+    for i in "${!shells[@]}"; do
+      while [ "$(jobs -rp | wc -l)" -ge "$jobs_at_once" ]; do sleep 0.2; done
+      SHELL_UNDER_TEST="${shells[i]}" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
+        >"$OWN/${shell_names[i]}-$part.log" 2>&1 &
       pids+=($!)
     done
   done
   for pid in "${pids[@]}"; do wait "$pid" || status=1; done
-  for shell in dash bash; do
+  for shell in "${shell_names[@]}"; do
     cat "$OWN/$shell"-*.log >"$OWN/$shell.log"
     grep -v '^ok ' "$OWN/$shell.log" || true
     echo "== with $shell: $(grep -c '^ok ' "$OWN/$shell.log" || true) ok, $(grep -c '^FAIL ' "$OWN/$shell.log" || true) FAIL"
@@ -71,7 +94,7 @@ printf '[user]\n\tname = Test Harness\n\temail = harness@example.invalid\n[init]
 tool_path "$BIN"
 shim() { # <directory> <tool>: records its arguments and runs the one of the system
   local real
-  real="$(PATH=/usr/bin:/bin command -v "$2")"
+  real="$(PATH=/usr/bin:/bin command -v "$2")" || return 0
   printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\nexec "%s" "$@"\n' "$2" "$ARGV" "$real" >"$1/$2"
   chmod +x "$1/$2"
 }
@@ -291,6 +314,70 @@ check "help" "$STATUS" 0
 for word in init create list ssh forget unlock version; do contains "  names $word" "$OUT" "$word"; done
 run a "$EMPTY" '' nonsense
 check "an unknown command fails" "$STATUS" 1
+uname_stub "$WORK/darwin" Darwin arm64
+WITH_PATH="$WORK/darwin" run a "$EMPTY" '' version
+contains "FL3 on macOS it warns that it was not tried there" "$OUT" "was not tried on macOS"
+contains "  and goes on" "$STATUS:$OUT" "tejente-fleet dev"
+run a "$EMPTY" '' version
+[ "$HOST_OS" != linux ] || check "  and on Linux it does not warn" "$(grep -c macOS <<<"$OUT" || true)" 0
+
+# FL4: the guide against `help`. A command is what is written as code: a line of a block, or between back quotes
+guide_against_help() { # <guide> <file with the output of help>: the differences, one a line
+  python3 -I - "$1" "$2" <<'PY'
+import re, sys
+
+guide, told = (open(path, encoding="utf-8").read() for path in sys.argv[1:3])
+helped, command = {}, None
+for line in told.splitlines():
+    found = re.match(r"  tejente-fleet (\S+)(.*)", line)
+    if found:
+        command = found[1]
+        helped[command] = set(re.findall(r"--[a-z-]+", found[2]))
+    elif command and line.startswith("   "):
+        helped[command] |= set(re.findall(r"--[a-z-]+", line))
+    else:
+        command = None
+
+code, block = [], False
+for line in guide.replace("\\\n", " ").splitlines():
+    if line.lstrip().startswith("```"):
+        block = not block
+    elif block:
+        code.append(line)
+    else:
+        code += re.findall(r"`([^`]+)`", line)
+
+used = {}
+for piece in code:
+    found = re.search(r"(?:^|\s)tejente-fleet +([a-z<][^ ]*)(.*)", piece.split(" #")[0])
+    if found and not found[1].startswith("<"):
+        used.setdefault(found[1], set()).update(re.findall(r"--[a-z-]+", found[2]))
+
+for command in sorted(used):
+    if command not in helped:
+        print(f"the guide names the command {command}, which help does not list")
+    else:
+        for option in sorted(used[command] - helped[command]):
+            print(f"the guide gives {command} the option {option}, which help does not list")
+for command in sorted(helped):
+    if command not in used:
+        print(f"the guide does not show the command {command}")
+    else:
+        for option in sorted(helped[command] - used[command]):
+            print(f"the guide does not show the option {option} of {command}")
+PY
+}
+run a "$EMPTY" '' help
+printf '%s\n' "$OUT" >"$WORK/help"
+printf '%s\n' 'Run `tejente-fleet nope` or `tejente-fleet list --all`.' '```bash' 'tejente-fleet version' '```' >"$WORK/wrong.md"
+wrong="$(guide_against_help "$WORK/wrong.md" "$WORK/help")"
+contains "FL4 the comparison finds a command that help does not list" "$wrong" "the command nope"
+contains "  an option it does not list" "$wrong" "the option --all"
+contains "  a command the guide does not show" "$wrong" "does not show the command destroy"
+printf '%s\n' '`tejente-fleet destroy acme`' >"$WORK/wrong.md"
+contains "  and an option" "$(guide_against_help "$WORK/wrong.md" "$WORK/help")" "does not show the option --without-backup of destroy"
+check "FL4 every command and option of docs/FLEET.md is in help, and every one of help is in the guide" \
+  "$(guide_against_help "$FLEET_DIR/../../docs/FLEET.md" "$WORK/help" 2>&1)" ""
 mkdir "$WORK/bare_path"
 for tool in sh awk cat sed uname tr; do cp "$BIN/$tool" "$WORK/bare_path/" 2>/dev/null || shim "$WORK/bare_path" "$tool"; done
 BIN_WAS="$BIN"
@@ -1062,7 +1149,7 @@ recovery "$WORK/fake.age"
 check "  nor after the end of an armored one" "$OUT" no
 
 computer dl
-cached="$WORK/dl/cache/tejente-fleet/bin/age-$AGE_VERSION-linux-amd64"
+cached="$WORK/dl/cache/tejente-fleet/bin/age-$AGE_VERSION-$HOST_OS-$HOST_ARCH"
 mkdir -p "${cached%/*}" "$WORK/nocurl"
 printf 'a copy that another run may have just verified' >"$cached"
 printf '#!/bin/sh\nexit 22\n' >"$WORK/nocurl/curl"
@@ -1475,7 +1562,7 @@ fi
 
 # ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
 
-case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | real)
+case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | rebuild | droplet | real)
 # shellcheck source-path=SCRIPTDIR source=server_stubs.sh
 . "$FLEET_DIR/server_stubs.sh"
 mkdir "$WORK/age"
@@ -1712,7 +1799,7 @@ check "the user goes on" "$STATUS:$(field_of front step)" 0:done
 
 echo "== ssh and list"
 run c "$F" '' ssh shop
-check "ssh opens a session on its server" "$STATUS:$OUT" "0:SESSION admin@192.0.2.10"
+check "ssh opens a session on its server" "$STATUS:$(tail -n 1 <<<"$OUT")" "0:SESSION admin@192.0.2.10"
 run c "$F" '' ssh ghost
 check "  not of an instance that is not there" "$STATUS" 1
 run c "$F" '' list
@@ -1937,7 +2024,7 @@ fi
 
 # ── create and destroy in DigitalOcean (SPRINT-172) ─────────────────────────────────────────────
 
-case "$PART" in (cloud | destroy | billing | removal | backup | restore) with_cloud=yes ;; (*) with_cloud="" ;; esac
+case "$PART" in (cloud | destroy | billing | removal | backup | restore | rebuild | droplet) with_cloud=yes ;; (*) with_cloud="" ;; esac
 if [ -n "$with_cloud" ]; then
 # shellcheck source-path=SCRIPTDIR source=cloud_stubs.sh
 . "$FLEET_DIR/cloud_stubs.sh"
@@ -2334,6 +2421,7 @@ fi
 
 if [ "$PART" = billing ] || [ "$PART" = removal ]; then
 shim "$SSH_BIN" setsid
+[ -e "$SSH_BIN/setsid" ] || shim "$SSH_BIN" perl
 # instance <cloud> <computer> <server> [run create]: a fleet with a server for shop
 instance() {
   new_cloud "$1"
@@ -2729,7 +2817,7 @@ fi
 
 # ── backups: made, verified, and rebuilt from (SPRINT-173) ───────────────────────────────────────
 
-if [ "$PART" = backup ] || [ "$PART" = restore ]; then
+if [ "$PART" = backup ] || [ "$PART" = restore ] || [ "$PART" = rebuild ]; then
 USE_SCRIPT="$CLOUD_CMD/tejente-fleet" CACHE="$CLOUD_CACHE" WITH_PATH="$CLOUD_BIN/path:$SSH_BIN"
 CT="$WORK/computer_tmp"
 mkdir "$CT"
@@ -3000,7 +3088,7 @@ check "an archived instance can be verified" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
 fi
 
-if [ "$PART" = restore ]; then
+if [ "$PART" = restore ] || [ "$PART" = rebuild ]; then
 # the computer and the store as they were after the first `create`
 mkdir "$WORK/saved"
 cp -a "$F" "$WORK/saved/fleet"
@@ -3041,7 +3129,21 @@ untouched() { # <what>
     1:same:0
   nothing_left_here "$1"
 }
+not_usable() {
+  check "  it fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+  contains "  saying that the instance is not usable" "$OUT" "not usable"
+  contains "  and how to go on" "$OUT" "create shop --from-backup latest"
+  nothing_left_here "stopped"
+}
+finishes() { # <what> [restores]
+  from latest "$(again)"
+  check "$1: run again it restores" "$STATUS:$(restores):$(field_of shop step):$(field_of shop restore)" "0:${2:-1}:done:"
+  [ "$STATUS" = 0 ] || echo "$OUT"
+  check "  with the .env of the backup and nothing left" "$(sum "$NEW/opt/.env"):$(clean_server_of "$NEW")" "$(sum "$ONE/opt/.env"):0"
+}
+fi
 
+if [ "$PART" = restore ]; then
 echo "== with the old server answering, or a backup that is not to be restored, nothing changes"
 lost two 192.0.2.31
 rm "$ONE/state/down"
@@ -3135,18 +3237,6 @@ contains "  saying what is not changed" "$OUT" "Not changed by this"
 
 echo "== stopped at any moment, and run again"
 # stopped <name> <address>: a restore that was stopped by what the caller set on $NEW before `from`
-not_usable() {
-  check "  it fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
-  contains "  saying that the instance is not usable" "$OUT" "not usable"
-  contains "  and how to go on" "$OUT" "create shop --from-backup latest"
-  nothing_left_here "stopped"
-}
-finishes() { # <what> [restores]
-  from latest "$(again)"
-  check "$1: run again it restores" "$STATUS:$(restores):$(field_of shop step):$(field_of shop restore)" "0:${2:-1}:done:"
-  [ "$STATUS" = 0 ] || echo "$OUT"
-  check "  with the .env of the backup and nothing left" "$(sum "$NEW/opt/.env"):$(clean_server_of "$NEW")" "$(sum "$ONE/opt/.env"):0"
-}
 lost a1 192.0.2.41
 touch "$NEW/state/fail_start"
 from latest "$(restore_answers 192.0.2.41)"
@@ -3212,6 +3302,10 @@ from latest "$(again)"
 check "the old server came back between two runs: it stops" "$([ "$STATUS" != 0 ] && echo stopped):$(restores)" stopped:0
 contains "  saying so" "$OUT" "still answers"
 
+fi
+
+# the second half of the restores, apart so that neither is much longer than the other parts
+if [ "$PART" = rebuild ]; then
 echo "== a signal while it restores"
 for signal in INT TERM HUP QUIT; do
   lost "s$signal" "192.0.2.$((60 + ${#signal}))"
@@ -3443,7 +3537,8 @@ SECRETS+=("$SERVER_TOKEN" "$DNS_TOKEN")
 mkdir "$WORK/real_path"
 shim "$WORK/real_path" curl
 shim "$WORK/real_path" setsid
-cp "${FLEET_TEST_TOFU:?}" "$CLOUD_CACHE/tejente-fleet/bin/tofu-$(pin_of TOFU_VERSION)-linux-$HOST_ARCH"
+[ -e "$WORK/real_path/setsid" ] || shim "$WORK/real_path" perl
+cp "${FLEET_TEST_TOFU:?}" "$CLOUD_CACHE/tejente-fleet/bin/tofu-$(pin_of TOFU_VERSION)-$HOST_OS-$HOST_ARCH"
 pin "TOFU_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$FLEET_TEST_TOFU"
 new_cloud real
 python3 -I "$FLEET_DIR/fake_digitalocean.py" "$CLOUD" "$SERVER_TOKEN" "$DNS_TOKEN" >"$WORK/api.log" 2>&1 &
@@ -3654,6 +3749,159 @@ check "with that confirmation the address and firewall it left are removed" \
 [ "$STATUS" = 0 ] || echo "$OUT"
 
 USE_SCRIPT="$SCRIPT" CACHE="" WITH_PATH="" EXTRA=()
+fi
+
+# ── the test with a real droplet, against the stand-ins (SPRINT-174) ────────────────────────────
+
+if [ "$PART" = droplet ]; then
+echo "== droplet_test.sh, against the stand-ins"
+NAME=fleet-test-0001
+DT_FLEET="$WORK/dt_fleet"
+printf '#!/bin/sh\nexec %s "%s" "$@"\n' "${SHELL_WORDS[*]}" "$CLOUD_CMD/tejente-fleet" >"$DT_FLEET"
+chmod +x "$DT_FLEET"
+BASH_BIN="$(command -v bash)"
+computer dt
+# a cloud of its own with a server for the instance, and a store
+new_test_cloud() { # <name>
+  new_cloud "$1"
+  new_droplet_server "$1" "$NAME.example.org"
+  mkdir -p "$CLOUD/store"
+  echo "$CLOUD/store" >"$S/state/store"
+  RUNS="$WORK/runs_$1"
+}
+# droplet_env: sets E to what droplet_test.sh gets
+droplet_env() {
+  E=(PATH="$CLOUD_BIN/path:$SSH_BIN:$BIN" HOME="$WORK/dt/home" TMPDIR="$WORK" GIT_CONFIG_SYSTEM=/dev/null
+    GIT_CONFIG_GLOBAL="$WORK/dt/home/.gitconfig" GIT_TERMINAL_PROMPT=0 TEJENTE_FLEET_DIGITALOCEAN_API="$CLOUD_API"
+    TEJENTE_FLEET_SSH_WAIT_SECONDS=0 DROPLET_TEST_DIR="$RUNS" DROPLET_TEST_FLEET="$DT_FLEET"
+    DROPLET_TEST_CACHE="$CLOUD_CACHE" DROPLET_TEST_RELEASE="$RELEASE" DROPLET_TEST_NAME="$NAME"
+    DROPLET_TEST_CERTIFICATE_TRIES=1 DROPLET_TEST_CERTIFICATE_WAIT=0
+    DROPLET_TEST_TOKEN="$SERVER_TOKEN" DROPLET_TEST_TOKEN_DNS="$DNS_TOKEN" DROPLET_TEST_DOMAIN=example.org
+    DROPLET_TEST_BUCKET=backups DROPLET_TEST_ENDPOINT=https://s3.example.org DROPLET_TEST_PREFIX=copies
+    DROPLET_TEST_WRITE_KEY_ID="$WRITE_ID" DROPLET_TEST_WRITE_SECRET="$WRITE_SECRET"
+    DROPLET_TEST_READ_KEY_ID="$READ_ID" DROPLET_TEST_READ_SECRET="$READ_SECRET")
+}
+droplet_test() { # <input> [arguments]: sets OUT and STATUS
+  local input="$1"
+  shift
+  droplet_env
+  STATUS=0
+  OUT="$(cd "$WORK" && printf '%s' "$input" | timeout 200 env -i "${E[@]}" ${DT_EXTRA[@]+"${DT_EXTRA[@]}"} \
+    "$BASH_BIN" "$FLEET_DIR/droplet_test.sh" "$@" 2>&1)" || STATUS=$?
+  printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+}
+DT_EXTRA=()
+# spend; domain, e-mail, key, who stores, create it, host key, stored; signed in
+all_answers() { printf '%s\n' spend '' "$EMAIL" "$OR_KEY" backblaze y y yes yes; }
+report() { cat "$RUNS/$NAME/report.md" 2>/dev/null; }
+in_cloud() { printf '%s:%s:%s:%s:%s' "$(many droplets)" "$(many ips)" "$(many firewalls)" "$(many records)" "$(wc -l <"$CLOUD/keys" | tr -d ' ')"; }
+
+new_test_cloud no
+droplet_test $'no\n'
+check "without 'spend' nothing is made" "$STATUS:$(in_cloud):$(grep -c -v '^GET ' "$CLOUD/requests" || true)" 1:0:0:0:0:0:0
+contains "FL6 it shows the price before it asks" "$OUT" "24 USD a month"
+check "  and no directory of a run" "$([ -e "$RUNS" ] || echo none)" none
+DT_EXTRA=(CI=true)
+: >"$CLOUD/requests"
+droplet_test "$(all_answers)"$'\n'
+check "in CI it does not run at all" "$STATUS:$(wc -l <"$CLOUD/requests" | tr -d ' ')" 1:0
+DT_EXTRA=()
+
+new_test_cloud whole
+droplet_test "$(all_answers)"$'\n'
+check "FL6 the whole test passes" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  and nothing is left, the SSH key neither" "$(in_cloud)" 0:0:0:0:0
+check "  the droplet had the tag of the tests" \
+  "$(cat "$CLOUD"/gone/droplets-* | jq -r '.tags | index("fleet-test") != null')" true
+for line in 'init | ok' 'create | ok' 'valid certificate (checked by curl) | ok' 'sign-in (confirmed by the person) | ok' \
+  'backup | ok' 'verify | ok' 'destroy, with a last backup checked | ok' 'nothing of the run is left | ok' \
+  'no droplet with the tag fleet-test | ok'; do
+  contains "  the report has '$line'" "$(report)" "| $line |"
+done
+contains "  and the commit" "$(report)" "Commit: $(git -C "$FLEET_DIR" rev-parse HEAD)"
+contains "  and the version" "$(report)" "Tejente installed: v9.9.9"
+found=""
+for secret in "$SERVER_TOKEN" "$DNS_TOKEN" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" "$OR_KEY" \
+  AGE-SECRET-KEY- "$(password_of "$S")"; do
+  ! grep -qF -- "$secret" "$RUNS/$NAME/report.md" || found="$found x"
+done
+check "  and no secret" "$found" ""
+check "  nothing of the computer's own SSH" "$([ -e "$WORK/dt/home/.ssh" ] || echo none)" none
+
+new_test_cloud half
+: >"$CLOUD/fail_after_droplet"
+droplet_test "$(all_answers)"$'\n'
+check "FL6 a failure halfway: it fails" "$STATUS" 1
+check "  and removes what it made" "$(in_cloud)" 0:0:0:0:0
+[ "$(in_cloud)" = 0:0:0:0:0 ] || echo "$OUT"
+contains "  saying in the report where it failed" "$(report)" "| create | FAILED |"
+contains "  and that nothing is left" "$(report)" "| nothing of the run is left | ok |"
+
+new_test_cloud certificate
+: >"$CLOUD/bad_certificate"
+droplet_test "$(all_answers)"$'\n'
+check "without a valid certificate it fails, and removes all" "$STATUS:$(in_cloud)" 1:0:0:0:0:0
+contains "  saying so" "$(report)" "| valid certificate | FAILED |"
+
+new_test_cloud stuck
+: >"$CLOUD/fail_after_droplet"
+: >"$CLOUD/fail_keeping_droplet"
+: >"$CLOUD/fail_delete"
+droplet_test "$(all_answers)"$'\n'
+check "FL6 a removal that fails: it fails" "$STATUS" 1
+contains "  saying loudly that it still costs money" "$OUT" "IT STILL COSTS MONEY"
+contains "  what is left" "$OUT" "$NAME"
+contains "  in the report too" "$(report)" "FAILED: it still costs money"
+check "  and keeps the states that remove it" "$([ -f "$RUNS/$NAME/fleet/instances/$NAME/server.tfstate" ] && echo kept)" kept
+check "  the droplet is there" "$(many droplets)" 1
+
+# what is of somebody else, which --clean does not touch
+printf '{"id":"77","name":"acme","tags":["tejente-fleet","acme"]}\n' >"$CLOUD/droplets/77"
+printf '{"id":"88","name":"tejente-acme"}\n' >"$CLOUD/firewalls/88"
+printf '{"id":"99","domain":"example.org","name":"www","value":"192.0.2.9"}\n' >"$CLOUD/records/99"
+printf '{"id":"192.0.2.9","ip_address":"192.0.2.9","region":"fra1","droplet_id":null}\n' >"$CLOUD/ips/192.0.2.9"
+echo '{"name":"tejente-fleet acme 0","fingerprint":"aa:bb"}' >>"$CLOUD/keys"
+before="$(many droplets):$(many ips):$(many firewalls):$(many records):$(wc -l <"$CLOUD/keys" | tr -d ' ')"
+droplet_test $'no\n' --clean
+check "FL6 --clean lists and asks, and 'no' removes nothing" \
+  "$STATUS:$(many droplets):$(many ips):$(many firewalls):$(many records):$(wc -l <"$CLOUD/keys" | tr -d ' ')" "1:$before"
+contains "  listing the droplet of the test" "$OUT" "droplet"
+contains "  by its name" "$OUT" "$NAME"
+lacks "  and not the one of somebody else" "$OUT" " acme"
+rm "$CLOUD/fail_delete"
+droplet_test $'remove\n' --clean
+check "  with 'remove' it takes what a test left, and only that" "$STATUS:$(in_cloud)" 0:1:1:1:1:1
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  which is what is of others" \
+  "$(cd "$CLOUD" && [ -f droplets/77 ] && [ -f ips/192.0.2.9 ] && [ -f firewalls/88 ] && [ -f records/99 ] && echo theirs)" theirs
+contains "  an address that may be of anybody is said, not removed" "$OUT" "not known to be of a test: 192.0.2.9"
+droplet_test '' --clean
+check "  run again, nothing of a test is left" "$STATUS" 0
+contains "  saying so" "$OUT" "Nothing of a test is left"
+: >"$CLOUD/outage"
+droplet_test '' --clean
+check "with an API that does not answer, it does not say that nothing is left" "$STATUS" 1
+rm "$CLOUD/outage"
+
+echo "== a signal while the droplet is made"
+new_test_cloud signal
+: >"$CLOUD/slow"
+droplet_env
+all_answers >"$WORK/answers_file"
+( cd "$WORK" && exec env -i "${E[@]}" "$BASH_BIN" "$FLEET_DIR/droplet_test.sh" <"$WORK/answers_file" >"$WORK/signal.log" 2>&1 ) &
+pid=$!
+for _ in $(seq 600); do
+  [ ! -e "$CLOUD/in_apply" ] || break
+  sleep 0.1
+done
+kill -TERM "$pid"
+STATUS=0
+wait "$pid" || STATUS=$?
+cat "$WORK/signal.log" >>"$ALL_OUTPUT"
+check "a signal: it fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+check "  after removing what was made" "$(in_cloud)" 0:0:0:0:0
+[ "$(in_cloud)" = 0:0:0:0:0 ] || cat "$WORK/signal.log"
 fi
 
 echo "== no secret anywhere it should not be"

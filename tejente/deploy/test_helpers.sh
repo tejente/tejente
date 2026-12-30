@@ -15,14 +15,15 @@ lacks() {
   case "$2" in *"$3"*) echo "FAIL $1: found '$3'"; failed=1 ;; *) echo "ok   $1" ;; esac
 }
 
-# tool_path <directory>: shims of the real tools, which log their arguments to <directory>/../argv
+# tool_path <directory>: shims of the real tools, which log their arguments to <directory>/../argv. They are those
+# of the system, or the ones that TOOL_PATH_FROM finds first
 tool_path() {
   local bin="$1" tool real
   mkdir -p "$bin"
   for tool in awk base64 cat chmod cmp cp cut date dirname env find flock grep head id install ln ls mkdir mktemp mv od \
     readlink rm rmdir sed sh sha256sum sleep sort stat stty tail tar tee touch tr uname wc df grep uniq; do
     # only the tools of the system: a wrapper found on the PATH of the test could call the shim back
-    real="$(PATH=/usr/bin:/bin command -v "$tool")" || continue
+    real="$(PATH="${TOOL_PATH_FROM:-/usr/bin:/bin}" command -v "$tool")" || continue
     printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\nexec "%s" "$@"\n' "$tool" "$bin/../argv" "$real" >"$bin/$tool"
     chmod +x "$bin/$tool"
   done

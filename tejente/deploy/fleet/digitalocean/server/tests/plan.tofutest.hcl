@@ -92,3 +92,13 @@ run "no_key" {
 
   expect_failures = [var.ssh_keys]
 }
+
+run "tags_of_a_test_with_a_real_droplet" {
+  variables {
+    extra_tags = ["fleet-test"]
+  }
+  assert {
+    condition     = digitalocean_droplet.server.tags == toset(["tejente-fleet", "acme", "fleet-test"])
+    error_message = "the tag of the test is not added to those of the instance"
+  }
+}

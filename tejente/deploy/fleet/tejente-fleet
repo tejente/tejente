@@ -196,19 +196,25 @@ RCLONE_DARWIN_ARM64_SHA256=f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf7344
 RCLONE_DARWIN_ARM64_BINARY_SHA256=51a57a38e5f45fab1ab3e0b90f97674b3d66180719bc89018ace9b99d78761f5
 }
 
+# the system and the machine do not change while this runs: each is asked once
+OS="" ARCH=""
 system_name() {
-  case "$(uname -s)" in
+  [ -z "$OS" ] || return 0
+  s_name="$(uname -s)"
+  case "$s_name" in
     Linux) OS=linux ;;
     Darwin) OS=darwin ;;
-    *) die "tejente-fleet runs on Linux, macOS and WSL, not on $(uname -s)" ;;
+    *) die "tejente-fleet runs on Linux, macOS and WSL, not on $s_name" ;;
   esac
 }
 platform() {
   system_name
-  case "$(uname -m)" in
+  [ -z "$ARCH" ] || return 0
+  m_name="$(uname -m)"
+  case "$m_name" in
     x86_64 | amd64) ARCH=amd64 ;;
     aarch64 | arm64) ARCH=arm64 ;;
-    *) die "there are programs for amd64 and arm64, not for $(uname -m)" ;;
+    *) die "there are programs for amd64 and arm64, not for $m_name" ;;
   esac
 }
 
@@ -231,7 +237,8 @@ matches() { # <file> <checksum>
 # is not there. It is checked before every use: one that does not match its checksum is never run.
 ensure_tool() {
   platform
-  upper="$(printf '%s' "$OS $ARCH" | tr 'a-z ' 'A-Z_')"
+  case "$OS" in linux) upper=LINUX ;; *) upper=DARWIN ;; esac
+  case "$ARCH" in amd64) upper="${upper}_AMD64" ;; *) upper="${upper}_ARM64" ;; esac
   case "$1" in
     tofu)
       version="$TOFU_VERSION" key=TOFU
@@ -1730,12 +1737,22 @@ uncommitted() {
   fi
   [ -e "$1" ]
 }
+# as `uncommitted` of each of them, with Git asked once for all
 has_pending() { # <name>: records of the instance that a run left uncommitted
   record_paths "$1"
+  # shellcheck disable=SC2086  # paths of the format have no spaces
+  h_tracked="$(git_run ls-files -- $PATHS)"
   for h_path in $PATHS; do
-    ! uncommitted "$h_path" || return 0
+    case "$NEWLINE$h_tracked$NEWLINE" in *"$NEWLINE$h_path$NEWLINE"*) continue ;; esac
+    [ ! -e "$h_path" ] || return 0
   done
-  return 1
+  [ -n "$h_tracked" ] || return 1
+  set -f
+  h_status=0
+  # shellcheck disable=SC2086
+  git_run diff --quiet HEAD -- $h_tracked 2>/dev/null || h_status=$?
+  set +f
+  [ "$h_status" -ne 0 ]
 }
 # commits them. One that does not hold what its file may hold is put aside, under a name that is never
 # committed, and the last committed one takes its place: it is not lost, and the instance is not stuck
@@ -2766,11 +2783,17 @@ tofu_apply() { # <module> <server|dns>
   rm -f "${FOLDER:?}/instances/${name:?}/${1:?}.tfstate.backup"
 }
 
+# TEJENTE_FLEET_DIGITALOCEAN_TAG adds a tag to the droplet: droplet_test.sh knows its own by it
 server_variables() { # sets VARIABLES
   account_fingerprints
+  extra="${TEJENTE_FLEET_DIGITALOCEAN_TAG:-}"
+  case "$extra" in
+    *[!a-z0-9-]*) die "TEJENTE_FLEET_DIGITALOCEAN_TAG is a tag of small letters, digits and hyphens: nothing was changed" ;;
+  esac
   VARIABLES="$(jq -c --arg name "$name" --arg region "$REGION" --arg size "$SIZE" --argjson keys "$FINGERPRINTS" \
-    '{name: $name, region: $region, size: $size, ssh_keys: $keys, ssh_from: (.ssh_from // []),
-      droplet_backups: (.droplet_backups != "no")}' "accounts/$account.json")"
+    --arg extra "$extra" '{name: $name, region: $region, size: $size, ssh_keys: $keys, ssh_from: (.ssh_from // []),
+      droplet_backups: (.droplet_backups != "no")} + (if $extra == "" then {} else {extra_tags: [$extra]} end)' \
+    "accounts/$account.json")"
 }
 # the base domain of the account, when the domain of the instance is under it: sets DNS_DOMAIN and DNS_RECORD
 dns_zone() {
@@ -4962,7 +4985,7 @@ main() {
   command="${1:-help}"
   [ $# -eq 0 ] || shift
   [ "$(uname -s)" != Darwin ] ||
-    warn "tejente-fleet was not tried on macOS yet: it is published for Linux and WSL (docs/FLEET.md)"
+    warn "tejente-fleet was not tried on macOS yet: it is published for Linux and WSL"
   case "$command" in
     help | --help | -h) usage ;;
     version | --version) say "tejente-fleet $VERSION" ;;
