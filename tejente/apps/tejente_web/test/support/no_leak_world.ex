@@ -574,7 +574,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     %{"steps" => [%{"workId" => work_id} | _]} =
       ok(as(w, "boss", "workflow", %{"action" => "case-get", "id" => case_id}))
 
+    # an open link of the published one (FM59): its name is of the area, and its address never told again
+    link =
+      boss.(%{"action" => "link-create", "id" => published, "name" => "#{word} link"})
+
     w
+    |> put(zone, "flink", link["linkId"])
     |> put(zone, "form", draft)
     |> put(zone, "formpub", published)
     |> put(zone, "fsub", sent["submissionId"])
@@ -605,6 +610,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "follow" => "wfsub",
     "form" => "form",
     "formpub" => "form",
+    "flink" => "formlink",
     "fsub" => "submission",
     "fcase" => "case",
     "fwork" => "work",
@@ -810,6 +816,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"form submissions #{area}", "form", %{"action" => "submissions", "id" => id.("formpub")}},
       {"form submissions draft #{area}", "form",
        %{"action" => "submissions", "id" => id.("form")}},
+      {"form submissions of a link #{area}", "form",
+       %{"action" => "submissions", "id" => id.("formpub"), "link" => id.("flink")}},
       {"form submission-get #{area}", "form",
        %{"action" => "submission-get", "id" => id.("fsub")}},
       {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
@@ -1261,6 +1269,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{"action" => "submission-spam", "ids" => [id.("fsub")]})},
         {"form submission-spam ids confirm #{area}", "form",
          w.(%{"action" => "submission-spam", "ids" => [id.("fsub")], "confirm" => true})},
+        {"form submission-spam link #{area}", "form",
+         w.(%{"action" => "submission-spam", "link" => id.("flink")})},
+        {"form link-create #{area}", "form",
+         w.(%{"action" => "link-create", "id" => id.("formpub"), "name" => "n"})},
+        {"form link-revoke #{area}", "form",
+         w.(%{"action" => "link-revoke", "id" => id.("flink")})},
         {"form submission-delete #{area}", "form",
          w.(%{"action" => "submission-delete", "id" => id.("fsub")})},
         {"workflow case-start in #{area}", "workflow",

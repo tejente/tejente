@@ -229,4 +229,60 @@ defmodule TejenteWeb.Mcp.FormToolsTest do
     assert %{"submissions" => [%{"case" => "cancelled", "state" => "spam"}]} =
              ok(w, w.boss, %{"action" => "submission-spam", "ids" => [sid], "confirm" => true})
   end
+
+  test "FM59 FM60 FM72 links over MCP: opened once, listed with no address, filtered and revoked",
+       w do
+    id = published(w)
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+    request = unique("link")
+    args = %{"action" => "link-create", "id" => id, "name" => "Shop", "requestId" => request}
+
+    {token, log} =
+      with_log(fn ->
+        assert %{"linkId" => link, "link" => address} = ok(w, w.boss, args)
+        prefix = TejenteWeb.Endpoint.url() <> "/f##{w.network}."
+        assert String.starts_with?(address, prefix)
+        token = String.replace_prefix(address, prefix, "")
+        assert byte_size(token) == 43
+
+        replay = ok(w, w.boss, args)
+        assert %{"linkId" => ^link, "shownBefore" => true} = replay
+        refute Jason.encode!(replay) =~ token
+
+        got = ok(w, w.boss, %{"action" => "get", "id" => id})
+        assert %{"links" => [%{"id" => ^link, "name" => "Shop", "state" => "active"}]} = got
+        refute Jason.encode!(got) =~ token
+        refute Map.has_key?(ok(w, w.other, %{"action" => "get", "id" => id}), "links")
+
+        assert code(w, w.other, %{"action" => "link-create", "id" => id, "name" => "x"}) ==
+                 "not_found"
+
+        assert code(w, w.other, %{"action" => "link-revoke", "id" => link}) == "not_found"
+
+        ok(w, w.other, %{"action" => "submit", "id" => id, "data" => %{"name" => "Ana"}})
+
+        assert %{"submissions" => []} =
+                 ok(w, w.boss, %{"action" => "submissions", "id" => id, "link" => link})
+
+        assert %{"preview" => true, "submissions" => []} =
+                 ok(w, w.boss, %{"action" => "submission-spam", "link" => link})
+
+        assert code(w, w.boss, %{
+                 "action" => "submission-spam",
+                 "link" => link,
+                 "confirm" => true
+               }) == "invalid_input"
+
+        assert %{"state" => "revoked"} =
+                 ok(w, w.boss, %{"action" => "link-revoke", "id" => link})
+
+        token
+      end)
+
+    Logger.configure(level: level)
+    assert log =~ "form_links"
+    refute log =~ token
+  end
 end
