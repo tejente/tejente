@@ -6,12 +6,18 @@ defmodule TejenteWeb.FormsLive do
   checked again by its use case, with the configuration of the network as it is then. Creating and editing
   forms is the agent's.
 
+  Its open links (FM73) are made and revoked here. The address of a new one is shown once, held as
+  `TejenteWeb.Typed`, and gone on the next patch or when the form can no longer be read. The bag filters by
+  link, and lists what came by one, between two dates, before marking it as spam (FM72).
+
   What people sent is shown as text and only as text (FM30).
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Knowledge.Forms.Application.{
     Desk,
+    LinkCreate,
+    LinkRevoke,
     Mark,
     Overview,
     Pause,
@@ -20,10 +26,11 @@ defmodule TejenteWeb.FormsLive do
     Submissions
   }
 
-  alias TejenteWeb.{Cajetin, Directory, Format, FormInput, Net, NetScope, Typed}
+  alias TejenteWeb.{Cajetin, Directory, Format, FormInput, FormLinks, Net, NetScope, OpenLink}
+  alias TejenteWeb.{Submitted, Typed}
 
   @page 20
-  @filters ~w(form state origin from to)
+  @filters ~w(form state origin link from to)
   @states ~w(received processed spam deleted)
   @origins ~w(agent web link)
 
@@ -37,6 +44,9 @@ defmodule TejenteWeb.FormsLive do
        confirm: nil,
        picked: [],
        preview: nil,
+       preview_more: false,
+       new_link: nil,
+       link_request: Net.request_id(),
        info: nil,
        error: nil,
        read?: false
@@ -58,6 +68,8 @@ defmodule TejenteWeb.FormsLive do
         confirm: nil,
         picked: [],
         preview: nil,
+        preview_more: false,
+        new_link: nil,
         error: nil
       )
 
@@ -83,7 +95,7 @@ defmodule TejenteWeb.FormsLive do
 
   defp load_desk(socket, id, want) do
     with {:ok, desk} <- Net.run(socket, :work_read, &Desk.run/3, %{id: id}),
-         {:ok, bag} <- bag(socket, command(id, socket.assigns.filters), want) do
+         {:ok, bag} <- bag(socket, command(id, socket.assigns.filters, desk.links), want) do
       assign(socket,
         desk: desk,
         missing: false,
@@ -110,6 +122,8 @@ defmodule TejenteWeb.FormsLive do
         opening: MapSet.new(),
         picked: [],
         preview: nil,
+        preview_more: false,
+        new_link: nil,
         more: false
       )
 
@@ -139,16 +153,21 @@ defmodule TejenteWeb.FormsLive do
     end
   end
 
-  defp command(id, filters) do
+  # a link of the address that the form does not have filters nothing
+  defp command(id, filters, links) do
     %{
       id: id,
       limit: @page,
       states: states(filters["state"]),
       origin: if(filters["origin"] in @origins, do: filters["origin"]),
+      link: link_of(filters, links),
       since: moment_of(filters["from"], ~T[00:00:00]),
       until: moment_of(filters["to"], ~T[23:59:59.999999])
     }
   end
+
+  defp link_of(filters, links),
+    do: Enum.find_value(links, &if(&1.id == filters["link"], do: &1.id))
 
   defp states(state) when state in @states, do: [String.to_existing_atom(state)]
   defp states(_state), do: nil
@@ -186,8 +205,9 @@ defmodule TejenteWeb.FormsLive do
   def handle_event("more", _params, socket),
     do: acting(socket, &load(&1, length(&1.assigns.sent) + @page))
 
-  def handle_event("ask", %{"act" => act, "id" => id}, socket) when act in ~w(spam delete),
-    do: {:noreply, assign(socket, confirm: {act, id}, info: nil, error: nil)}
+  def handle_event("ask", %{"act" => act, "id" => id}, socket)
+      when act in ~w(spam delete link_revoke),
+      do: {:noreply, assign(socket, confirm: {act, id}, info: nil, error: nil)}
 
   def handle_event("cancel", _params, %{assigns: %{confirm: {act, id}}} = socket) do
     {:noreply, socket |> assign(confirm: nil) |> push_event("focus", %{id: "#{act}-#{id}"})}
@@ -223,8 +243,19 @@ defmodule TejenteWeb.FormsLive do
     end)
   end
 
+  # what came by one link, between the two dates of the filters: listed, then marked by its ids (FM72)
+  def handle_event("spam_link", _params, %{assigns: %{desk: %{}}} = socket) do
+    acting(socket, fn socket ->
+      socket = load(socket, max(length(socket.assigns.sent), 100))
+      filters = socket.assigns.filters
+      link = socket.assigns.desk && link_of(filters, socket.assigns.desk.links)
+
+      if link, do: list_link(socket, link, filters), else: socket
+    end)
+  end
+
   def handle_event("spam_none", _params, socket),
-    do: {:noreply, assign(socket, preview: nil)}
+    do: {:noreply, assign(socket, preview: nil, preview_more: false)}
 
   # what was listed is what is marked, whatever is ticked by now
   def handle_event("spam_all", _params, %{assigns: %{preview: [_ | _] = listed}} = socket) do
@@ -232,7 +263,7 @@ defmodule TejenteWeb.FormsLive do
 
     acting(socket, fn socket ->
       socket
-      |> assign(picked: [], preview: nil)
+      |> assign(picked: [], preview: nil, preview_more: false)
       |> write(&Spam.run/3, cmd, &spammed/1)
     end)
   end
@@ -245,6 +276,25 @@ defmodule TejenteWeb.FormsLive do
     cmd = %{id: id, resume: true}
     acting(socket, fn socket -> write(socket, &Publish.run/3, cmd, fn _ -> resumed() end) end)
   end
+
+  def handle_event(
+        "link_create",
+        %{"link" => %{"name" => name} = link, "request" => "web-" <> rest = nonce},
+        %{assigns: %{desk: %{}}} = socket
+      )
+      when is_binary(name) and byte_size(rest) <= 40,
+      do: acting(socket, &create_link(&1, link, nonce))
+
+  def handle_event("link_revoke", %{"id" => id}, socket) do
+    acting(socket, fn socket ->
+      write(socket, &LinkRevoke.run/3, %{id: id}, fn _ ->
+        gettext("The link is revoked: it takes nothing more.")
+      end)
+    end)
+  end
+
+  def handle_event("link_done", _params, socket),
+    do: {:noreply, assign(socket, new_link: nil)}
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
@@ -269,6 +319,94 @@ defmodule TejenteWeb.FormsLive do
     |> load(max(length(socket.assigns.sent), @page))
     # the button that was used is gone: the focus goes to what was done
     |> push_event("focus", %{id: "forms-done"})
+  end
+
+  defp create_link(%{assigns: %{desk: nil}} = socket, _link, _nonce), do: socket
+
+  defp create_link(socket, link, nonce) do
+    cmd = %{
+      request_id: "#{socket.assigns.member.id}:web:#{nonce}",
+      id: socket.assigns.desk.id,
+      name: link["name"],
+      ends_at: moment_of(link["ends"], ~T[23:59:59]),
+      daily_limit: whole(link["limit"])
+    }
+
+    case Net.write(socket, :work_write, &LinkCreate.run/3, cmd) do
+      {:ok, %{token: token}} ->
+        address = %Typed{values: %{address: OpenLink.address(socket.assigns.network, token.())}}
+
+        socket
+        |> assign(info: nil, error: nil, link_request: Net.request_id())
+        |> load(max(length(socket.assigns.sent), @page))
+        |> assign(new_link: address)
+        |> push_event("focus", %{id: "new-link"})
+
+      {:ok, _shown_before} ->
+        told(
+          socket,
+          gettext("That link was already made, and its address is shown only once."),
+          nil
+        )
+
+      {:error, error} ->
+        told(socket, nil, link_error(error))
+    end
+  end
+
+  defp told(socket, info, error) do
+    socket
+    |> assign(info: info, error: error, link_request: Net.request_id())
+    |> load(max(length(socket.assigns.sent), @page))
+    |> push_event("focus", %{id: "forms-done"})
+  end
+
+  defp whole(text) when text in [nil, ""], do: nil
+
+  defp whole(text) do
+    case Integer.parse(to_string(text)) do
+      {number, ""} -> number
+      _ -> 0
+    end
+  end
+
+  defp link_error(%{code: :limit_reached}),
+    do: gettext("It has 10 open links: revoke one first.")
+
+  defp link_error(%{code: :form_not_open}),
+    do: gettext("Only a published form gets an open link.")
+
+  defp link_error(%{code: :invalid_input}),
+    do:
+      gettext(
+        "A name of up to 100 characters, an end that has not passed and a limit from 1 to 1,000."
+      )
+
+  defp link_error(error), do: Net.message(error)
+
+  defp list_link(socket, link, filters) do
+    cmd = %{
+      link: link,
+      since: moment_of(filters["from"], ~T[00:00:00]),
+      until: moment_of(filters["to"], ~T[23:59:59.999999])
+    }
+
+    case Net.write(socket, :work_write, &Spam.run/3, cmd) do
+      {:ok, %{submissions: []}} ->
+        assign(socket, preview: nil, info: gettext("There is nothing to mark."), error: nil)
+
+      {:ok, %{submissions: listed} = result} ->
+        assign(socket,
+          preview: listed,
+          preview_more: result[:more] == true,
+          confirm: nil,
+          info: nil,
+          error: nil
+        )
+
+      {:error, error} ->
+        assign(socket, preview: nil, error: Net.message(error))
+    end
   end
 
   defp marked("process", %{case_id: _}), do: gettext("Its case was opened.")
@@ -302,7 +440,7 @@ defmodule TejenteWeb.FormsLive do
   defp said(sent, names, id) do
     case Enum.find(sent, &(&1.id == id)) do
       nil -> id
-      s -> "#{moment(s.submitted_at)} · #{name(names, s[:submitted_by])}"
+      s -> "#{moment(s.submitted_at)} · #{sender(s, names)}"
     end
   end
 
@@ -347,7 +485,13 @@ defmodule TejenteWeb.FormsLive do
   defp origin(:web), do: gettext("By the web")
   defp origin(:link), do: gettext("By an open link")
 
-  defp name(names, id), do: Map.get(names, id, id || "—")
+  defp sender(%{link_name: link}, _names) when is_binary(link),
+    do: Submitted.origin_text(link)
+
+  defp sender(sent, names) do
+    id = sent[:submitted_by]
+    Map.get(names, id, id || "—")
+  end
 
   defp moment(at), do: Format.datetime(at) <> " UTC"
 
@@ -508,6 +652,15 @@ defmodule TejenteWeb.FormsLive do
       </div>
     </div>
 
+    <FormLinks.section
+      desk={@desk}
+      new_link={@new_link}
+      request={@link_request}
+      confirm={@confirm}
+      read_only={@read_only}
+      bag={here(@network, %{"form" => @desk.id})}
+    />
+
     <h2 class="cj-form-title">{gettext("What was sent")}</h2>
     <form id="bag-filters" class="cj-list-filters" phx-change="filter" phx-submit="filter">
       <Cajetin.filter_bar>
@@ -537,6 +690,19 @@ defmodule TejenteWeb.FormsLive do
             </option>
           </select>
         </div>
+        <div :if={@desk.links != []} class="cj-field">
+          <label for="f-link">{gettext("Open link")}</label>
+          <select id="f-link" name="f[link]">
+            <option value="">{gettext("All")}</option>
+            <option
+              :for={link <- @desk.links}
+              value={link.id}
+              selected={@filters["link"] == link.id}
+            >
+              {link.name}
+            </option>
+          </select>
+        </div>
         <div class="cj-field">
           <label for="f-from">{gettext("From")}</label>
           <input id="f-from" type="date" name="f[from]" value={@filters["from"]} />
@@ -548,6 +714,14 @@ defmodule TejenteWeb.FormsLive do
       </Cajetin.filter_bar>
     </form>
 
+    <div
+      :if={Enum.any?(@desk.links, &(&1.id == @filters["link"])) and !@preview and not @read_only}
+      class="cj-actions"
+    >
+      <button type="button" id="bag-spam-link" class="cj-btn cj-btn-ghost" phx-click="spam_link">
+        {gettext("List what came by this link as spam")}
+      </button>
+    </div>
     <div :if={@picked != [] and !@preview and not @read_only} class="cj-actions">
       <button type="button" id="bag-spam" class="cj-btn cj-btn-ghost" phx-click="spam_list">
         {ngettext(
@@ -568,6 +742,9 @@ defmodule TejenteWeb.FormsLive do
         {gettext(
           "Mark these as spam? This cannot be undone, and their data is removed for good after 30 days."
         )}
+      </p>
+      <p :if={@preview_more} id="spam-more">
+        {gettext("These are the first 100: list again afterwards for the rest.")}
       </p>
       <ul>
         <li :for={p <- @preview} data-case={p.case}>
@@ -614,7 +791,7 @@ defmodule TejenteWeb.FormsLive do
           <span class="cj-form-meta">
             <.mark state={s.state} />
             <strong>{moment(s.submitted_at)}</strong>
-            <span>{name(@names, s[:submitted_by])}</span>
+            <span class="cj-form-text">{sender(s, @names)}</span>
           </span>
         </:summary>
         <.submission
@@ -643,6 +820,9 @@ defmodule TejenteWeb.FormsLive do
 
   defp submission(assigns) do
     ~H"""
+    <p :if={@sent[:link_name]} class="cj-notice cj-warn cj-form-text" data-origin>
+      ! {Submitted.origin_text(@sent.link_name)}
+    </p>
     <p class="cj-small cj-form-meta">
       <span>{gettext("Version %{number}", number: @sent.version)}</span>
       <span>{origin(@sent.origin)}</span>

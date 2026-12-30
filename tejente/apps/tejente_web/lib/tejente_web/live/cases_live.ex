@@ -205,6 +205,7 @@ defmodule TejenteWeb.CasesLive do
         )
       }
     />
+    <TejenteWeb.Submitted.origin submitted={@submitted} />
     <section id="case-now" class="cj-card" aria-labelledby="case-now-title">
       <h2 id="case-now-title" class="cj-key-header">{gettext("Where it stands")}</h2>
       <div class="cj-pad">

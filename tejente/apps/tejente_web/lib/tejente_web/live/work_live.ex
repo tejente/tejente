@@ -1081,6 +1081,7 @@ defmodule TejenteWeb.WorkLive do
       </Cajetin.notice>
     </div>
     <Cajetin.notice :if={@error && @dialog == nil} kind={:error}>{@error}</Cajetin.notice>
+    <TejenteWeb.Submitted.origin submitted={@submitted} />
     <article class="cj-card" id="work-detail">
       <h1 class="cj-statement">{@work.title}</h1>
       <div class="cj-strip">

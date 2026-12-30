@@ -714,9 +714,7 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       assert audit_connected(render(view)) == []
     end
 
-    test "AX2 FM74 the public page of an open link: before, filling in, an error and received", %{
-      ana: _conn
-    } do
+    test "AX2 FM74 the public page of an open link and the links of its form", %{ana: conn} do
       alias Tejente.Knowledge.Forms.Application.{Create, LinkCreate, Publish}
       deps = WebHelpers.deps("estudio")
 
@@ -737,8 +735,15 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
       {:ok, _} = Publish.run(deps, "ana", %{request_id: "ax-open-publish", id: id})
 
-      {:ok, %{token: token}} =
+      {:ok, %{token: token, link_id: link}} =
         LinkCreate.run(deps, "ana", %{request_id: "ax-link", id: id, name: "Web"})
+
+      assert_accessible(conn, "/n/estudio/forms?form=#{id}")
+      {:ok, desk, _} = live(conn, "/n/estudio/forms?form=#{id}")
+      desk |> form("#link-new", link: %{name: "Another"}) |> render_submit()
+      assert audit_connected(render(desk)) == []
+      desk |> element("#link_revoke-#{link}") |> render_click()
+      assert audit_connected(render(desk)) == []
 
       assert_static_accessible(build_conn(), "/f")
 

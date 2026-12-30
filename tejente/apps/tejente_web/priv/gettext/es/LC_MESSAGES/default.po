@@ -150,6 +150,7 @@ msgstr "Entre 12 y 72 caracteres. Mejor una frase que una palabra."
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
@@ -6383,6 +6384,7 @@ msgid "Reset password"
 msgstr "Restablecer contraseña"
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
+#: lib/tejente_web/live/form_links.ex
 #, elixir-autogen, elixir-format
 msgid "Revoke"
 msgstr "Revocar"
@@ -8993,12 +8995,14 @@ msgid "Check the form: a subject, a text of at most 10 KB and, when asked, a val
 msgstr "Revisa el formulario: un asunto, un texto de 10 KB como mucho y, si se pide, un correo válido."
 
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copied"
 msgstr "Copiado"
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy the link"
@@ -9009,6 +9013,7 @@ msgstr "Copiar el enlace"
 msgid "Copy the link now and send it yourself: it is not shown again."
 msgstr "Copia el enlace ahora y envíalo tú: no se vuelve a mostrar."
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Create the link"
@@ -12449,6 +12454,7 @@ msgstr "Elige quién paga la IA."
 msgid "Create the network"
 msgstr "Crear la red"
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "Creating…"
@@ -13503,6 +13509,7 @@ msgstr[1] "%{count} envíos pendientes"
 msgid "Forms"
 msgstr "Formularios"
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{sent} of %{limit} today (UTC)"
@@ -14006,3 +14013,151 @@ msgstr "Lo que esta página envió antes ya se recibió. Recárgala para enviar 
 #, elixir-autogen, elixir-format
 msgid "What you write in this form is sent to the network “%{network}”, which receives it. It is used to handle what you send with this form. To ask for it to be deleted, or for anything else about it, contact the person or organisation that gave you this link, and give them the reference you get when you send it."
 msgstr "Lo que escribas en este formulario se envía a la red «%{network}», que lo recibe. Se usa para atender lo que envías con este formulario. Para pedir que se borre, o cualquier otra cosa sobre ello, dirígete a la persona u organización que te dio este enlace, y dale la referencia que recibes al enviarlo."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} in all"
+msgstr "%{count} en total"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "A name of up to 100 characters, an end that has not passed and a limit from 1 to 1,000."
+msgstr "Un nombre de hasta 100 caracteres, un fin que no haya pasado y un límite de 1 a 1.000."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the link now: it is not shown again."
+msgstr "Copia el enlace ahora: no se volverá a mostrar."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Ends %{when} UTC"
+msgstr "Termina el %{when} UTC"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "I have copied it"
+msgstr "Ya lo he copiado"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has 10 open links: revoke one first."
+msgstr "Tiene 10 enlaces abiertos: revoca uno primero."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "It has no open link."
+msgstr "No tiene ningún enlace abierto."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Last day, in UTC (optional)"
+msgstr "Último día, en UTC (opcional)"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Last used %{when} UTC"
+msgstr "Usado por última vez el %{when} UTC"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "List what came by this link as spam"
+msgstr "Listar como spam lo que llegó por este enlace"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Made %{when} UTC"
+msgstr "Creado el %{when} UTC"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Name, to tell it apart"
+msgstr "Nombre, para distinguirlo"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "New open link"
+msgstr "Nuevo enlace abierto"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only a published form gets an open link."
+msgstr "Solo un formulario publicado puede tener un enlace abierto."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open link"
+msgstr "Enlace abierto"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Open links"
+msgstr "Enlaces abiertos"
+
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "Received by an open form, not identified: %{name}"
+msgstr "Recibido por un formulario abierto, sin identificar: %{name}"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Revoke it"
+msgstr "Revocarlo"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Revoke this link? It cannot be opened again: make a new one if needed."
+msgstr "¿Revocar este enlace? No se puede volver a abrir: crea otro si hace falta."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Submissions a day, from 1 to 1,000"
+msgstr "Envíos al día, de 1 a 1.000"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "That link was already made, and its address is shown only once."
+msgstr "Ese enlace ya se creó, y su dirección solo se muestra una vez."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The link is revoked: it takes nothing more."
+msgstr "El enlace está revocado: ya no admite nada."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing to mark."
+msgstr "No hay nada que marcar."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "These are the first 100: list again afterwards for the rest."
+msgstr "Estos son los 100 primeros: vuelve a listar después para el resto."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "What it sent"
+msgstr "Lo que envió"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Whoever has an open link sends this form with no account, and can fill its day. Revoke a link to stop it."
+msgstr "Quien tenga un enlace abierto envía este formulario sin cuenta, y puede llenar su cupo del día. Revoca un enlace para pararlo."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgctxt "link state"
+msgid "ended"
+msgstr "terminado"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgctxt "link state"
+msgid "open"
+msgstr "abierto"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgctxt "link state"
+msgid "revoked"
+msgstr "revocado"

@@ -122,7 +122,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
        "what somebody sent through a form: their own text, not derived from claims or entities; removed with submission-delete, and after 30 days as spam"},
     "form_days" => {:none, "how many a form got each day: numbers"},
     "form_links" =>
-      {:none, "an open link of a form: the name its owner gave it, dates and counts, no entity data"},
+      {:none,
+       "an open link of a form: the name its owner gave it, dates and counts, no entity data"},
     "form_link_days" => {:none, "how many an open link got each day: numbers"},
     "cases" =>
       {:none,

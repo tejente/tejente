@@ -150,6 +150,7 @@ msgstr ""
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
@@ -6383,6 +6384,7 @@ msgid "Reset password"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
+#: lib/tejente_web/live/form_links.ex
 #, elixir-autogen, elixir-format
 msgid "Revoke"
 msgstr ""
@@ -8993,12 +8995,14 @@ msgid "Check the form: a subject, a text of at most 10 KB and, when asked, a val
 msgstr ""
 
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copied"
 msgstr ""
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy the link"
@@ -9009,6 +9013,7 @@ msgstr ""
 msgid "Copy the link now and send it yourself: it is not shown again."
 msgstr ""
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Create the link"
@@ -12449,6 +12454,7 @@ msgstr ""
 msgid "Create the network"
 msgstr ""
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "Creating…"
@@ -13503,6 +13509,7 @@ msgstr[1] ""
 msgid "Forms"
 msgstr ""
 
+#: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{sent} of %{limit} today (UTC)"
@@ -14005,4 +14012,152 @@ msgstr ""
 #: lib/tejente_web/controllers/open_form_html.ex
 #, elixir-autogen, elixir-format
 msgid "What you write in this form is sent to the network “%{network}”, which receives it. It is used to handle what you send with this form. To ask for it to be deleted, or for anything else about it, contact the person or organisation that gave you this link, and give them the reference you get when you send it."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} in all"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "A name of up to 100 characters, an end that has not passed and a limit from 1 to 1,000."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the link now: it is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Ends %{when} UTC"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "I have copied it"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has 10 open links: revoke one first."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "It has no open link."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Last day, in UTC (optional)"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Last used %{when} UTC"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "List what came by this link as spam"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Made %{when} UTC"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Name, to tell it apart"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "New open link"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only a published form gets an open link."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open link"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Open links"
+msgstr ""
+
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "Received by an open form, not identified: %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Revoke it"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Revoke this link? It cannot be opened again: make a new one if needed."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Submissions a day, from 1 to 1,000"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "That link was already made, and its address is shown only once."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The link is revoked: it takes nothing more."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing to mark."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "These are the first 100: list again afterwards for the rest."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "What it sent"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Whoever has an open link sends this form with no account, and can fill its day. Revoke a link to stop it."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgctxt "link state"
+msgid "ended"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgctxt "link state"
+msgid "open"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgctxt "link state"
+msgid "revoked"
 msgstr ""

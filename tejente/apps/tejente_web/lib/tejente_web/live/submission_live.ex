@@ -62,6 +62,9 @@ defmodule TejenteWeb.SubmissionLive do
         </Cajetin.empty>
         <section :if={@sent} id="submission" class="cj-card">
           <div class="cj-pad cj-stack">
+            <p :if={@sent[:origin_note]} id="submission-origin" class="cj-notice cj-warn cj-form-text">
+              ! {TejenteWeb.Submitted.origin_text(@sent.link_name)}
+            </p>
             <p class="cj-small cj-form-meta">
               <span>{Format.datetime(@sent.submitted_at)} UTC</span>
               <span>{gettext("Version %{number}", number: @sent.version)}</span>

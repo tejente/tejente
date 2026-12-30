@@ -65,8 +65,7 @@ defmodule TejenteWeb.Mcp.Form do
 
   # by one open link and dates it only lists (FM72)
   def call(%{"action" => "submission-spam", "link" => _} = args, session),
-    do:
-      dispatch(args, session, "submission-spam", {Spam, ["requestId", "link"]}, @write, true)
+    do: dispatch(args, session, "submission-spam", {Spam, ["requestId", "link"]}, @write, true)
 
   def call(%{"action" => action} = args, session) when is_map_key(@reads, action),
     do: dispatch(args, session, action, Map.fetch!(@reads, action), @read, false)

@@ -35,6 +35,25 @@ defmodule TejenteWeb.Submitted do
     end
   end
 
+  @doc "FM71: that nobody was identified and by which link it came, as every page says it."
+  def origin_text(link_name),
+    do: gettext("Received by an open form, not identified: %{name}", name: link_name)
+
+  attr :submitted, Typed, default: nil
+
+  @doc "The origin of what came by an open link, above everything else of a case or a work."
+  def origin(assigns) do
+    ~H"""
+    <p
+      :if={@submitted && @submitted.values[:link_name]}
+      id="came-origin"
+      class="cj-notice cj-warn cj-form-text"
+    >
+      ! {origin_text(@submitted.values.link_name)}
+    </p>
+    """
+  end
+
   attr :submitted, Typed, default: nil
   attr :network, :string, required: true
 

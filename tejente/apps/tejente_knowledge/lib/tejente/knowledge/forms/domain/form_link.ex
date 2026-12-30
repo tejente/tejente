@@ -104,8 +104,7 @@ defmodule Tejente.Knowledge.Forms.Domain.FormLink do
     do: {:ok, %{link | revoked_by: by, revoked_at: at}}
 
   def revoke(%__MODULE__{} = link, _by, _at),
-    do:
-      {:error, DomainError.new(:invalid_transition, "Link #{link.id} is already revoked")}
+    do: {:error, DomainError.new(:invalid_transition, "Link #{link.id} is already revoked")}
 
   @doc "One more submission came by it."
   def used(%__MODULE__{} = link, at), do: %{link | uses: link.uses + 1, last_used_at: at}

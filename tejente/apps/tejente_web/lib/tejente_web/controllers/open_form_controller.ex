@@ -106,7 +106,9 @@ defmodule TejenteWeb.OpenFormController do
       conn,
       409,
       :form_changed,
-      gettext("The form changed while you were filling it in. Check your answers before sending."),
+      gettext(
+        "The form changed while you were filling it in. Check your answers before sending."
+      ),
       %{html: html}
     )
   end
@@ -169,7 +171,9 @@ defmodule TejenteWeb.OpenFormController do
 
   defp done(conn, reference) do
     html =
-      Phoenix.Template.render_to_string(TejenteWeb.OpenFormHTML, "received", "html", reference: reference)
+      Phoenix.Template.render_to_string(TejenteWeb.OpenFormHTML, "received", "html",
+        reference: reference
+      )
 
     conn |> put_status(200) |> json(%{html: html})
   end

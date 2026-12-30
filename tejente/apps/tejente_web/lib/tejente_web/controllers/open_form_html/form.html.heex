@@ -10,7 +10,13 @@
     when: Format.datetime(@view.full_until)
   )}
 </p>
-<form id="open-form-fill" class="cj-card cj-pad cj-stack" method="post" novalidate autocomplete="off">
+<form
+  id="open-form-fill"
+  class="cj-card cj-pad cj-stack"
+  method="post"
+  novalidate
+  autocomplete="off"
+>
   <input type="hidden" name="request" value={@request} />
   <input type="hidden" name="version" value={@view.version} />
   <FormFields.input

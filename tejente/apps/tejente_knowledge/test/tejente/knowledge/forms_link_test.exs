@@ -6,6 +6,7 @@ defmodule Tejente.Knowledge.FormsLinkTest do
   import Tejente.Knowledge.Test.FormsWorld
 
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
+
   alias Tejente.Knowledge.Forms.Application.{
     Archive,
     Get,
@@ -70,6 +71,7 @@ defmodule Tejente.Knowledge.FormsLinkTest do
     assert code(LinkCreate.run(w.d, "reader", cmd.(%{}))) == :forbidden
     assert code(LinkCreate.run(w.d, "outsider", cmd.(%{}))) == :not_found
     assert code(LinkCreate.run(w.d, "boss", cmd.(%{name: "  "}))) == :invalid_input
+
     assert code(LinkCreate.run(w.d, "boss", cmd.(%{name: String.duplicate("a", 101)}))) ==
              :invalid_input
 
@@ -124,6 +126,7 @@ defmodule Tejente.Knowledge.FormsLinkTest do
 
     refute inspect(db(w), limit: :infinity, printable_limit: :infinity) =~ token
     refute inspect(links(w, "boss", form)) =~ token
+
     assert db(w).form_links |> OMap.values() |> hd() |> Map.get(:token_hash) ==
              :crypto.hash(:sha256, token)
 
@@ -136,7 +139,9 @@ defmodule Tejente.Knowledge.FormsLinkTest do
     form = form!(w, wf, %{completes_first_phase: false, name_field: "when"}, "open")
     {link, token} = link!(w, form, %{name: "Shop window"})
 
-    assert {:ok, result} = send_by(w, token, %{data: %{"name" => "Zyxanon", "when" => "2027-01-02"}})
+    assert {:ok, result} =
+             send_by(w, token, %{data: %{"name" => "Zyxanon", "when" => "2027-01-02"}})
+
     assert Map.keys(result) == [:submission_id]
 
     sent = w.d.forms.get_submission(w.d.scope, result.submission_id)
@@ -162,11 +167,14 @@ defmodule Tejente.Knowledge.FormsLinkTest do
       assert code(Submissions.run(w.d, who, %{id: form})) != :ok
       assert code(Get.run(w.d, who, %{id: form})) != :ok
       assert code(revoke(w, who, link)) != :ok
-      assert code(Tejente.Knowledge.Forms.Application.Submit.run(w.d, who, %{
-               request_id: req(),
-               id: form,
-               data: %{"name" => "x"}
-             })) != :ok
+
+      assert code(
+               Tejente.Knowledge.Forms.Application.Submit.run(w.d, who, %{
+                 request_id: req(),
+                 id: form,
+                 data: %{"name" => "x"}
+               })
+             ) != :ok
     end
   end
 
