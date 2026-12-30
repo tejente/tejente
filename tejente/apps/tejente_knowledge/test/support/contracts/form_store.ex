@@ -184,19 +184,21 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
           test "FM75 counts the submissions of an area that still hold their data" do
             a = adapters()
             s = a.d.scope
-            assert a.d.forms.count_held(s, "hr") == 0
+            assert a.d.forms.count_held(s, "regulations") == 0
 
-            :ok =
-              tx(a, fn tx ->
-                :ok = a.d.forms.save_submission(tx, submission("s1", %{}))
-                :ok = a.d.forms.save_submission(tx, submission("s2", %{state: :spam}))
+            write(a, fn tx ->
+              for {id, fields} <- [
+                    {"s1", []},
+                    {"s2", [state: :spam, spam_at: day(1)]},
+                    {"s3", [state: :deleted, data: nil]},
+                    {"s4", [area: "projects"]}
+                  ],
+                  do: :ok = a.d.forms.save_submission(tx, submission(id, fields))
+            end)
 
-                :ok =
-                  a.d.forms.save_submission(tx, submission("s3", %{state: :deleted, data: nil}))
-              end)
-
-            assert a.d.forms.count_held(s, "hr") == 2
-            assert a.d.forms.count_held(s, "open") == 0
+            assert a.d.forms.count_held(s, "regulations") == 2
+            assert a.d.forms.count_held(s, "projects") == 1
+            assert a.d.forms.count_held(s, "building") == 0
           end
 
           test "CT5 keeps the count of each day of a form apart" do
