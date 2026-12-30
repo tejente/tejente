@@ -884,3 +884,5 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-form-values { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 .cj-form-values dd { margin: 0; }
 .cj-form-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cj-forms { display: contents; }
+.cj-forms .cj-page-title, .cj-forms .cj-key-header, .cj-form-field label, .cj-form-values dt, .cj-form-meta span { overflow-wrap: anywhere; min-width: 0; }

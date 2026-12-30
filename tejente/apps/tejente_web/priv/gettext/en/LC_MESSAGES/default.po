@@ -8993,6 +8993,7 @@ msgid "Check the form: a subject, a text of at most 10 KB and, when asked, a val
 msgstr ""
 
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copied"
@@ -13652,11 +13653,6 @@ msgstr ""
 
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
-msgid "Not listed: reached by its address"
-msgstr ""
-
-#: lib/tejente_web/live/forms_live.ex
-#, elixir-autogen, elixir-format
 msgid "Nothing here."
 msgstr ""
 
@@ -13836,4 +13832,9 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "submission state"
 msgid "waiting"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed only to who writes in its area"
 msgstr ""

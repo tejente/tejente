@@ -58,14 +58,8 @@ defmodule TejenteWeb.FormFillLive do
   # ---------------------------------------------------------------- events
 
   @impl true
-  def handle_event("change", params, %{assigns: %{open?: true, sent: nil}} = socket) do
-    socket = recovered(socket, params)
-    typed = typed(socket, params)
-    {_, problems} = FormInput.read(socket.assigns.form.fields, typed.values)
-    # an error goes away once its field is right; no new one appears while typing
-    errors = Map.filter(socket.assigns.errors, fn {key, _} -> Map.has_key?(problems, key) end)
-    {:noreply, assign(socket, typed: typed, errors: errors)}
-  end
+  def handle_event("change", params, %{assigns: %{open?: true, sent: nil}} = socket),
+    do: safely(socket, &check(&1, params), & &1)
 
   def handle_event("send", params, %{assigns: %{open?: true, sent: nil}} = socket) do
     socket = assign(socket, typed: typed(socket, params), notice: nil)
@@ -76,11 +70,27 @@ defmodule TejenteWeb.FormFillLive do
       else: safely(socket, &send_again/1, &failed/1)
   end
 
-  def handle_event("again", _params, socket),
-    do: {:noreply, socket |> blank() |> assign(form: nil) |> load()}
+  def handle_event("again", _params, socket), do: safely(socket, &start_over/1, & &1)
 
   # a second send of what was already received, or anything after the form closed
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp check(socket, params) do
+    socket = recovered(socket, params)
+    typed = typed(socket, params)
+    {_, problems} = FormInput.read(socket.assigns.form.fields, typed.values)
+    # an error goes away once its field is right; no new one appears while typing
+    errors = Map.filter(socket.assigns.errors, fn {key, _} -> Map.has_key?(problems, key) end)
+    assign(socket, typed: typed, errors: errors)
+  end
+
+  # who is no longer a member gets no name nor fields
+  defp start_over(socket) do
+    case NetScope.reload(socket) do
+      {:ok, socket} -> socket |> blank() |> assign(form: nil) |> load()
+      {:gone, socket} -> socket
+    end
+  end
 
   # with the configuration of the network as it is now
   defp send_again(socket) do
@@ -288,7 +298,7 @@ defmodule TejenteWeb.FormFillLive do
       phx-change="change"
       phx-submit="send"
       novalidate
-      autocomplete="on"
+      autocomplete="off"
     >
       <input type="hidden" name="request" value={@nonce} />
       <input type="hidden" name="version" value={@form.version} />

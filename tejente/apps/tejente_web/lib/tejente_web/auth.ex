@@ -19,6 +19,8 @@ defmodule TejenteWeb.Auth do
   @session_key "user_token"
   @change_key "change_token"
   @return_key "return_to"
+  # the session is a cookie of 4 kB: a longer address would overflow it
+  @return_limit 500
 
   # ------------------------------------------------------------------ plugs
   @doc "Plug: assigns `:current_actor` from the session."
@@ -30,9 +32,11 @@ defmodule TejenteWeb.Auth do
   `log_in/3` comes back to it.
   """
   def keep_return(%{method: "GET", path_info: ["n", _, "forms" | _]} = conn, _opts) do
-    if conn.assigns.current_actor.kind == :anonymous,
-      do: put_session(conn, @return_key, conn.request_path),
-      else: conn
+    cond do
+      conn.assigns.current_actor.kind != :anonymous -> conn
+      byte_size(conn.request_path) > @return_limit -> delete_session(conn, @return_key)
+      true -> put_session(conn, @return_key, conn.request_path)
+    end
   end
 
   def keep_return(conn, _opts), do: conn

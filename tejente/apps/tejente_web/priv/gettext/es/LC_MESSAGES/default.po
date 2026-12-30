@@ -8993,6 +8993,7 @@ msgid "Check the form: a subject, a text of at most 10 KB and, when asked, a val
 msgstr "Revisa el formulario: un asunto, un texto de 10 KB como mucho y, si se pide, un correo válido."
 
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copied"
@@ -13652,11 +13653,6 @@ msgstr "Marcado como spam."
 
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
-msgid "Not listed: reached by its address"
-msgstr "No se lista: se llega por su dirección"
-
-#: lib/tejente_web/live/forms_live.ex
-#, elixir-autogen, elixir-format
 msgid "Nothing here."
 msgstr "No hay nada."
 
@@ -13713,7 +13709,7 @@ msgstr "Ahora no hay ningún formulario para ti."
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "There is no such form for you to manage."
-msgstr "No hay ningún formulario así que puedas gestionar."
+msgstr "No hay ningún formulario como ese que puedas gestionar."
 
 #: lib/tejente_web/form_fields.ex
 #, elixir-autogen, elixir-format
@@ -13837,3 +13833,8 @@ msgstr "spam"
 msgctxt "submission state"
 msgid "waiting"
 msgstr "pendiente"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed only to who writes in its area"
+msgstr "Solo se lista a quien escribe en su área"

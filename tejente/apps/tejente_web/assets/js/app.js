@@ -41,9 +41,14 @@ window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 // "Copiar": puts the text of the element a button points at on the clipboard (a message to hand over)
+// a button with `data-copied` says that word once it is done
 window.addEventListener("tejente:copy", event => {
   const text = event.target.innerText
-  if (navigator.clipboard) navigator.clipboard.writeText(text)
+  const button = event.detail?.dispatcher
+  if (!navigator.clipboard) return
+  navigator.clipboard.writeText(text).then(() => {
+    if (button?.dataset.copied) button.textContent = button.dataset.copied
+  })
 })
 
 // the server moves the focus to what needs it, such as the first field of a form that is wrong (FM34)

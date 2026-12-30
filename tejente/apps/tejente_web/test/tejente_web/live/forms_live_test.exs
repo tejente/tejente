@@ -4,6 +4,8 @@ defmodule TejenteWeb.FormsLiveTest do
 
   import ExUnit.CaptureLog
 
+  alias Tejente.Accounts.Users.Application.CreateTemporaryUser
+
   alias Tejente.Knowledge.Forms.Application.{
     Create,
     Publish,
@@ -13,7 +15,9 @@ defmodule TejenteWeb.FormsLiveTest do
   }
 
   alias Tejente.Knowledge.Forms.Application.{Archive, Pause}
-  alias Tejente.Networks.Memberships.Application.RevokeRole
+  alias Tejente.Networks.Memberships.Application.{RemoveMember, RevokeRole}
+  alias Tejente.Networks.Roles.Application.UpdateRole
+  alias Tejente.Shared.Actor
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}
 
   @network "formsweb"
@@ -31,6 +35,12 @@ defmodule TejenteWeb.FormsLiveTest do
     %{"id" => "front", "owner" => "role:partner", "policy" => %{"level" => "open"}},
     %{"id" => "store", "owner" => "role:partner", "policy" => %{"level" => "open"}},
     %{"id" => "shop", "owner" => "role:partner", "policy" => %{"level" => "open"}},
+    # an employee gets a read cell there in one test: they see it and write nothing
+    %{
+      "id" => "rules",
+      "owner" => "role:partner",
+      "policy" => %{"level" => "open", "defaultVisibility" => "role:partner"}
+    },
     %{
       "id" => "vault",
       "owner" => "role:partner",
@@ -132,6 +142,35 @@ defmodule TejenteWeb.FormsLiveTest do
   @one [%{key: "name", label: "Full name", type: :short_text, required: true}]
 
   defp small!(extra \\ %{}), do: published!(Map.merge(%{fields: @one}, extra))
+
+  defp revoke!(who) do
+    {:ok, _} =
+      RevokeRole.run(%{
+        actor: admin(),
+        network: @network,
+        actor_id: who,
+        roles: ["role:partner"],
+        request_id: req()
+      })
+  end
+
+  defp reads_rules!(role) do
+    admin()
+
+    {:ok, _} =
+      UpdateRole.run(%{
+        actor: Actor.user(McpHelpers.user_id_of(@network, "root"), ~w(networks.role.manage)),
+        network: @network,
+        role_id: role,
+        set: [%{area: "rules", level: "read"}],
+        request_id: req()
+      })
+  end
+
+  defp remove!(who) do
+    :ok =
+      RemoveMember.run(%{actor: admin(), network: @network, actor_id: who, request_id: req()})
+  end
 
   # ── the page ────────────────────────────────────────────────────────────────
 
@@ -390,6 +429,75 @@ defmodule TejenteWeb.FormsLiveTest do
       assert bag(id) == []
     end
 
+    test "FM29 who is no longer a member with the page open gets no name nor fields again", %{
+      ana: ana
+    } do
+      id = small!(%{name: "Members only"})
+      {:ok, view, _} = open(ana, id)
+      submit(view, %{name: "Ana"})
+      remove!("ana")
+
+      assert {:error, {:redirect, %{to: "/networks"}}} = render_click(view, "again", %{})
+    end
+
+    # the sandbox shares one connection; calls that overlap in the database are FM11 in postgres/forms_test
+    test "FM27 two sends started together from two pages leave one submission", %{ana: ana} do
+      id = small!()
+      {:ok, view, _} = open(ana, id)
+      {:ok, other, _} = open(ana, id)
+
+      params = %{
+        "form_data" => %{"name" => "Ana"},
+        "request" => nonce(view),
+        "version" => "1"
+      }
+
+      render_change(other, "change", params)
+
+      [view, other]
+      |> Enum.map(fn page -> Task.async(fn -> render_submit(page, "send", params) end) end)
+      |> Task.await_many()
+
+      assert [%{id: sid}] = bag(id)
+      assert has_element?(view, "#form-reference", sid)
+      assert has_element?(other, "#form-reference", sid)
+    end
+
+    test "FM30 an id that is not text is a form that does not exist", %{ana: ana, marta: marta} do
+      {:ok, view, _} = live(ana, "/n/#{@network}/forms/%FF")
+      assert has_element?(view, "#form-closed")
+
+      # in a query Plug refuses it before any page: a bad request, not a crash
+      assert_raise Plug.Conn.InvalidQueryError, fn ->
+        get(marta, "/n/#{@network}/forms?form=%FF")
+      end
+    end
+
+    test "FM32 a change that fails reports the kind of failure and nothing typed", %{ana: ana} do
+      id = small!()
+      {:ok, view, _} = open(ana, id)
+
+      # a form the page cannot read: what was typed reaches the function that fails
+      :sys.replace_state(view.pid, fn %{socket: socket} = state ->
+        form = %{socket.assigns.form | fields: [%{key: "name"}]}
+        %{state | socket: %{socket | assigns: %{socket.assigns | form: form}}}
+      end)
+
+      log =
+        capture_log(fn ->
+          render_change(view, "change", %{"form_data" => %{"name" => "Zzsecreta-crash"}})
+        end)
+
+      assert log =~ "web form failed"
+      refute log =~ "Zzsecreta"
+      assert Process.alive?(view.pid)
+    end
+
+    test "FM32 the browser is told to remember nothing of the form", %{ana: ana} do
+      {:ok, view, _} = open(ana, small!())
+      assert has_element?(view, "#form-fill[autocomplete=off]")
+    end
+
     test "FM30 what the form and its fields say is text, never markup", %{ana: ana} do
       evil = "<img src=x onerror=alert(1)>"
 
@@ -422,6 +530,38 @@ defmodule TejenteWeb.FormsLiveTest do
       assert redirected_to(conn) == path
       assert {:ok, view, _} = live(conn, path)
       assert has_element?(view, "#form-fill")
+    end
+
+    test "FM31 an address too long to keep in the session is not kept" do
+      conn = get(build_conn(), "/n/#{@network}/forms/" <> String.duplicate("a", 5000))
+
+      assert redirected_to(conn) == "/log-in"
+      refute get_session(conn, "return_to")
+    end
+
+    test "FM31 who signs in with a temporary password comes back to the form too" do
+      email = "temp-#{System.unique_integer([:positive])}@example.com"
+
+      {:ok, %{temporary_password: password}} =
+        CreateTemporaryUser.run(%{
+          actor: Actor.user(Ecto.UUID.generate(), ["accounts.user.create_temporary"]),
+          id: Ecto.UUID.generate(),
+          email: email
+        })
+
+      path = "/n/#{@network}/forms/#{small!()}"
+      conn = get(build_conn(), path) |> recycle()
+      conn = post(conn, "/log-in", %{"user" => %{"email" => email, "password" => password}})
+      assert redirected_to(conn) == "/change-password"
+
+      new = "my own long passphrase"
+
+      conn =
+        post(recycle(conn), "/change-password", %{
+          "user" => %{"password" => new, "password_confirmation" => new}
+        })
+
+      assert redirected_to(conn) == path
     end
 
     test "FM31 a member of another network gets nothing of it", %{conn: conn} do
@@ -585,6 +725,80 @@ defmodule TejenteWeb.FormsLiveTest do
         })
 
       assert [%{state: :received, data: %{"name" => "Private text"}}] = bag(id)
+    end
+
+    test "FM29 who lost the role with the page open reads nothing sent since nor before", %{
+      marta: marta
+    } do
+      id = small!(%{area: "front"})
+      old = send!(id, %{"name" => "Sent before"})
+
+      reads = [
+        &(&1 |> form("#bag-filters", f: %{state: "received"}) |> render_change()),
+        &render_patch(&1, "/n/#{@network}/forms?form=#{id}"),
+        &(&1 |> element("#sent-#{old} button.cj-list-summary") |> render_click())
+      ]
+
+      views = for _ <- reads, do: marta |> forms("?form=#{id}") |> elem(1)
+      revoke!("marta")
+      new = send!(id, %{"name" => "Sent after"})
+
+      for {view, read} <- Enum.zip(views, reads) do
+        html = read.(view)
+
+        refute html =~ "Sent before"
+        refute html =~ "Sent after"
+        refute has_element?(view, "#sent-#{new}")
+        refute has_element?(view, "#bag")
+        assert has_element?(view, "#forms-missing")
+      end
+    end
+
+    test "FM32 the state of the forms page a crash report prints holds nothing that was sent", %{
+      marta: marta
+    } do
+      id = small!()
+      sid = send!(id, %{"name" => "Zzsecreta-received"})
+      {:ok, view, _} = forms(marta, "?form=#{id}")
+      view |> element("#sent-#{sid} button.cj-list-summary") |> render_click()
+      assert has_element?(view, "#sent-#{sid} dd", "Zzsecreta-received")
+
+      state = inspect(:sys.get_state(view.pid), limit: :infinity, printable_limit: :infinity)
+      assert state =~ "TejenteWeb.Typed"
+      refute state =~ "Zzsecreta"
+    end
+
+    test "FM29 a form is listed by its visibility and what the member does in its area", %{
+      ana: ana,
+      marta: marta
+    } do
+      listed = small!(%{area: "vault", name: "Listed from the vault"})
+      update!(listed, %{visibility: :listed})
+
+      reads_rules!("role:employee")
+      hidden = small!(%{area: "rules", name: "Unlisted rules"})
+      update!(hidden, %{visibility: :hidden})
+
+      {:ok, view, _} = forms(ana)
+      assert has_element?(view, "#fill-#{listed}")
+      refute has_element?(view, "#fill-#{hidden}")
+
+      # they do see the area: a form listed as its area is shows to them there
+      update!(hidden, %{visibility: :inherit})
+      {:ok, view, _} = forms(ana)
+      assert has_element?(view, "#fill-#{hidden}")
+      update!(hidden, %{visibility: :hidden})
+
+      # who writes there sees it listed, and the page says so in those words
+      {:ok, view, _} = forms(marta, "?form=#{hidden}")
+      assert has_element?(view, "#form-desk", "Solo se lista a quien escribe en su área")
+      {:ok, view, _} = forms(marta)
+      assert has_element?(view, "#fill-#{hidden}")
+    end
+
+    test "FM29 the address is said to be copied by the button that copies it", %{marta: marta} do
+      {:ok, view, _} = forms(marta, "?form=#{small!()}")
+      assert has_element?(view, "#form-copy[data-copied='Copiado']")
     end
 
     test "FM29 a member who never could is refused every event", %{ana: ana} do

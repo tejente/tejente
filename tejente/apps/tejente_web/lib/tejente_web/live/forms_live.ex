@@ -19,7 +19,7 @@ defmodule TejenteWeb.FormsLive do
     Submissions
   }
 
-  alias TejenteWeb.{Cajetin, Directory, Format, FormInput, Net, NetScope}
+  alias TejenteWeb.{Cajetin, Directory, Format, FormInput, Net, NetScope, Typed}
 
   @page 20
   @filters ~w(form state origin from to)
@@ -35,7 +35,8 @@ defmodule TejenteWeb.FormsLive do
        open: nil,
        confirm: nil,
        info: nil,
-       error: nil
+       error: nil,
+       read?: false
      )}
   end
 
@@ -47,10 +48,12 @@ defmodule TejenteWeb.FormsLive do
           into: %{},
           do: {key, value}
 
-    {:noreply,
-     socket
-     |> assign(filters: filters, open: nil, confirm: nil, error: nil)
-     |> load(@page)}
+    socket = assign(socket, filters: filters, open: nil, confirm: nil, error: nil)
+
+    # the first read of a page follows the one of its `mount`; any later one reads the member again
+    if connected?(socket) and socket.assigns.read?,
+      do: acting(socket, &load(&1, @page)),
+      else: {:noreply, load(socket, @page)}
   end
 
   defp load(socket, want) do
@@ -61,11 +64,7 @@ defmodule TejenteWeb.FormsLive do
       end
 
     socket
-    |> assign(
-      fill: overview.fill,
-      managed: overview.managed,
-      names: Directory.names(socket.assigns.current_actor, socket.assigns.network)
-    )
+    |> assign(fill: overview.fill, managed: overview.managed, read?: true)
     |> load_desk(socket.assigns.filters["form"], want)
   end
 
@@ -77,7 +76,8 @@ defmodule TejenteWeb.FormsLive do
       assign(socket,
         desk: desk,
         missing: false,
-        sent: bag.submissions,
+        sent: Enum.map(bag.submissions, &unprinted/1),
+        names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
         versions: bag.versions,
         more: bag.more
       )
@@ -88,7 +88,21 @@ defmodule TejenteWeb.FormsLive do
 
   # nothing of a form stays on the page, nor in the socket, once it cannot be read
   defp no_desk(socket, missing),
-    do: assign(socket, desk: nil, missing: missing, sent: [], versions: %{}, more: false)
+    do:
+      assign(socket,
+        desk: nil,
+        missing: missing,
+        sent: [],
+        names: %{},
+        versions: %{},
+        more: false
+      )
+
+  # what people sent is printed by no crash report of this page (FM32)
+  defp unprinted(%{data: data} = sent) when is_map(data),
+    do: %{sent | data: %Typed{values: data}}
+
+  defp unprinted(sent), do: sent
 
   # the pages are read again from the first up to the number shown, so nothing is repeated or lost
   defp bag(socket, cmd, want, shown \\ [], versions \\ %{}) do
@@ -135,9 +149,15 @@ defmodule TejenteWeb.FormsLive do
      )}
   end
 
+  # opening one shows what was sent, so it is read again too
   def handle_event("toggle", %{"id" => id}, socket) do
     open = if socket.assigns.open != id, do: id
-    {:noreply, assign(socket, open: open, confirm: nil, info: nil, error: nil)}
+
+    acting(socket, fn socket ->
+      socket
+      |> assign(open: open, confirm: nil, info: nil, error: nil)
+      |> load(max(length(socket.assigns.sent), @page))
+    end)
   end
 
   def handle_event("more", _params, socket),
@@ -230,7 +250,7 @@ defmodule TejenteWeb.FormsLive do
 
   defp visibility(:inherit), do: gettext("Listed as its area is")
   defp visibility(:listed), do: gettext("Listed to every member")
-  defp visibility(:hidden), do: gettext("Not listed: reached by its address")
+  defp visibility(:hidden), do: gettext("Listed only to who writes in its area")
 
   defp origin(:agent), do: gettext("By an agent")
   defp origin(:web), do: gettext("By the web")
@@ -257,22 +277,24 @@ defmodule TejenteWeb.FormsLive do
   def render(assigns) do
     ~H"""
     <Layouts.net flash={@flash} active={:forms} {net_assigns(assigns)}>
-      <div :if={@info || @error} id="forms-done" tabindex="-1">
-        <Cajetin.notice :if={@info} id="forms-info" kind={:ok}>✓ {@info}</Cajetin.notice>
-        <Cajetin.notice :if={@error} id="forms-error" kind={:error}>! {@error}</Cajetin.notice>
+      <div class="cj-forms">
+        <div :if={@info || @error} id="forms-done" tabindex="-1">
+          <Cajetin.notice :if={@info} id="forms-info" kind={:ok}>✓ {@info}</Cajetin.notice>
+          <Cajetin.notice :if={@error} id="forms-error" kind={:error}>! {@error}</Cajetin.notice>
+        </div>
+        <.index
+          :if={!@filters["form"]}
+          fill={@fill}
+          managed={@managed}
+          network={@network}
+        />
+        <.link :if={@filters["form"]} patch={here(@network, %{})}>← {gettext("Forms")}</.link>
+        <Cajetin.page_header :if={@missing} title={gettext("Forms")} />
+        <Cajetin.empty :if={@missing}>
+          <p id="forms-missing">{gettext("There is no such form for you to manage.")}</p>
+        </Cajetin.empty>
+        <.desk :if={@desk} {assigns} />
       </div>
-      <.index
-        :if={!@filters["form"]}
-        fill={@fill}
-        managed={@managed}
-        network={@network}
-      />
-      <.link :if={@filters["form"]} patch={here(@network, %{})}>← {gettext("Forms")}</.link>
-      <Cajetin.page_header :if={@missing} title={gettext("Forms")} />
-      <Cajetin.empty :if={@missing}>
-        <p id="forms-missing">{gettext("There is no such form for you to manage.")}</p>
-      </Cajetin.empty>
-      <.desk :if={@desk} {assigns} />
     </Layouts.net>
     """
   end
@@ -332,7 +354,9 @@ defmodule TejenteWeb.FormsLive do
         <Cajetin.strip_cell label={gettext("State")}>
           <.mark state={@desk.state} />
         </Cajetin.strip_cell>
-        <Cajetin.strip_cell label={gettext("Area")}>{@desk.area}</Cajetin.strip_cell>
+        <Cajetin.strip_cell label={gettext("Area")}>
+          <span class="cj-form-text">{@desk.area}</span>
+        </Cajetin.strip_cell>
         <Cajetin.strip_cell label={gettext("Visibility")} grow={2}>
           {visibility(@desk.visibility)}
         </Cajetin.strip_cell>
@@ -354,6 +378,7 @@ defmodule TejenteWeb.FormsLive do
           <button
             type="button"
             id="form-copy"
+            data-copied={gettext("Copied")}
             class="cj-btn cj-btn-ghost"
             phx-click={JS.dispatch("tejente:copy", to: "#form-address")}
           >
@@ -477,7 +502,7 @@ defmodule TejenteWeb.FormsLive do
     <dl :if={@sent[:data]} class="cj-form-values">
       <div :for={field <- @fields}>
         <dt class="cj-label">{field.label}</dt>
-        <dd class="cj-form-value">{FormInput.show(@sent.data[field.key])}</dd>
+        <dd class="cj-form-value">{FormInput.show(@sent.data.values[field.key])}</dd>
       </div>
     </dl>
     <div :if={not @read_only and @sent.state != :deleted} class="cj-actions">
