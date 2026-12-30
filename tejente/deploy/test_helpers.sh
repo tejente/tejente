@@ -175,3 +175,159 @@ sys.stdout.buffer.write(seen)
 sys.exit(os.waitstatus_to_exitcode(status))
 PY
 }
+
+# Stand-ins for what the nightly backups use (INS18-INS21): `curl`, which downloads the programs from
+# <state>/fixtures and receives the notices, `systemctl`, `uname`, `sha256sum`, and the archives of `rclone` and
+# `age`, which hold shell stand-ins of the two programs. The `sha256sum` one answers for those fixtures with the
+# checksum that <command> pins, so that the command is tested as it is. Call it after tool_path and docker_stub.
+#
+# Behaviour comes from files of <state>: machine, download_status, notice_status, age_status, systemctl_status,
+# and for each destination, named after the host of its endpoint (`aws` with none): down_<host>, badkey_<host>,
+# writeonly_<host> and short_<host>. What is uploaded is kept in <state>/store/<host>/.
+backup_stubs() {
+  local bin="$1" state="$2" command="$3" real tool
+  mkdir -p "$state/fixtures" "$state/programs"
+  for tool in unzip gzip python3; do
+    real="$(PATH=/usr/bin:/bin command -v "$tool")" || continue
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\nexec "%s" "$@"\n' "$tool" "$bin/../argv" "$real" >"$bin/$tool"
+    chmod +x "$bin/$tool"
+  done
+
+  printf "#!/bin/sh\nstate='%s'\n" "$state" >"$state/programs/rclone"
+  cat >>"$state/programs/rclone" <<'STUB'
+printf 'rclone %s\n' "$*" >>"$state/calls"
+printf 'rclone %s\n' "$*" >>"$state/argv"
+# what reaches it by the environment, where the credentials must be
+env | grep '^RCLONE_' >>"$state/rclone_env"
+while [ $# -gt 0 ] && [ "$1" != copyto ] && [ "$1" != lsf ]; do shift; done
+action="$1"
+while [ $# -gt 0 ]; do
+  case "$1" in DEST:*) target="${1#DEST:}" ;; /*) source="$1" ;; esac
+  shift
+done
+host="${RCLONE_CONFIG_DEST_ENDPOINT:-//aws}"
+host="${host#*//}"
+host="${host%%[:/]*}"
+error() { echo "ERROR : operation error S3: api error $1" >&2; exit 1; }
+[ ! -f "$state/down_$host" ] || error "request send failed: dial tcp: connect: connection refused"
+[ ! -f "$state/badkey_$host" ] ||
+  error "SignatureDoesNotMatch: $RCLONE_CONFIG_DEST_ACCESS_KEY_ID $RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY"
+file="$state/store/$host/$target"
+case "$action" in
+  copyto)
+    mkdir -p "${file%/*}"
+    cp "$source" "$file"
+    [ ! -f "$state/short_$host" ] || echo short >"$file"
+    ;;
+  lsf)
+    [ ! -f "$state/writeonly_$host" ] || error "AccessDenied: Access Denied."
+    [ ! -f "$file" ] || wc -c <"$file" | tr -d ' '
+    ;;
+esac
+exit 0
+STUB
+
+  printf "#!/bin/sh\nstate='%s'\n" "$state" >"$state/programs/age"
+  cat >>"$state/programs/age" <<'STUB'
+printf 'age %s\n' "$*" >>"$state/calls"
+printf 'age %s\n' "$*" >>"$state/argv"
+recipient="" out="" in=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -r) recipient="$2"; shift ;;
+    -o) out="$2"; shift ;;
+    *) in="$1" ;;
+  esac
+  shift
+done
+case "$recipient" in *zzzzzzzz*) echo "age: error: malformed recipient" >&2; exit 1 ;; esac
+[ -n "$in" ] || { cat >/dev/null; exit 0; }
+cat "$state/app_state" >"$state/app_state_at_encryption" 2>/dev/null || echo running >"$state/app_state_at_encryption"
+if [ -f "$state/age_status" ]; then echo partial >"$out"; echo "age: error: no space left on device" >&2; exit 1; fi
+{ echo "age-encryption.org/v1 stand-in"; cat "$in"; } >"$out"
+STUB
+  chmod +x "$state/programs/rclone" "$state/programs/age"
+
+  python3 -I - "$state/programs" "$state/fixtures" <<'PY'
+import sys, tarfile, zipfile
+
+programs, fixtures = sys.argv[1], sys.argv[2]
+for arch in ("amd64", "arm64"):
+    name = f"rclone-v1.76.1-linux-{arch}"
+    with zipfile.ZipFile(f"{fixtures}/{name}.zip", "w") as archive:
+        archive.write(f"{programs}/rclone", f"{name}/rclone")
+    with tarfile.open(f"{fixtures}/age-v1.4.0-linux-{arch}.tar.gz", "w:gz") as archive:
+        archive.add(f"{programs}/age", "age/age")
+PY
+  # what the pinned checksums answer for, apart from what is served, which a test may change
+  rm -rf "${state:?}/pristine"
+  cp -R "$state/fixtures" "$state/pristine"
+
+  printf "#!/bin/sh\nstate='%s'\ncommand_file='%s'\nreal='%s'\n" \
+    "$state" "$command" "$(PATH=/usr/bin:/bin command -v sha256sum)" >"$bin/sha256sum"
+  cat >>"$bin/sha256sum" <<'STUB'
+printf 'sha256sum %s\n' "$*" >>"$state/argv"
+pin() { sed -n "s/^$1=//p" "$command_file"; }
+if [ $# -eq 1 ] && [ -f "$1" ]; then
+  # the programs are one file for both architectures: the machine says which pin they answer
+  machine=AMD64
+  [ "$(cat "$state/machine" 2>/dev/null || echo x86_64)" != aarch64 ] || machine=ARM64
+  for found in "$state/pristine/"*; do
+    cmp -s "$1" "$found" || continue
+    case "$found" in
+      */rclone-*-amd64.zip) name=RCLONE_AMD64_SHA256 ;;
+      */rclone-*-arm64.zip) name=RCLONE_ARM64_SHA256 ;;
+      */age-*-amd64.tar.gz) name=AGE_AMD64_SHA256 ;;
+      *) name=AGE_ARM64_SHA256 ;;
+    esac
+    printf '%s  %s\n' "$(pin "$name")" "$1"
+    exit 0
+  done
+  for program in rclone age; do
+    cmp -s "$1" "$state/programs/$program" || continue
+    upper=AGE
+    [ "$program" = age ] || upper=RCLONE
+    printf '%s  %s\n' "$(pin "${upper}_${machine}_BINARY_SHA256")" "$1"
+    exit 0
+  done
+fi
+exec "$real" "$@"
+STUB
+
+  printf "#!/bin/sh\nstate='%s'\n" "$state" >"$bin/curl"
+  cat >>"$bin/curl" <<'STUB'
+printf 'curl %s\n' "$*" >>"$state/calls"
+printf 'curl %s\n' "$*" >>"$state/argv"
+out="" url="" config=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift ;;
+    --config) [ "$2" != - ] || config=yes; shift ;;
+    https://*) url="$1" ;;
+  esac
+  shift
+done
+if [ -n "$config" ]; then
+  sed -n 's/^url = "\(.*\)"$/\1/p' >>"$state/notices"
+  cat "$state/app_state" 2>/dev/null >>"$state/app_state_at_notice" || echo running >>"$state/app_state_at_notice"
+  exit "$(cat "$state/notice_status" 2>/dev/null || echo 0)"
+fi
+[ ! -f "$state/download_status" ] || exit "$(cat "$state/download_status")"
+printf '%s\n' "$url" >>"$state/downloads"
+cp "$state/fixtures/${url##*/}" "$out"
+STUB
+
+  printf "#!/bin/sh\nstate='%s'\n" "$state" >"$bin/systemctl"
+  cat >>"$bin/systemctl" <<'STUB'
+printf 'systemctl %s\n' "$*" >>"$state/calls"
+printf 'systemctl %s\n' "$*" >>"$state/argv"
+exit "$(cat "$state/systemctl_status" 2>/dev/null || echo 0)"
+STUB
+
+  printf "#!/bin/sh\nstate='%s'\nreal='%s'\n" "$state" "$(PATH=/usr/bin:/bin command -v uname)" >"$bin/uname"
+  cat >>"$bin/uname" <<'STUB'
+if [ "${1:-}" = -m ] && [ -f "$state/machine" ]; then cat "$state/machine"; exit 0; fi
+exec "$real" "$@"
+STUB
+  chmod +x "$bin/sha256sum" "$bin/curl" "$bin/systemctl" "$bin/uname"
+}
