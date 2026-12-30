@@ -1,8 +1,8 @@
 ---
 id: SPRINT-174
-title: "tejente-fleet is published with each release, with its guide and its real test"
+title: tejente-fleet is published with each release, with its guide and its real test
 slug: fleet-release
-status: queue
+status: running
 priority: 41
 created_at: 2026-12-29
 depends_on: [SPRINT-173]
@@ -118,3 +118,5 @@ deploy/fleet/fleet_e2e.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T21:53:13+01:00
+- Branch: feat/tejente-fleet
