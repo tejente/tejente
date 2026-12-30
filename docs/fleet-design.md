@@ -132,21 +132,29 @@ DNS. Neither token reaches the process of the other. The modules are copied to a
 - **`destroy`** first checks that the recovery key in the folder opens with the fleet key and is the one the server
   encrypts for, shows what goes and what stays, and asks for the name. Only then it stops Tejente, so that nothing is
   written after the backup, makes the backup, asks every store (with the credential that reads) for that file and its
-  size, removes the DNS record and the server, and moves the record to `archived/`. If it fails or is cut before
-  anything of the server is removed, it starts Tejente again, or says that it is stopped and how to start it.
+  size, removes the DNS record and the server, and moves the record to `archived/`. If it fails or is cut while the
+  droplet stays, it starts Tejente again, or says that it is stopped and how to start it: which is decided from what
+  each OpenTofu did and from the droplets that DigitalOcean shows. When no answer comes, the droplet is taken as
+  there. If all was removed when a signal arrives, it says so, and running `destroy` again archives the record.
+  When the record says that the installation did not finish and the server answers with no `.env` and no volume of
+  Tejente, there is nothing to back up.
   `--without-backup` skips the backup after a second confirmation, for a server that is lost, and says so when the old
   backups cannot be opened. On a server of one's own it leaves Tejente stopped and removes no data.
-- **Nothing is called destroyed while it may be billed.** If the API shows a droplet that the state does not know, the
+- **Nothing is called destroyed while it may be billed.** If the API shows a droplet that the state does not know, a
+  reserved IP on a droplet of the instance that the plan does not remove (or does not list the addresses), the
   record says there was a server and the plan does not remove both its droplet and its reserved IP, or the record
   does not say its account, `destroy` lists it and asks for `archive anyway`. A plan of destroy of OpenTofu does not
   say what its refresh did not find, so what it removes is compared with the record. The reserved IP of a droplet
-  that is gone still names it in the state: it is removed only when the API says that it is on no droplet.
+  that is gone still names it in the state: it is removed only when the API says that it is on no droplet. A DNS
+  token that does not hold the zone, or that does not show the record, is said: the record may still point to an
+  address that is released.
 - **The account of the token** (its team or user uuid, from `GET /v2/account`, so the token needs `account:read`) is
   kept in the record when the server is made and compared before `create` and `destroy`: a token of another account
   would answer that nothing exists. It is not a secret.
 - **A `destroy` cut halfway** stays at the step `destroying`. Run again, it backs up once more a server that is still
-  there. If nothing of the server was removed, `create <name>` gives the destroy up and keeps the instance.
-- **A cut of OpenTofu.** `apply` runs in a session of its own (`setsid`, or `perl` on macOS), with the signals of the
+  there. If nothing of the server was removed, or its server was never reached, `create <name>` gives the destroy up
+  and keeps the instance.
+- **A cut of OpenTofu.** Ctrl-\ is treated as Ctrl-C. `apply` runs in a session of its own (`setsid`, or `perl` on macOS), with the signals of the
   terminal ignored by what relays its output: Ctrl-C or a closed terminal let it finish, and then the state is kept
   and pushed. An empty or unreadable state is never committed; the next run says so and offers the last committed
   one, or moves it aside.
@@ -213,6 +221,8 @@ made by hand or by `update`.
   with its comment, before the yes, and that is the only guard. They can also change the step or delete
   `recovery.age` so that `destroy` takes an instance for one never installed and makes no last backup; the name has
   still to be typed.
+- An installation that failed after it wrote `.env` may have data: `destroy` asks for its last backup, and only
+  `--without-backup` goes past.
 - A change of the account (addresses of SSH, size, SSH keys) does not reach an instance that is already made: change
   it in the panel of DigitalOcean.
 - A second `SIGKILL` or a computer that goes off during an `apply` can still leave the state empty, and what was made
