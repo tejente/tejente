@@ -2,7 +2,7 @@
 id: SPRINT-170
 title: A fleet folder keeps accounts and instances, shared by Git and with no secret
 slug: fleet-folder
-status: running
+status: done
 priority: 45
 created_at: 2026-12-29
 depends_on: []
@@ -142,11 +142,12 @@ deploy/fleet/fleet_test.sh
 - Branch:
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
+- PR: none, not pushed
+- CI: not run; pending there: `fleet_test.sh` and `shellcheck` in `install-smoke`
+- Review: 2 blockers (`unlock` after a run killed while writing; a link that made `init` overwrite a file), fixed in round 1 of 2 with the other points; the orchestrator read the diff and ran the tests again (364 ok, 0 FAIL with each shell)
+- Merge (commit): none
 - End:
-- Notes / blockers:
+- Notes / blockers: the real Keychain and macOS are for SPRINT-174
 - Start: 2026-12-30T13:22:55+01:00
 - Branch: feat/tejente-fleet
+- End: 2026-12-30T14:33:50+01:00
