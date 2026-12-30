@@ -354,6 +354,7 @@ defmodule TejenteWeb.FormsLive do
           <.link
             :if={@desk.state == :published}
             id="form-open"
+            class="cj-btn cj-btn-ghost"
             navigate={~p"/n/#{@network}/forms/#{@desk.id}"}
           >
             {gettext("Fill it in")}

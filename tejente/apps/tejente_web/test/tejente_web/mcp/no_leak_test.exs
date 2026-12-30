@@ -684,6 +684,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
       id = w.ids["#{zone}_formpub"]
 
       assert World.ok(World.as(w, "asker", "form", %{"action" => "get", "id" => id})) == %{
+               # FM33: the address of its page, made of the network and the id they asked with
+               "address" => TejenteWeb.Endpoint.url() <> "/n/#{w.network}/forms/#{id}",
                "id" => id,
                "name" => "#{word} form",
                "fields" => [

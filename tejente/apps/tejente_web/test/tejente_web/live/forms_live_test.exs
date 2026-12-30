@@ -39,7 +39,13 @@ defmodule TejenteWeb.FormsLiveTest do
   ]
 
   @types [
-    %{key: "name", label: "Full name", type: :short_text, required: true, help: "As in your card"},
+    %{
+      key: "name",
+      label: "Full name",
+      type: :short_text,
+      required: true,
+      help: "As in your card"
+    },
     %{key: "why", label: "Why", type: :long_text},
     %{key: "days", label: "Days", type: :number, required: true},
     %{key: "start", label: "First day", type: :date, required: true},
@@ -677,6 +683,24 @@ defmodule TejenteWeb.FormsLiveTest do
     link = "#today-form a[href='/n/#{@network}/forms?form=#{id}']"
     {:ok, page, _} = view |> element(link) |> render_click() |> follow_redirect(marta)
     assert has_element?(page, "#form-desk")
+  end
+
+  test "FM29 the lists read the same with one form or with four", %{marta: marta} do
+    queries = fn ->
+      {_, statements} =
+        Tejente.Knowledge.Test.QueryCount.count(fn -> {:ok, _, _} = forms(marta) end,
+          of: :all
+        )
+
+      Enum.count(statements)
+    end
+
+    send!(small!(), %{"name" => "Ana"})
+    with_one = queries.()
+
+    for area <- ~w(front store shop), do: send!(small!(%{area: area}), %{"name" => "Ana"})
+
+    assert queries.() == with_one
   end
 
   test "FM34 the two pages are in English too", %{ana: ana, marta: marta} do

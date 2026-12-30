@@ -72,8 +72,16 @@ defmodule TejenteWeb.Mcp.FormToolsTest do
        w do
     id = published(w)
 
-    assert %{"id" => ^id, "fields" => [%{"key" => "name", "type" => "short_text"}]} =
+    assert %{
+             "id" => ^id,
+             "fields" => [%{"key" => "name", "type" => "short_text"}],
+             "address" => address
+           } =
              ok(w, w.other, %{"action" => "get", "id" => id})
+
+    # FM33: the page a member fills it in on, the same for who decides
+    assert address == TejenteWeb.Endpoint.url() <> "/n/#{w.network}/forms/#{id}"
+    assert %{"address" => ^address} = ok(w, w.boss, %{"action" => "get", "id" => id})
 
     assert %{"submissionId" => sid} =
              ok(w, w.other, %{"action" => "submit", "id" => id, "data" => %{"name" => "Ana"}})
@@ -109,7 +117,7 @@ defmodule TejenteWeb.Mcp.FormToolsTest do
     id = published(w)
 
     assert ok(w, w.other, %{"action" => "get", "id" => id}) |> Map.keys() |> Enum.sort() ==
-             ~w(fields id name)
+             ~w(address fields id name)
 
     assert code(w, w.other, %{"action" => "submissions", "id" => id}) == "not_found"
     assert code(w, w.other, %{"action" => "pause", "id" => id}) == "not_found"

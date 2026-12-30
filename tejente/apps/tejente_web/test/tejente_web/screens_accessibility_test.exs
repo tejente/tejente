@@ -660,6 +660,60 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
           do: assert_accessible(conn, path)
     end
 
+    test "AX2 FM34 forms: the page to fill in, its errors, closed, the list and a bag", %{
+      ana: conn
+    } do
+      alias Tejente.Knowledge.Forms.Application.{Create, Publish, Submit}
+      deps = WebHelpers.deps("estudio")
+
+      fields =
+        for {type, n} <- Enum.with_index(~w(short_text long_text number date yes_no email phone)a) do
+          %{key: "f#{n}", label: "Field #{n}", type: type, required: true, help: "Help #{n}"}
+        end
+
+      option = %{key: "pick", label: "Pick", type: :option, options: ["a", "b"]}
+
+      {:ok, %{form_id: id}} =
+        Create.run(deps, "ana", %{
+          request_id: "ax-form",
+          area: "projects",
+          name: "Time off",
+          description: "Ask here",
+          fields: fields ++ [option]
+        })
+
+      {:ok, _} = Publish.run(deps, "ana", %{request_id: "ax-publish", id: id})
+
+      {:ok, _} =
+        Submit.run(deps, "ana", %{
+          request_id: "ax-send",
+          id: id,
+          data: %{
+            "f0" => "a",
+            "f1" => "b",
+            "f2" => 1,
+            "f3" => "2027-01-01",
+            "f4" => true,
+            "f5" => "a@b.co",
+            "f6" => "600000000"
+          }
+        })
+
+      assert_accessible(conn, "/n/estudio/forms/#{id}")
+      assert_accessible(conn, "/n/estudio/forms/form_none")
+      assert_accessible(conn, "/n/estudio/forms")
+
+      {:ok, view, _} = live(conn, "/n/estudio/forms/#{id}")
+      view |> element("#form-fill") |> render_submit(%{})
+      assert audit_connected(render(view)) == []
+
+      {:ok, view, _} = live(conn, "/n/estudio/forms?form=#{id}")
+      assert audit_connected(render(view)) == []
+      view |> element("#bag button.cj-list-summary") |> render_click()
+      view |> element("#bag button[phx-value-act=delete]") |> render_click()
+      assert audit_connected(render(view)) == []
+    end
+
     test "AX2 pointers: the list and the card", %{ana: conn} do
       deps = WebHelpers.deps("estudio")
 

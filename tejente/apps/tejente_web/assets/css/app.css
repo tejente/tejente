@@ -879,6 +879,7 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-form-field input, .cj-form-field textarea, .cj-form-field select { width: 100%; box-sizing: border-box; }
 .cj-required { font-weight: 400; font-size: 13px; }
 .cj-form-row { grid-template-columns: minmax(0, 1fr); }
+.cj-form-row a { display: flex; align-items: center; min-height: 44px; }
 .cj-form-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .cj-form-values { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 .cj-form-values dd { margin: 0; }
