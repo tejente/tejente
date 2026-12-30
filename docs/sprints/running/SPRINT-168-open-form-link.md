@@ -1,8 +1,8 @@
 ---
 id: SPRINT-168
-title: "An open link lets anybody send a form, with limits"
+title: An open link lets anybody send a form, with limits
 slug: open-form-link
-status: queue
+status: running
 priority: 37
 created_at: 2026-12-29
 depends_on: [SPRINT-167]
@@ -117,3 +117,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T14:28:46+01:00
+- Branch: feat/forms
