@@ -1,8 +1,8 @@
 ---
 id: SPRINT-169
-title: "tejente makes nightly encrypted backups in another place"
+title: tejente makes nightly encrypted backups in another place
 slug: scheduled-offsite-backups
-status: queue
+status: running
 priority: 46
 created_at: 2026-12-29
 depends_on: []
@@ -122,3 +122,5 @@ deploy/recovery_e2e.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T11:35:43+01:00
+- Branch: feat/tejente-fleet
