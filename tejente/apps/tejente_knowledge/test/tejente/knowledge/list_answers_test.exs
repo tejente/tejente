@@ -4,6 +4,8 @@ defmodule Tejente.Knowledge.ListAnswers do
   pointers, the counter of documents waiting and the usage of an area are those saved from the code that
   loaded everything, in `test/fixtures/lists`, the same for both adapters. `SAVE_ANSWERS=1` writes them
   again: only for a change that means to change what is answered, and after reading the difference.
+
+  Not run by default (`test_helper.exs`): `mix test --only saved_answers`.
   """
   import ExUnit.Assertions
 
@@ -84,6 +86,7 @@ defmodule Tejente.Knowledge.ListAnswersMemoryTest do
   alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Test.ListsWorld, as: World
 
+  @tag :saved_answers
   @tag timeout: 180_000
   test "PF33 the lists answer as before, in memory" do
     w = Fixture.setup(areas: World.areas(), actors: World.actors(), now: World.now())
@@ -99,6 +102,7 @@ defmodule Tejente.Knowledge.ListAnswersPostgresTest do
 
   setup_all do: Postgres.real_connections()
 
+  @tag :saved_answers
   @tag timeout: 300_000
   test "PF33 the lists answer as before, in Postgres" do
     w = Postgres.world(areas: World.areas(), actors: World.actors(), now: World.now())

@@ -3,6 +3,8 @@ defmodule Tejente.Knowledge.ClaimListAnswers do
   PF30 (SPRINT-162): the pages, totals, items and cursors of `list_claims` are those saved from the code that
   loaded every claim, in `test/fixtures/claim_list`, the same for both adapters. `SAVE_ANSWERS=1` writes
   them again: only for a change that means to change what is answered, and after reading the difference.
+
+  Not run by default (`test_helper.exs`): `mix test --only saved_answers`.
   """
   import ExUnit.Assertions
 
@@ -52,6 +54,7 @@ defmodule Tejente.Knowledge.ClaimListAnswersMemoryTest do
   alias Tejente.Knowledge.Test.ClaimListWorld, as: World
   alias Tejente.Knowledge.Test.Fixture
 
+  @tag :saved_answers
   test "PF30 list_claims answers and follows old cursors as before, in memory" do
     w = Fixture.setup(areas: World.areas(), actors: World.actors(), now: World.now())
     Tejente.Knowledge.ClaimListAnswers.check(w)
@@ -66,6 +69,7 @@ defmodule Tejente.Knowledge.ClaimListAnswersPostgresTest do
 
   setup_all do: Postgres.real_connections()
 
+  @tag :saved_answers
   @tag timeout: 180_000
   test "PF30 list_claims answers and follows old cursors as before, in Postgres" do
     w = Postgres.world(areas: World.areas(), actors: World.actors(), now: World.now())

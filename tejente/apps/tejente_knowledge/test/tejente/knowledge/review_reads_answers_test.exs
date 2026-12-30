@@ -3,6 +3,8 @@ defmodule Tejente.Knowledge.ReviewReadsAnswers do
   PF27 (SPRINT-161): the full answers are those saved from the code that read item by item, in
   `test/fixtures/review_reads`. `SAVE_ANSWERS=1` writes them again: only for a change that means to change
   what is answered, and after reading the difference.
+
+  Not run by default (`test_helper.exs`): `mix test --only saved_answers`.
   """
   import ExUnit.Assertions
 
@@ -49,6 +51,7 @@ defmodule Tejente.Knowledge.ReviewReadsAnswersMemoryTest do
   alias Tejente.Knowledge.Test.InMemory.TrayStore
   alias Tejente.Knowledge.Test.ReviewReadsWorld, as: World
 
+  @tag :saved_answers
   test "PF27 the review, the skills, explore and pending answer the same as before, in memory" do
     w = Fixture.setup(areas: World.areas(), actors: World.actors())
     Tejente.Knowledge.ReviewReadsAnswers.check(%{w | d: %{w.d | trays: TrayStore}}, "memory")
@@ -63,6 +66,7 @@ defmodule Tejente.Knowledge.ReviewReadsAnswersPostgresTest do
 
   setup_all do: Postgres.real_connections()
 
+  @tag :saved_answers
   @tag timeout: 300_000
   test "PF27 the review, the skills, explore and pending answer the same as before, in Postgres" do
     w = Postgres.world(areas: World.areas(), actors: World.actors())

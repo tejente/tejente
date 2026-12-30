@@ -3,6 +3,8 @@ defmodule Tejente.Knowledge.BatchedReadsAnswers do
   PF18 (SPRINT-160): the full answers are those saved from the code that read one by one, in
   `test/fixtures/batched_reads`. `SAVE_ANSWERS=1` writes them again: only for a change that means to change
   what is answered, and after reading the difference.
+
+  Not run by default (`test_helper.exs`): `mix test --only saved_answers`.
   """
   import ExUnit.Assertions
 
@@ -25,6 +27,7 @@ defmodule Tejente.Knowledge.BatchedReadsAnswersMemoryTest do
   alias Tejente.Knowledge.Test.BatchedReadsWorld, as: World
   alias Tejente.Knowledge.Test.Fixture
 
+  @tag :saved_answers
   test "PF18 a search, a claim and a card answer the same as before, in memory" do
     w = Fixture.setup(areas: World.areas(), actors: World.actors())
     Tejente.Knowledge.BatchedReadsAnswers.check(w, "memory")
@@ -40,6 +43,7 @@ defmodule Tejente.Knowledge.BatchedReadsAnswersPostgresTest do
 
   setup_all do: Postgres.real_connections()
 
+  @tag :saved_answers
   test "PF18 a search, a claim and a card answer the same as before, in Postgres" do
     w = Postgres.world(areas: World.areas(), actors: World.actors())
     Tejente.Knowledge.BatchedReadsAnswers.check(w, "postgres")
