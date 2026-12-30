@@ -89,7 +89,7 @@ Tests first in each step.
 - [ ] The question of the bench by words takes at most a quarter of the time of the baseline, in the same machine — the two reports, with the times of `explore answerable` and `for_me` before and after.
 - [ ] After adding, changing, moving to another area and removing a text or its phrasings, the words are exactly those of `lexical_index` — test. Nothing of an erased text is left in the table.
 - [ ] The fill works as a role that row level security holds back, with one connection, stopped and run again, and with the previous release writing at the same time — migration test.
-- [ ] A lexeme of the longest size that `tsvector` keeps (2 046 bytes), with long area and claim names, can be written: the entry of the index stays under the limit of a btree — test.
+- [ ] A lexeme of the longest size that `tsvector` keeps (2 047 bytes), with long area and claim names, can be written: the entry of the index stays under the limit of a btree — test.
 - [ ] A network reads no word of another; the no-leak battery (ADR-071) passes unchanged.
 - [ ] `MIX_ENV=test mix ddd.check_migrations` passes, and the migrations roll back and apply again.
 - [ ] The new tests add at most 10 s to the default run — `--slowest-modules`, before and after.
