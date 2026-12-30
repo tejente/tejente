@@ -35,7 +35,7 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
   fi
   status=0 pids=()
   for shell in dash bash; do
-    for part in base safety recovery create corrections; do
+    for part in base safety recovery create corrections cloud destroy; do
       under="$shell"
       [ "$shell" != bash ] || under="bash --posix"
       SHELL_UNDER_TEST="$under" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
@@ -213,7 +213,7 @@ clone() { # <computer> [folder]
 }
 new_digitalocean() { # <account> [domain]
   printf '%s\n' "$1" digitalocean fra1 "$TOKEN" "${2-example.org}" "$SSH_KEY" '' \
-    copies https://s3.example.org eu-central /acme/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''
+    copies https://s3.example.org eu-central /acme/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" '' '' '' '' ''
 }
 # what a folder holds, to prove that nothing was written in it
 snapshot() { (cd "$1" && find . -path ./.git -prune -o -type f -exec sha256sum {} + | sort && { git rev-parse HEAD 2>/dev/null || true; }); }
@@ -598,7 +598,7 @@ check "  and the two credentials of the destination" \
   "$(printf '%s\n' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET")"
 SECRETS+=("$FLEET_KEY")
 
-run a "$A" "$(printf '%s\n' acme '' '' new.example.org n n; echo .)" init
+run a "$A" "$(printf '%s\n' acme '' '' new.example.org n n '' '' '' ''; echo .)" init
 check "run again, it changes an account" "$STATUS:$(jq -r '"\(.region) \(.base_domain)"' "$A/accounts/acme.json")" "0:fra1 new.example.org"
 check "  keeping the token and the rest" \
   "$(cat "$SECRETS_DIR/$FLEET_ID.acme.token"):$(jq -r '.backups|length' "$A/accounts/acme.json")" "$TOKEN:1"
@@ -611,7 +611,7 @@ EXTRA=(TEJENTE_FLEET_DIR="$A")
 run a "$EMPTY" "$(printf '%s\n' own '' '' n n; echo .)" init
 check "TEJENTE_FLEET_DIR names the folder" "$STATUS" 0
 EXTRA=(TEJENTE_FLEET_ENVACC_TOKEN=from-the-environment-0001)
-run a "$A" "$(printf '%s\n' envacc digitalocean fra1 '' "$SSH_KEY" '' ''; echo .)" init
+run a "$A" "$(printf '%s\n' envacc digitalocean fra1 '' "$SSH_KEY" '' '' '' '' ''; echo .)" init
 check "a token of the environment is not asked nor kept" \
   "$STATUS:$([ -e "$SECRETS_DIR/$FLEET_ID.envacc.token" ] && echo kept)" "0:"
 EXTRA=()
@@ -663,7 +663,7 @@ check "with the key in the environment it opens" "$STATUS" 0
 check "  keeping no copy" "$([ -e "$WORK/b/home/.config/tejente-fleet/secrets/$FLEET_ID.fleet-key" ] && echo kept)" ""
 EXTRA=()
 # typed, with no line end after it; then the secrets that this computer lacks
-run b "$B" "$(printf '%s\n' "$FLEET_KEY" acme '' "$TOKEN" '' n n "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET")" init
+run b "$B" "$(printf '%s\n' "$FLEET_KEY" acme '' "$TOKEN" '' n n "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" '' '' '' ''; echo .)" init
 check "typing the key opens it and keeps it" \
   "$STATUS:$(cat "$WORK/b/home/.config/tejente-fleet/secrets/$FLEET_ID.fleet-key" 2>/dev/null)" "0:$FLEET_KEY"
 check "  and asks for the secrets of the account that are not here" \
@@ -734,7 +734,7 @@ environment tty
 answers="$(printf '%s\t%s\n' "Account name" acme "Type" digitalocean "Region" fra1 "Provider token" "$TOKEN" \
   "Base domain" '' "SSH public key" "$SSH_KEY" "SSH public key" '' "Bucket" copies "Endpoint" '' "Region" '' "Prefix" '' \
   "Write access key id" "$WRITE_ID" "Write secret access key" "$WRITE_SECRET" \
-  "Read access key id" "$READ_ID" "Read secret access key" "$READ_SECRET" "Bucket" '')"
+  "Read access key id" "$READ_ID" "Read secret access key" "$READ_SECRET" "Bucket" '' "Size" '' "Addresses" '' "Weekly" '')"
 STATUS=0
 OUT="$(cd "$WORK/tty/fleet" && on_tty "$answers" env -i "${E[@]}" "${SHELL_WORDS[@]}" "$SCRIPT" init 2>&1)" || STATUS=$?
 printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
@@ -982,7 +982,7 @@ ENV_TOKEN='env-token-0001 "q" $HOME'
 EXTRA=(TEJENTE_FLEET_KEY="$FLEET_KEY" TEJENTE_FLEET_ENVY_TOKEN="$ENV_TOKEN" TEJENTE_FLEET_OTHER_1_READ_SECRET=env-other-0002
   TEJENTE_FLEET_ENVY_1_WRITE_KEY_ID=env-other-0003)
 pull "$B"
-WITH_PATH="$SPY" run b "$B" "$(printf '%s\n' envy digitalocean fra1 '' "$SSH_KEY" '' ''; echo .)" init
+WITH_PATH="$SPY" run b "$B" "$(printf '%s\n' envy digitalocean fra1 '' "$SSH_KEY" '' '' '' '' ''; echo .)" init
 EXTRA=()
 check "init with its secrets in the environment" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
@@ -996,7 +996,7 @@ SECRETS+=(env-token-0001 env-other-0002 env-other-0003)
 pull "$A"
 before="$(snapshot "$A")"
 : >"$ARGV"
-run a "$A" "$(printf '%s\n' typo digitalocean fra1 tok.en.abc.secret '' "$SSH_KEY" '' tok.en.abc.secret '' '' '' w1 w2 r1 r2 ''; echo .)" init
+run a "$A" "$(printf '%s\n' typo digitalocean fra1 tok.en.abc.secret '' "$SSH_KEY" '' tok.en.abc.secret '' '' '' w1 w2 r1 r2 '' '' '' '' ''; echo .)" init
 check "a secret typed as a bucket is refused" "$STATUS:$(snapshot "$A")" "1:$before"
 check "  and never was an argument" "$(grep -cF tok.en.abc.secret "$ARGV" || true)" 0
 
@@ -1030,7 +1030,7 @@ done
 jq '. + {admin_email: "ops@example.org"}' "$A/accounts/acme.json" >"$WORK/record.json"
 cp "$WORK/record.json" "$A/accounts/acme.json"
 git -C "$A" commit -qam "a later release" && git -C "$A" push -q
-run a "$A" "$(printf '%s\n' acme '' '' later.example.org n n; echo .)" init
+run a "$A" "$(printf '%s\n' acme '' '' later.example.org n n '' '' '' ''; echo .)" init
 check "changing an account keeps what it does not ask" \
   "$STATUS:$(jq -r '"\(.base_domain) \(.later.n) \(.admin_email)"' "$A/accounts/acme.json")" "0:later.example.org 1 ops@example.org"
 run a "$A" '' list
@@ -1475,7 +1475,7 @@ fi
 
 # ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
 
-if [ "$PART" = create ] || [ "$PART" = corrections ]; then
+case "$PART" in (create | corrections | cloud | destroy | real)
 # shellcheck source-path=SCRIPTDIR source=server_stubs.sh
 . "$FLEET_DIR/server_stubs.sh"
 mkdir "$WORK/age"
@@ -1529,9 +1529,10 @@ server_snapshot() { (cd "$1" && find opt usr etc -type f -exec sha256sum {} + | 
 left_on_server() { ls -A "$1/tmp"; }
 times_in() { grep -cF -- "$2" <<<"$1" || true; }
 
-new_fleet_of_servers c
+case "$PART" in (create | corrections) new_fleet_of_servers c ;; esac
 
-fi
+;;
+esac
 
 if [ "$PART" = create ]; then
 echo "== create, from a clean server"
@@ -1932,6 +1933,511 @@ e_create hand ''
 contains "  and not asked about again" "$OUT" "nothing to do"
 F="$WORK/c/fleet" FB="$WORK/c.git"
 
+fi
+
+# ── create and destroy in DigitalOcean (SPRINT-172) ─────────────────────────────────────────────
+
+if [ "$PART" = cloud ] || [ "$PART" = destroy ]; then
+# shellcheck source-path=SCRIPTDIR source=cloud_stubs.sh
+. "$FLEET_DIR/cloud_stubs.sh"
+SECRETS+=("$SERVER_TOKEN" "$DNS_TOKEN")
+new_cloud first
+USE_SCRIPT="$CLOUD_CMD/tejente-fleet" CACHE="$CLOUD_CACHE" WITH_PATH="$CLOUD_BIN/path:$SSH_BIN"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_DIGITALOCEAN_API="$CLOUD_API" TEJENTE_FLEET_SSH_WAIT_SECONDS=0)
+FRESH=("${EXTRA[@]}")
+# cloud_run <computer> <input> <arguments>
+cloud_run() {
+  local who="$1" input="$2"
+  shift 2
+  run "$who" "$WORK/$who/fleet" "$input
+." "$@"
+}
+# stand_in_off <file of a stand-in>...: none of them is in the way any more
+stand_in_off() {
+  local file
+  for file in "$@"; do mv "${file:?}" "${CLOUD:?}/gone/"; done
+}
+fi
+
+if [ "$PART" = cloud ]; then
+echo "== an account of DigitalOcean"
+new_cloud account
+new_fleet_of_droplets g
+check "it records its DNS apart, and no size nor addresses of its own" \
+  "$(jq -r '[.dns_apart, .size, (.ssh_from | length), .droplet_backups] | join(":")' "$F/accounts/cloud.json")" "yes::0:yes"
+check "  the token of the DNS is kept with the secrets" \
+  "$(cat "$WORK"/g/home/.config/tejente-fleet/secrets/*.cloud.dns-token)" "$DNS_TOKEN"
+run g "$F" "$(printf '%s\n' cloud '' '' '' n n s-4vcpu-8gb '203.0.113.7/32 2001:db8::/48' n same; echo .)" init
+check "run again, its size, addresses of SSH, backups and DNS change" \
+  "$STATUS:$(jq -r '[.size, (.ssh_from | join(" ")), .droplet_backups, .dns_apart] | join("|")' "$F/accounts/cloud.json")" \
+  "0:s-4vcpu-8gb|203.0.113.7/32 2001:db8::/48|no|"
+run g "$F" "$(printf '%s\n' cloud '' '' '' n n '' '' '' ''; echo .)" init
+check "  and empty answers keep them" "$(jq -r '[.size, (.ssh_from | length), .droplet_backups] | join(":")' "$F/accounts/cloud.json")" \
+  "s-4vcpu-8gb:2:no"
+run g "$F" "$(printf '%s\n' cloud '' '' '' n n '' any y ''; echo .)" init
+check "  any opens SSH again" "$(jq -r '.ssh_from | length' "$F/accounts/cloud.json")" 0
+before="$(snapshot "$F")"
+for bad in 203.0.113.7 300.0.0.1/32 203.0.113.7/33 2001:db8::/129 'fe80::g/64' '10.0.0.0/8;x' 1.2.3/24; do
+  run g "$F" "$(printf '%s\n' cloud '' '' '' n n '' "$bad" '' ''; echo .)" init
+  check "the address of SSH '$bad' is refused" "$STATUS:$([ "$(snapshot "$F")" = "$before" ] && echo same)" 1:same
+done
+
+echo "== create a droplet"
+new_cloud shop
+new_fleet_of_droplets h
+new_droplet_server d1 shop.example.org
+ONE="$S"
+cloud_run h "$(droplet_answers '')" create shop
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  showing what will be created" "$OUT" "create digitalocean_droplet.server"
+contains "  the price of the API" "$OUT" "24.00 USD a month"
+contains "  what the weekly backups add" "$OUT" "4.80 USD a month"
+contains "  and the total" "$OUT" "28.80 USD a month"
+check "  recorded and pushed" \
+  "$(for f in step address domain size ssh_user version; do git -C "$FB" cat-file blob main:instances/shop/instance.json | jq -r .$f; done | paste -sd:)" \
+  "done:$IP:shop.example.org:s-2vcpu-4gb:root:v9.9.9"
+check "  with both states, encrypted" "$(states shop)" "server dns"
+check "  one droplet, one reserved IP, one firewall and one record" \
+  "$(droplets):$(many ips):$(many firewalls):$(many records)" 1:1:1:1
+check "  the record leads to the reserved address" "$(jq -r '"\(.name).\(.domain) \(.value)"' "$CLOUD"/records/*)" \
+  "shop.example.org $IP"
+check "  the SSH key is registered once" "$(wc -l <"$CLOUD/keys" | tr -d ' ')" 1
+contains "  and its fingerprint given to the droplet" "$(jq -c .ssh_keys "$CLOUD/vars_server.json")" \
+  "$(jq -r .fingerprint "$CLOUD/keys")"
+check "  each token only reaches its own OpenTofu" \
+  "$(grep -v -e ' init none$' -e ' show none$' -e ' output none$' -e '^server [a-z]* server$' -e '^dns [a-z]* dns$' "$CLOUD/tofu_runs" | paste -sd,)" ""
+check "  and its own calls of the API" \
+  "$(grep -c -e '/v2/domains.* server$' -e '/v2/droplets.* dns$' -e '/v2/sizes.* dns$' -e '/v2/account.* dns$' "$CLOUD/requests" || true)" 0
+check "  nothing went to another address" "$([ -e "$CLOUD/leaked" ] && cat "$CLOUD/leaked" || echo none)" none
+check "  the state is opened with a passphrase that is not the fleet key" \
+  "$([ -s "$CLOUD/passphrase" ] && ! grep -qF -- "$(cat "$CLOUD/passphrase")" "$WORK"/h/home/.config/tejente-fleet/secrets/*.fleet-key && echo derived)" derived
+contains "  waiting for cloud-init on the new server" "$(cat "$ONE/state/calls")" "cloud-init status --wait"
+check "  installed once, with its backups made" \
+  "$(wc -l <"$ONE/state/installs" | tr -d ' '):$([ -s "$ONE/state/backup.age" ] && echo made)" 1:made
+contains "  the host key was shown and confirmed" "$OUT" "$(ssh-keygen -l -f "$ONE/state/hostkey.pub" | awk '{ print $2 }')"
+runs="$(wc -l <"$CLOUD/tofu_runs")"
+cloud_run h '' create shop
+check "created: nothing to do, and OpenTofu is not run" "$STATUS:$(wc -l <"$CLOUD/tofu_runs")" "0:$runs"
+cloud_run h '' list
+contains "list shows it" "$(grep '^shop ' <<<"$OUT")" "healthy"
+
+echo "== nothing is created without a price and a yes"
+new_cloud price
+new_fleet_of_droplets i
+new_droplet_server d2 shop.example.org
+for stand_in in no_sizes no_price; do
+  touch "$CLOUD/$stand_in"
+  cloud_run i "$(droplet_answers '')" create shop
+  check "$stand_in: it stops" "$STATUS:$([ -e "$F/instances/shop" ] || echo none):$(droplets):$(wc -l <"$CLOUD/applies" | tr -d ' ')" 1:none:0:0
+  contains "  saying that the price cannot be read" "$OUT" "price"
+  stand_in_off "$CLOUD/$stand_in"
+done
+cloud_run i "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" backblaze n)" create shop
+check "a no creates nothing" "$STATUS:$([ -e "$F/instances/shop" ] || echo none):$(droplets):$(wc -l <"$CLOUD/keys" | tr -d ' ')" 0:none:0:0
+check "  and pushes no record" "$(git -C "$FB" ls-tree -r --name-only main | grep -c instances || true)" 0
+run i "$F" "$(printf '%s\n' cloud '' '' '' n n s-1vcpu-1gb '' '' ''; echo .)" init
+cloud_run i "$(droplet_answers '')" create shop
+check "a size with less than 2 GB" "$STATUS:$(droplets)" 1:0
+contains "  is refused" "$OUT" "2 GB"
+EXTRA=("${FRESH[@]}" TEJENTE_FLEET_DIGITALOCEAN_API=https://api.example.org)
+cloud_run i "$(droplet_answers '')" create shop
+check "another address of the API is refused" "$STATUS:$(droplets)" 1:0
+contains "  as only for the tests" "$OUT" "TEJENTE_FLEET_DIGITALOCEAN_API"
+EXTRA=("${FRESH[@]}")
+
+echo "== the token of the DNS wrong"
+new_cloud dns
+new_fleet_of_droplets j
+new_droplet_server d3 shop.example.org
+touch "$CLOUD/refuse_dns"
+cloud_run j "$(droplet_answers '')" create shop
+check "it stops after the server" "$STATUS:$(field_of shop step):$(droplets)" 1:server:1
+contains "  warning before creating" "$OUT" "warning"
+contains "  saying that the server costs money and how to remove it" "$OUT" "destroy shop"
+check "  the server is recorded and its state pushed" "$(states shop)" server
+stand_in_off "$CLOUD/refuse_dns"
+cloud_run j "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+check "run again, it goes on without making another" \
+  "$(field_of shop step):$(droplets):$(count "$CLOUD/applies" '^server$'):$(count "$CLOUD/applies" '^dns$')" done:1:1:1
+[ "$(field_of shop step)" = "done" ] || echo "$OUT"
+
+echo "== a domain that is not in the account of the DNS"
+new_cloud own_domain
+new_fleet_of_droplets k
+new_droplet_server d4 shop.example.net
+cloud_run k "$(droplet_answers shop.example.net)" create shop
+check "create ends with no record" "$STATUS:$(many records):$(states shop)" 0:0:server
+contains "  saying that it is not created" "$OUT" "create the record"
+
+echo "== cut after the droplet and before the state"
+new_cloud cut
+new_fleet_of_droplets l
+new_droplet_server d5 shop.example.org
+touch "$CLOUD/cut_after_droplet"
+cloud_run l "$(droplet_answers '')" create shop
+check "it stops, with the droplet made" "$STATUS:$(droplets):$(field_of shop step)" 1:1:server
+stand_in_off "$CLOUD/cut_after_droplet"
+cloud_run l "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+check "run again, no second droplet" "$STATUS:$(droplets):$(wc -l <"$CLOUD/applies" | tr -d ' ')" 1:1:1
+contains "  naming the one the state does not know" "$OUT" "id $(ls "$CLOUD/droplets")"
+contains "  saying that it costs money and how to remove it" "$OUT" "costs money"
+
+echo "== a droplet of that name made by hand"
+new_cloud hand
+new_fleet_of_droplets m
+new_droplet_server d6 shop.example.org
+echo '{"id":"77","name":"shop","tags":[]}' >"$CLOUD/droplets/77"
+cloud_run m "$(droplet_answers '')" create shop
+check "nothing is created" "$STATUS:$(droplets):$([ -e "$F/instances/shop" ] || echo none)" 1:1:none
+echo '{"id":"77","name":"other","tags":["tejente-fleet","shop"]}' >"$CLOUD/droplets/77"
+cloud_run m "$(droplet_answers '')" create shop
+check "nor with a droplet that has its tags" "$STATUS:$(droplets)" 1:1
+
+echo "== a plan that replaces or deletes"
+new_cloud guard
+new_fleet_of_droplets n
+new_droplet_server d7 shop.example.org
+touch "$CLOUD/fail_after_droplet"
+cloud_run n "$(droplet_answers '')" create shop
+check "a failure after the droplet keeps its state" "$STATUS:$(states shop):$(droplets)" 1:server:1
+contains "  saying that it costs money" "$OUT" "costs money"
+contains "  and how to remove it" "$OUT" "destroy shop"
+stand_in_off "$CLOUD/fail_after_droplet"
+for actions in '["delete","create"]' '["create","delete"]' '["delete"]' '["forget"]'; do
+  jq -cn --argjson a "$actions" '{format_version: "1.2", errored: false, resource_changes: [
+    {address: "digitalocean_droplet.server", mode: "managed", type: "digitalocean_droplet", change: {actions: $a}}]}' \
+    >"$CLOUD/force_plan_server"
+  cloud_run n "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+  check "$actions of the droplet is refused" "$STATUS:$(wc -l <"$CLOUD/applies" | tr -d ' '):$(droplets)" 1:1:1
+  contains "  saying so" "$OUT" "refused"
+done
+
+# guard <mode> <module> <plan>: what plan_problem says of it, for the instance shop
+guard() {
+  printf '%s' "$3" >"$WORK/plan.json"
+  lib a "$EMPTY" "PLAN=\"\$(cat '$WORK/plan.json')\"; plan_problem $1 $2 shop example.org shop $IP"
+}
+change() { # <address> <actions> [before] [after]
+  jq -cn --arg address "$1" --argjson actions "$2" --argjson before "${3:-null}" --argjson after "${4:-null}" \
+    '{address: $address, mode: "managed", type: ($address | split(".")[0]),
+      change: {actions: $actions, before: $before, after: $after}}'
+}
+plan_of() { jq -cs '{format_version: "1.2", errored: false, resource_changes: .}'; }
+DROPLET='{"id":"5","name":"shop","tags":["tejente-fleet","shop"]}'
+for command in delete forget; do
+  guard create server "$(change digitalocean_reserved_ip.server "[\"$command\"]" | plan_of)"
+  check "$command of the reserved IP is refused outside destroy" "$([ -n "$OUT" ] && echo refused)" refused
+done
+guard create server "$(change digitalocean_droplet.server '["no-op"]' "$DROPLET" | plan_of)"
+check "a plan that changes nothing passes" "$STATUS:$OUT" "0:"
+for bad in "$(change digitalocean_droplet.other '["create"]' | plan_of)" \
+  "$(change digitalocean_volume.server '["create"]' | plan_of)" \
+  "$(change digitalocean_droplet.server '["create"]' null '{"name":"else"}' | plan_of)" \
+  "$(change digitalocean_droplet.server '["no-op"]' | plan_of | jq -c '.resource_changes[0].deposed = "x"')" \
+  "$(change digitalocean_droplet.server '["no-op"]' | plan_of | jq -c '.resource_changes[0].mode = "data"')" \
+  "$(change digitalocean_droplet.server '["no-op"]' | plan_of | jq -c '.resource_changes[0].previous_address = "a.b"')" \
+  '{"format_version":"2.0","errored":false,"resource_changes":[]}' '{"format_version":"1.2","errored":true,"resource_changes":[]}' \
+  '{"format_version":"1.2","errored":false,"resource_changes":{}}' \
+  '{"format_version":"1.2","errored":false,"planned_values":{"root_module":{"resources":[{}]}}}' \
+  '{"format_version":"1.2","errored":false,"deferred_changes":[{}],"resource_changes":[]}' 'not json' ''; do
+  guard create server "$bad"
+  check "a plan it does not understand is refused: ${bad:0:60}" "$([ -n "$OUT" ] && echo refused)" refused
+done
+guard destroy server "$({ change digitalocean_droplet.server '["delete"]' "$DROPLET"
+  change digitalocean_reserved_ip.server '["delete"]' "{\"ip_address\":\"$IP\",\"droplet_id\":5}"
+  change digitalocean_firewall.server '["delete"]' '{"name":"tejente-shop"}'; } | plan_of)"
+check "destroy of the resources of the instance passes" "$STATUS:$OUT" "0:"
+for bad in "$(change digitalocean_droplet.server '["delete"]' '{"id":"5","name":"else","tags":["tejente-fleet","else"]}')" \
+  "$(change digitalocean_reserved_ip.server '["delete"]' "{\"ip_address\":\"198.51.100.1\",\"droplet_id\":0}")" \
+  "$(change digitalocean_reserved_ip.server '["delete"]' "{\"ip_address\":\"$IP\",\"droplet_id\":999}")" \
+  "$(change digitalocean_firewall.server '["delete"]' '{"name":"mine"}')" \
+  "$(change digitalocean_droplet.server '["create"]')"; do
+  guard destroy server "$(plan_of <<<"$bad")"
+  check "destroy of something else is refused: $(jq -c .change <<<"$bad" | cut -c1-70)" "$([ -n "$OUT" ] && echo refused)" refused
+done
+guard destroy dns "$(change digitalocean_record.instance '["delete"]' '{"domain":"example.org","name":"www"}' | plan_of)"
+check "destroy of another record is refused" "$([ -n "$OUT" ] && echo refused)" refused
+
+echo "== the state cannot be pushed"
+new_cloud push
+new_fleet_of_droplets o
+new_droplet_server d8 shop.example.org
+printf '#!/bin/sh\nwhile read -r old new ref; do\n  git ls-tree -r --name-only "$new" | grep -q tfstate && exit 1\ndone\nexit 0\n' \
+  >"$FB/hooks/pre-receive"
+chmod +x "$FB/hooks/pre-receive"
+cloud_run o "$(droplet_answers '')" create shop
+check "it stops" "$STATUS:$(droplets)" 1:1
+check "  and the state is kept in the folder" \
+  "$([ -s "$F/instances/shop/server.tfstate" ] && git -C "$F" cat-file -e HEAD:instances/shop/server.tfstate && echo kept)" kept
+stand_in_off "$FB/hooks/pre-receive"
+cloud_run o y unlock shop
+cloud_run o "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+check "  unlock sends it, and create goes on with the same droplet" \
+  "$(field_of shop step):$(droplets):$(states shop)" "done:1:server dns"
+[ "$(field_of shop step)" = "done" ] || echo "$OUT"
+fi
+
+if [ "$PART" = destroy ]; then
+echo "== destroy a droplet"
+new_cloud destroy
+new_fleet_of_droplets p
+new_droplet_server d9 shop.example.org
+ONE="$S"
+cloud_run p "$(droplet_answers '')" create shop
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+# nothing_removed <what>
+nothing_removed() {
+  check "$1: nothing is removed" \
+    "$STATUS:$(droplets):$(many records):$([ -f "$F/instances/shop/instance.json" ] && echo kept):$(wc -l <"$CLOUD/applies" | tr -d ' ')" \
+    "1:1:1:kept:2"
+}
+touch "$ONE/state/fail_backup"
+cloud_run p "$(printf '%s\n' y shop)" destroy shop
+nothing_removed "a backup that fails"
+contains "  saying how to go on without one" "$OUT" "--without-backup"
+stand_in_off "$ONE/state/fail_backup"
+for broken in store_short store_missing store_down; do
+  touch "$CLOUD/$broken"
+  cloud_run p "$(printf '%s\n' y shop)" destroy shop
+  nothing_removed "$broken"
+  stand_in_off "$CLOUD/$broken"
+done
+cloud_run p "$(printf '%s\n' y shops)" destroy shop
+nothing_removed "another name typed"
+contains "  after showing what would be removed" "$OUT" "delete digitalocean_droplet.server"
+cloud_run p "$(printf '%s\n' n shop)" destroy shop
+nothing_removed "a server that is not confirmed"
+cloud_run p "$(printf '%s\n' yes shop)" destroy shop --without-backup
+nothing_removed "--without-backup not confirmed"
+cloud_run p '' destroy shop --force
+check "an unknown option is refused" "$STATUS" 1
+: >"$CLOUD/store_requests"
+# from another computer, with the fleet key alone
+computer q
+git clone -q "$FB" "$WORK/q/fleet"
+EXTRA=("${FRESH[@]}" TEJENTE_FLEET_KEY="$(cat "$WORK"/p/home/.config/tejente-fleet/secrets/*.fleet-key)"
+  TEJENTE_FLEET_CLOUD_TOKEN="$SERVER_TOKEN" TEJENTE_FLEET_CLOUD_TOKEN_DNS="$DNS_TOKEN"
+  TEJENTE_FLEET_CLOUD_DEST1_READ_KEY_ID="$READ_ID" TEJENTE_FLEET_CLOUD_DEST1_READ_SECRET="$READ_SECRET")
+cloud_run q "$(printf '%s\n' y shop)" destroy shop
+check "destroy ends, from a clone with the fleet key" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+EXTRA=("${FRESH[@]}")
+check "  the last backup was checked in the store, with the credential that reads" \
+  "$(count "$CLOUD/store_requests" "DEST:backups/copies/shop/tejente-backup-20261230T030000Z.tar.age key=$READ_ID endpoint=https://s3.example.org")" 1
+check "  droplet, reserved IP, firewall and record are gone" \
+  "$(droplets):$(many ips):$(many firewalls):$(many records)" 0:0:0:0
+check "  the record is in archived, with the recovery key" \
+  "$(git -C "$FB" ls-tree -r --name-only main | grep shop | paste -sd' ')" \
+  "archived/shop/dns.tfstate archived/shop/instance.json archived/shop/known_hosts archived/shop/recovery.age archived/shop/server.tfstate"
+check "  and nothing else is left of it" "$([ -e "$WORK/q/fleet/instances/shop" ] || echo none)" none
+check "  the SSH key stays in the account" "$(wc -l <"$CLOUD/keys" | tr -d ' ')" 1
+contains "  saying so" "$OUT" "SSH keys"
+contains "  and where the backups are" "$OUT" "backups/copies/shop"
+contains "  and those of DigitalOcean" "$OUT" "weekly backups"
+cloud_run q "$(droplet_answers '')" create shop
+check "the name is not used again" "$STATUS" 1
+
+echo "== a server that no longer answers, and a droplet that is gone"
+new_cloud gone
+new_fleet_of_droplets r
+new_droplet_server d10 shop.example.org
+cloud_run r "$(droplet_answers '')" create shop
+touch "$S/state/down"
+cloud_run r "$(printf '%s\n' y shop)" destroy shop
+check "a server that does not answer: nothing is removed" "$STATUS:$(droplets):$(many records)" 1:1:1
+mv "$CLOUD"/droplets/* "$CLOUD/gone/"
+cloud_run r "$(printf '%s\n' 'without backup' shop)" destroy shop --without-backup
+check "with --without-backup it removes the rest" \
+  "$STATUS:$(many ips):$(many records):$([ -f "$F/archived/shop/instance.json" ] && echo archived)" 0:0:0:archived
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+echo "== a destroy cut halfway"
+new_cloud half
+new_fleet_of_droplets s
+new_droplet_server d11 shop.example.org
+cloud_run s "$(droplet_answers '')" create shop
+touch "$CLOUD/fail_apply_server"
+cloud_run s "$(printf '%s\n' y shop)" destroy shop
+check "it stops with the server there" "$STATUS:$(droplets):$(field_of shop step)" 1:1:destroying
+contains "  saying that it still costs money" "$OUT" "costs money"
+cloud_run s "$(droplet_answers '')" create shop
+check "  create does not go on with it" "$STATUS:$(droplets)" 1:1
+stand_in_off "$CLOUD/fail_apply_server"
+cloud_run s shop destroy shop
+check "  run again, it ends" "$STATUS:$(droplets):$([ -f "$F/archived/shop/instance.json" ] && echo archived)" 0:0:archived
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+echo "== an instance that was never installed, and forget"
+new_cloud early
+new_fleet_of_droplets t
+new_droplet_server d12 shop.example.org
+touch "$CLOUD/fail_after_droplet"
+cloud_run t "$(droplet_answers '')" create shop
+stand_in_off "$CLOUD/fail_after_droplet"
+cloud_run t shop destroy shop
+check "there is nothing to back up, and it is removed" "$STATUS:$(droplets)" 0:0
+[ "$STATUS" = 0 ] || echo "$OUT"
+new_droplet_server d13 blog.example.org
+cloud_run t "$(droplet_answers '')" create blog
+cloud_run t y forget blog
+check "forget touches nothing" "$STATUS:$(droplets)" 0:1
+contains "  and says that its droplet goes on costing" "$OUT" "costs money"
+
+echo "== destroy a server of one's own"
+new_cloud own
+computer u
+F="$WORK/u/fleet" FB="$WORK/u.git"
+git init -q --bare "$FB"
+git clone -q "$FB" "$F" 2>/dev/null
+run u "$F" "$(printf '%s\n' own server example.org "$SSH_KEY" '' backups https://s3.example.org '' /copies/ \
+  "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''; echo .)" init
+new_server mine 192.0.2.60
+MINE="$S"
+touch "$S/state/systemd"
+echo 192.0.2.60 >"$S/state/dns4_mine.example.org"
+echo "$S" >"$CLOUD/store_of"
+cloud_run u "$(printf '%s\n' 192.0.2.60 root '' "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)" create mine
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+data="$(server_snapshot "$MINE")"
+touch "$MINE/state/fail_stop"
+cloud_run u "$(printf '%s\n' y mine)" destroy mine
+check "Tejente does not stop: it is not archived" "$STATUS:$([ -f "$F/instances/mine/instance.json" ] && echo kept)" 1:kept
+stand_in_off "$MINE/state/fail_stop"
+cloud_run u "$(printf '%s\n' y mine)" destroy mine
+check "  and run again it ends" "$STATUS:$([ -e "$MINE/state/stopped" ] && echo stopped)" 0:stopped
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  no data is removed from the server" "$(server_snapshot "$MINE")" "$data"
+contains "  saying how to remove it" "$OUT" "/opt/tejente"
+check "  archived, with the recovery key" "$([ -f "$F/archived/mine/recovery.age" ] && echo kept)" kept
+check "  and OpenTofu was not run" "$(wc -l <"$CLOUD/tofu_runs" | tr -d ' ')" 0
+fi
+
+if [ "$PART" = cloud ] || [ "$PART" = destroy ]; then
+check "no call went to another address" "$(cat "$WORK"/clouds/*/leaked 2>/dev/null)" ""
+USE_SCRIPT="$SCRIPT" CACHE="" WITH_PATH="" EXTRA=()
+fi
+
+# ── the real OpenTofu and provider, against a stand-in of the API (tofu_test.sh) ────────────────
+
+if [ "$PART" = real ]; then
+# shellcheck source-path=SCRIPTDIR source=cloud_stubs.sh
+. "$FLEET_DIR/cloud_stubs.sh"
+SECRETS+=("$SERVER_TOKEN" "$DNS_TOKEN")
+# the real `curl` and `tofu`; only the store is a stand-in
+mkdir "$WORK/real_path"
+shim "$WORK/real_path" curl
+cp "${FLEET_TEST_TOFU:?}" "$CLOUD_CACHE/tejente-fleet/bin/tofu-$(pin_of TOFU_VERSION)-linux-$HOST_ARCH"
+pin "TOFU_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$FLEET_TEST_TOFU"
+new_cloud real
+python3 -I "$FLEET_DIR/fake_digitalocean.py" "$CLOUD" "$SERVER_TOKEN" "$DNS_TOKEN" >"$WORK/api.log" 2>&1 &
+API_PID=$!
+trap 'kill "$API_PID" 2>/dev/null; rm -rf "${OWN:?}"' EXIT
+for _ in $(seq 100); do
+  [ ! -f "$CLOUD/port" ] || break
+  sleep 0.1
+done
+API="http://127.0.0.1:$(cat "$CLOUD/port")"
+USE_SCRIPT="$CLOUD_CMD/tejente-fleet" CACHE="$CLOUD_CACHE" WITH_PATH="$WORK/real_path:$SSH_BIN"
+# a proxy that answers nothing: whatever is not the stand-in cannot be reached
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_DIGITALOCEAN_API="$API" TEJENTE_FLEET_SSH_WAIT_SECONDS=0
+  HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 https_proxy=http://127.0.0.1:1
+  http_proxy=http://127.0.0.1:1 NO_PROXY=127.0.0.1 no_proxy=127.0.0.1)
+# the provider comes from the mirror that OpenTofu looks for in the home of the user
+provided() { # <computer>
+  mkdir -p "$WORK/$1/home/.terraform.d"
+  cp -R "${FLEET_TEST_PROVIDERS:?}" "$WORK/$1/home/.terraform.d/plugins"
+}
+real_run() { run real "$F" "$1
+." "${@:2}"; }
+
+echo "== create, with the real OpenTofu"
+new_fleet_of_droplets real
+provided real
+new_droplet_server r1 shop.example.org
+ONE="$S"
+real_run "$(droplet_answers '')" create shop
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  the plan has exactly these" "$(grep -E '^  (create|update|delete) ' <<<"$OUT" | sort | paste -sd,)" \
+  "  create digitalocean_droplet.server,  create digitalocean_firewall.server,  create digitalocean_reserved_ip.server"
+check "  one droplet, reserved IP, firewall and record" \
+  "$(many droplets):$(many ips):$(many firewalls):$(many records)" 1:1:1:1
+check "  the droplet: name, size, image, tags, monitoring and backups" \
+  "$(jq -r '[.name, .size, .image, (.tags | sort | join("+")), .monitoring, .backups] | join(" ")' "$CLOUD"/created/*)" \
+  "shop s-2vcpu-4gb ubuntu-24-04-x64 shop+tejente-fleet true true"
+check "  the firewall" "$(jq -r '[.inbound_rules[] | "\(.protocol)/\(.ports)/\(.sources.addresses | sort | join("+"))"]
+  | sort | join(" ")' "$CLOUD"/firewalls/*)" \
+  "tcp/22/0.0.0.0/0+::/0 tcp/443/0.0.0.0/0+::/0 tcp/80/0.0.0.0/0+::/0 udp/443/0.0.0.0/0+::/0"
+check "  the record" "$(jq -r '"\(.type) \(.fqdn) \(.data)"' "$CLOUD"/records/*)" "A shop.example.org $IP"
+check "  both states pushed, encrypted" "$(states shop)" "server dns"
+check "  the state as the real OpenTofu encrypts it" \
+  "$(jq -r 'keys | join(" ")' "$F/instances/shop/server.tfstate")" "encrypted_data encryption_version lineage meta serial"
+lacks "  with nothing of it in the clear" "$(cat "$F"/instances/shop/*.tfstate)" digitalocean_
+secret_values=("$SERVER_TOKEN" "$DNS_TOKEN" "$OR_KEY" "$(password_of "$ONE")")
+found=""
+for secret in "${secret_values[@]}"; do
+  for where in "$CLOUD"/created "$F/instances"; do
+    ! grep -rqF -- "$secret" "$where" || found="$found ${where##*/}"
+  done
+done
+check "  no token, key nor password in the states or the user data" "$found" ""
+check "  each token reached the API only for its own calls" \
+  "$(grep -v -e '^[A-Z]* /v2/domains.* dns$' "$CLOUD/requests" | grep -c -v ' server$' || true):$(grep '/v2/domains' "$CLOUD/requests" | grep -c -v ' dns$' || true)" 0:0
+check "  the stand-in was asked nothing it does not know" "$([ -e "$CLOUD/unknown" ] && cat "$CLOUD/unknown" || echo none)" none
+# no plain state or plan stays on disk: none of the computer, temporary files and cache included
+check "  no plain state or plan is left on the computer" \
+  "$(grep -rlE '"(prior_state|resource_changes)"|"type": *"digitalocean_(droplet|record)"' "$WORK/real" "$WORK"/tmp.* 2>/dev/null |
+    grep -vc '/plugins/' || true)" 0
+
+echo "== the plan of the server that exists"
+# plan_of_shop <code to change the variables>: what the guard says of the real plan, and its changes
+plan_of_shop() {
+  lib real "$F" "SELF_DIRECTORY='$CLOUD_CMD'; name=shop account=cloud; open_fleet; do_api_address
+SIZE=s-2vcpu-4gb REGION=fra1; server_variables; $1
+tofu_prepare server \"\$VARIABLES\"; tofu_plan server server create || exit 3
+printf 'guard:%s\n' \"\$(plan_problem create server shop '' '' '')\"; plan_changes
+cp \"\$SCRATCH/tofu/server/plan.bin\" '$WORK/plan.bin'"
+}
+plan_of_shop ':'
+check "nothing to change" "$STATUS:$OUT" "0:guard:"
+check "  the plan file is encrypted" "$(jq -r 'has("encrypted_data") and (has("planned_values") | not)' "$WORK/plan.bin")" true
+lacks "  with no token in it" "$(cat "$WORK/plan.bin")" "$SERVER_TOKEN"
+plan_of_shop 'VARIABLES="$(printf "%s" "$VARIABLES" | jq -c ".ssh_keys = [\"00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff\"]")"'
+check "other SSH keys plan nothing on the droplet" "$STATUS:$OUT" "0:guard:"
+plan_of_shop 'VARIABLES="$(printf "%s" "$VARIABLES" | jq -c ".image = \"ubuntu-26-04-x64\" | .user_data = \"#cloud-config\"")"'
+check "  nor another image or user data" "$STATUS:$OUT" "0:guard:"
+plan_of_shop 'VARIABLES="$(printf "%s" "$VARIABLES" | jq -c ".region = \"ams3\"")"'
+contains "another region would replace it, and is refused" "$OUT" "guard:it would"
+contains "  by the guard" "$OUT" "delete and create digitalocean_droplet.server"
+
+echo "== without the passphrase"
+mkdir "$WORK/blind"
+cp "$CLOUD_CMD/digitalocean/server/main.tf" "$CLOUD_CMD/digitalocean/server/.terraform.lock.hcl" "$WORK/blind/"
+cp "$F/instances/shop/server.tfstate" "$WORK/blind/terraform.tfstate"
+wrong="$(printf '%s\n' 'key_provider "pbkdf2" "fleet" {' 'passphrase = "0000000000000000000000000000000000000000"' '}' \
+  'method "aes_gcm" "fleet" {' 'keys = key_provider.pbkdf2.fleet' '}' \
+  'state {' 'method = method.aes_gcm.fleet' '}' 'plan {' 'method = method.aes_gcm.fleet' '}')"
+blind() { # <state or plan file>
+  (cd "$WORK/blind" && env -i PATH=/usr/bin:/bin HOME="$WORK/real/home" TF_CLI_CONFIG_FILE=/dev/null \
+    TF_ENCRYPTION="$wrong" "$FLEET_TEST_TOFU" show -no-color "$@" 2>&1 </dev/null) || true
+}
+(cd "$WORK/blind" && env -i PATH=/usr/bin:/bin HOME="$WORK/real/home" TF_CLI_CONFIG_FILE=/dev/null \
+  TF_ENCRYPTION="$wrong" "$FLEET_TEST_TOFU" init -backend=false -input=false -no-color >/dev/null 2>&1 </dev/null) || true
+contains "the state cannot be read" "$(blind terraform.tfstate)" "decryption failed"
+contains "  nor the plan" "$(blind "$WORK/plan.bin")" "decryption failed"
+
+echo "== destroy, with the real OpenTofu"
+real_run "$(printf '%s\n' y shop)" destroy shop
+check "destroy ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  nothing is left" "$(many droplets):$(many ips):$(many firewalls):$(many records)" 0:0:0:0
+check "  and the record is archived with its recovery key" \
+  "$([ -f "$F/archived/shop/recovery.age" ] && [ ! -e "$F/instances/shop" ] && echo archived)" archived
+check "  the stand-in was asked nothing it does not know" "$([ -e "$CLOUD/unknown" ] && cat "$CLOUD/unknown" || echo none)" none
+USE_SCRIPT="$SCRIPT" CACHE="" WITH_PATH="" EXTRA=()
 fi
 
 echo "== no secret anywhere it should not be"

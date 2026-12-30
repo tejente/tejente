@@ -21,7 +21,7 @@ set +a
 # every name of this script that holds a secret at some time: one that the user exported would stay so, and
 # hand what it is given to every program. A new variable that may hold one goes in this list
 unset SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest PASSWORD OPENROUTER password \
-  IDENTITY identity made found SAID QUOTED q_rest c_rest c_done h_said
+  IDENTITY identity made found SAID QUOTED q_rest c_rest c_done h_said PASSPHRASE K_ID K_SECRET
 h_name=0
 while [ "$h_name" -lt 64 ]; do
   h_name=$((h_name + 1))
@@ -46,7 +46,7 @@ while [ -n "$h_exports" ]; do
   h_name="${h_name##* }"
   case "$h_name" in
     *[!A-Z0-9_]*) ;;
-    TEJENTE_FLEET_KEY | TEJENTE_FLEET_*_TOKEN | TEJENTE_FLEET_*_WRITE_KEY_ID | TEJENTE_FLEET_*_WRITE_SECRET | \
+    TEJENTE_FLEET_KEY | TEJENTE_FLEET_*_TOKEN | TEJENTE_FLEET_*_TOKEN_DNS | TEJENTE_FLEET_*_WRITE_KEY_ID | TEJENTE_FLEET_*_WRITE_SECRET | \
       TEJENTE_FLEET_*_READ_KEY_ID | TEJENTE_FLEET_*_READ_SECRET)
       unset "HELD_$h_name"
       eval "HELD_$h_name=\$$h_name"
@@ -65,6 +65,7 @@ PUBLIC_KEY=""
 GIT=""
 LOCKED=""
 LOCK_TOKEN=""
+RESCUE=""
 START="$(pwd)"
 # where this command is, for the files of the release that travel with it
 case "$0" in */*) SELF_DIRECTORY="$(cd -- "${0%/*}" && pwd)" ;; *) SELF_DIRECTORY="$START" ;; esac
@@ -82,6 +83,7 @@ cleanup() {
   set +e
   [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
   # what the run wrote is pushed also when it fails
+  rescue_states
   release_instance
   clone_free
   [ -z "$TEMP_DIR" ] || rm -rf "${TEMP_DIR:?}"
@@ -398,6 +400,40 @@ type_problem() {
 region_problem() {
   case "$1" in '' | *[!a-z0-9-]*) say "it is the name of a region, such as fra1" ;; esac
 }
+size_problem() {
+  case "$1" in *[!a-z0-9-]*) say "it is the name of a size, such as s-2vcpu-4gb" ;; esac
+}
+yes_no_problem() {
+  case "$1" in '' | y | Y | yes | n | N | no) ;; *) say "it is y or n" ;; esac
+}
+# a block of addresses: IPv4 or IPv6 with the length of its prefix
+address_block() {
+  case "$1" in */*) ;; *) return 1 ;; esac
+  c_address="${1%/*}" c_bits="${1##*/}"
+  case "$c_bits" in '' | *[!0-9]* | ????*) return 1 ;; esac
+  case "$c_address" in
+    *:*)
+      case "$c_address" in *[!0-9a-fA-F:.]* | *:::* | *::*::*) return 1 ;; esac
+      [ "$c_bits" -le 128 ]
+      ;;
+    *)
+      c_left="$c_address." c_count=0
+      while [ -n "$c_left" ]; do
+        c_part="${c_left%%.*}" c_left="${c_left#*.}" c_count=$((c_count + 1))
+        case "$c_part" in '' | *[!0-9]* | ????*) return 1 ;; esac
+        [ "$c_part" -le 255 ] || return 1
+      done
+      [ "$c_count" -eq 4 ] && [ "$c_bits" -le 32 ]
+      ;;
+  esac
+}
+ssh_from_problem() {
+  [ "$1" != any ] || return 0
+  case "$1" in *[!0-9a-fA-F:./\ ]*) say "it is blocks of addresses, such as 203.0.113.7/32" && return 0 ;; esac
+  for a_block in $1; do
+    address_block "$a_block" || { say "$a_block is not a block of addresses, such as 203.0.113.7/32" && return 0; }
+  done
+}
 domain_problem() {
   case "$1" in
     '' | -) ;;
@@ -526,7 +562,8 @@ allowed_content() {
         and (.public_key | type == "string" and test("^age1[0-9a-z]+$")) and nothing_secret(["format", "public_key"])'
       ;;
     instance.json)
-      record_is "$2" '["account", "name"]' '["address", "admin_email", "backups", "domain", "size", "ssh_user", "step", "version"]'
+      record_is "$2" '["account", "name"]' \
+        '["address", "admin_email", "backups", "domain", "region", "size", "ssh_user", "step", "version"]'
       ;;
     lock.json) record_is "$2" '["by", "host", "operation", "since", "token"]' '[]' ;;
     known_hosts) none_match -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2" ;;
@@ -535,14 +572,17 @@ allowed_content() {
     *.tfstate) json_is "$2" 'has("encrypted_data") and (has("resources") or has("outputs") | not)' ;;
     *)
       # shellcheck disable=SC2016  # variables of jq
-      json_is "$2" 'type == "object" and strings_in(["admin_email", "base_domain", "name", "region", "type"])
+      json_is "$2" 'type == "object"
+        and strings_in(["admin_email", "base_domain", "dns_apart", "droplet_backups", "name", "region", "size", "type"])
+        and ((has("ssh_from") | not) or (.ssh_from | type == "array" and all(type == "string")))
         and ([.name, .region, .base_domain] | all(type == "string"))
         and (.type == "digitalocean" or .type == "server")
         and (.ssh_keys | type == "array" and all(type == "string"))
         and (.backups | type == "array"
           and all(. as $b | ["bucket", "endpoint", "prefix", "region"] as $k
             | ($b | type == "object") and ($b | strings_in($k)) and ($b | nothing_secret($k))))
-        and nothing_secret(["admin_email", "backups", "base_domain", "name", "region", "ssh_keys", "type"])'
+        and nothing_secret(["admin_email", "backups", "base_domain", "dns_apart", "droplet_backups", "name", "region",
+          "size", "ssh_from", "ssh_keys", "type"])'
       ;;
   esac
 }
@@ -1197,6 +1237,61 @@ ask_account() { # sets account, and writes nothing
     BACKUPS="$(current '.backups | tojson')"
     missing_destination_secrets "$(current '.backups | length')"
   fi
+  [ "$type" != digitalocean ] || ask_droplets
+}
+# how the droplets of an account are made, and the token of its DNS when it is another account
+ask_droplets() {
+  size="" from="" droplet_backups=yes dns_apart=""
+  SSH_FROM_JSON='[]'
+  if [ -e "accounts/$account.json" ]; then
+    size="$(current '.size // ""')"
+    SSH_FROM_JSON="$(current '.ssh_from // [] | tojson')"
+    from="$(current '.ssh_from // [] | join(" ")')"
+    droplet_backups="$(current '.droplet_backups // "yes"')"
+    dns_apart="$(current '.dns_apart // ""')"
+  fi
+  ask_valid "Size of its servers, with 2 GB of memory at least [${size:-s-2vcpu-4gb}]" "" size_problem keep
+  size="${REPLY:-$size}"
+  ask_valid "Addresses that may use SSH, such as 203.0.113.7/32, separated by spaces (any: all) [${from:-any}]" "" \
+    ssh_from_problem keep
+  if [ "$REPLY" = any ]; then
+    SSH_FROM_JSON='[]'
+  elif [ -n "$REPLY" ]; then
+    set -f
+    # shellcheck disable=SC2086  # blocks of addresses have no spaces
+    SSH_FROM_JSON="$(printf '%s\n' $REPLY | jq -R . | jq -cs .)"
+    set +f
+  fi
+  ask_valid "Weekly backups of each droplet by DigitalOcean, 20 % over its price (y/n) [${droplet_backups}]" "" \
+    yes_no_problem keep
+  case "$REPLY" in y | Y | yes) droplet_backups=yes ;; n | N | no) droplet_backups=no ;; esac
+  if [ -z "$domain" ]; then
+    dns_apart=""
+    return 0
+  fi
+  env_name "$account" TOKEN_DNS
+  eval "given=\${HELD_$ENV_NAME-}"
+  if [ -n "$given" ]; then
+    given=""
+    say "  Token of the DNS: taken from $ENV_NAME"
+    dns_apart=yes
+    return 0
+  fi
+  if [ -n "$dns_apart" ]; then
+    ask "Token of the account that holds the DNS (empty keeps its own; same: the one of the servers)" hidden
+  else
+    ask "Token of the account that holds the DNS (empty: the same account)" hidden
+  fi
+  case "$REPLY" in
+    '') ;;
+    same) dns_apart="" ;;
+    *)
+      why="$(secret_problem "$REPLY")"
+      [ -z "$why" ] || die "Token of the DNS: $why: nothing was changed"
+      pending_secret "$FLEET_ID.$account.dns-token" "$REPLY"
+      dns_apart=yes
+      ;;
+  esac
 }
 
 # shellcheck disable=SC2016  # variables of jq
@@ -1204,10 +1299,15 @@ write_account() {
   mkdir -p accounts
   w_old='{}'
   [ ! -f "accounts/$account.json" ] || w_old="$(cat "accounts/$account.json")"
+  w_droplets='{}'
+  [ "$type" != digitalocean ] || w_droplets="$(jq -cn --arg size "$size" --argjson from "$SSH_FROM_JSON" \
+    --arg backups "$droplet_backups" --arg apart "$dns_apart" \
+    '{size: $size, ssh_from: $from, droplet_backups: $backups, dns_apart: $apart}')"
   write_record "accounts/$account.json" \
-    '$old + {name: $name, type: $type, region: $region, base_domain: $domain, ssh_keys: $keys, backups: $backups}' \
+    '$old + {name: $name, type: $type, region: $region, base_domain: $domain, ssh_keys: $keys, backups: $backups}
+      + $droplets' \
     --argjson old "$w_old" --arg name "$account" --arg type "$type" --arg region "$region" --arg domain "$domain" \
-    --argjson keys "$KEYS_JSON" --argjson backups "$BACKUPS"
+    --argjson keys "$KEYS_JSON" --argjson backups "$BACKUPS" --argjson droplets "$w_droplets"
 }
 
 # shellcheck disable=SC2016  # variables of jq
@@ -1257,7 +1357,8 @@ command_init() {
   ask_account
   # checked before anything is written
   scratch
-  printf '%s\n' "${KEYS:-}" "$KEYS_JSON" "$BACKUPS" "$domain" "$region" >"$SCRATCH/plain"
+  printf '%s\n' "${KEYS:-}" "$KEYS_JSON" "$BACKUPS" "$domain" "$region" "${size:-}" "${SSH_FROM_JSON:-}" \
+    >"$SCRATCH/plain"
   refuse_typed_secret "$SCRATCH/plain"
   # fleet.json too: an init that was stopped may have left it uncommitted
   changed="accounts/$account.json"
@@ -1433,7 +1534,7 @@ record_step() {
   r_record="$(jq --arg value "$r_step" '.step = $value' "instances/$r_name/instance.json")" ||
     die "instances/$r_name/instance.json cannot be read"
   while [ $# -ge 2 ]; do
-    case "$1" in address | admin_email | backups | domain | ssh_user | size | version) ;; *) die "an instance has no field $1" ;; esac
+    case "$1" in address | admin_email | backups | domain | region | ssh_user | size | version) ;; *) die "an instance has no field $1" ;; esac
     r_record="$(printf '%s\n' "$r_record" | jq --arg field "$1" --arg value "$2" '.[$field] = $value')"
     shift 2
   done
@@ -1524,6 +1625,8 @@ command_forget() {
   one_name forget "$@"
   open_fleet
   lock_instance "$1" forget
+  [ ! -f "instances/$1/server.tfstate" ] || warn "the server of $1 in DigitalOcean is not touched, and costs money
+as long as it is there. 'tejente-fleet destroy $1' removes it"
   ask "Forget $1? Its server is not touched, and the name is not used again (y/N)"
   case "$REPLY" in
     y | Y | yes) ;;
@@ -1532,16 +1635,23 @@ command_forget() {
       return 0
       ;;
   esac
-  # a forget that was stopped halfway left part of the records there, and is finished here
-  [ ! -e "archived/$1/instance.json" ] || die "archived/$1 is already there: nothing was forgotten"
+  archive_instance "$1"
+  say "$1 is forgotten: its record is in archived/$1."
+}
+
+# moves the records of the instance, whose lock is held, to archived/, and releases it
+archive_instance() { # <name>
+  # a run that was stopped halfway left part of the records there, and is finished here
+  [ ! -e "archived/$1/instance.json" ] || die "archived/$1 is already there: nothing was moved"
   clone_mutex
   refuse_links
   mkdir -p "archived/$1"
+  rm -f "instances/${1:?}/server.tfstate.backup" "instances/${1:?}/dns.tfstate.backup"
   for file in $RECORDS; do
     [ ! -f "instances/$1/$file" ] || mv "instances/$1/$file" "archived/$1/$file"
   done
+  RESCUE=""
   release_instance
-  say "$1 is forgotten: its record is in archived/$1."
   [ ! -d "instances/$1" ] || warn "files that are not of a fleet folder stay in instances/$1"
 }
 
@@ -1867,6 +1977,10 @@ preflight_script() {
     'for tool in base64 mktemp; do command -v "$tool" >/dev/null 2>&1 || echo "missing=$tool"; done'
   [ "$DESTINATIONS" -eq 0 ] ||
     printf '%s\n' 'command -v unzip >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || echo missing=unzip'
+  # a server just made finishes its first start before anything is installed on it
+  [ "${ACCOUNT_TYPE:-}" != digitalocean ] || printf '%s\n' 'if command -v cloud-init >/dev/null 2>&1; then' \
+    '  if command -v timeout >/dev/null 2>&1; then timeout 600 cloud-init status --wait >/dev/null 2>&1 || true' \
+    '  else cloud-init status --wait >/dev/null 2>&1 || true; fi' 'fi'
   printf '%s\n' 'echo end=yes'
   script_end
 }
@@ -2081,6 +2195,799 @@ account_field() { # <destination> <field>
   jq -r --argjson n "$1" --arg field "$2" '.backups[$n - 1][$field] // ""' "accounts/$account.json"
 }
 
+# ── DigitalOcean: the API ───────────────────────────────────────────────────────────────────────
+
+DO_API="" DO_PROTO="" API_STATUS="" API_BODY=""
+# The address of the API, the same for the calls of this command and for OpenTofu. Only the tests change it, and
+# only to a port of this computer: no variable can send a token elsewhere
+do_api_address() {
+  DO_API=https://api.digitalocean.com DO_PROTO=https
+  case "${TEJENTE_FLEET_DIGITALOCEAN_API:-}" in
+    '') return 0 ;;
+    http://127.0.0.1:*)
+      case "${TEJENTE_FLEET_DIGITALOCEAN_API#http://127.0.0.1:}" in
+        '' | *[!0-9]*) ;;
+        *)
+          DO_API="$TEJENTE_FLEET_DIGITALOCEAN_API" DO_PROTO=http
+          return 0
+          ;;
+      esac
+      ;;
+  esac
+  die "TEJENTE_FLEET_DIGITALOCEAN_API is only for the tests, as http://127.0.0.1:<port>: nothing was changed"
+}
+
+account_value() { # <filter>: of the account of the instance
+  jq -r "$1" "accounts/$account.json"
+}
+
+# the token of the account of the server, or of the one of the DNS: sets SECRET
+do_token() { # <server|dns>
+  if [ "$1" = dns ] && [ "$(account_value '.dns_apart // ""')" = yes ]; then
+    env_name "$account" TOKEN_DNS
+    get_secret "$FLEET_ID.$account.dns-token" "$ENV_NAME"
+  else
+    env_name "$account" TOKEN
+    get_secret "$FLEET_ID.$account.token" "$ENV_NAME"
+  fi
+  [ -n "$SECRET" ] || die "the token of the $1 of the account $account is not on this computer: run
+'tejente-fleet init' and give it, or set $ENV_NAME"
+  case "$SECRET" in
+    *[!A-Za-z0-9_.-]*)
+      SECRET=""
+      die "the token of the $1 of the account $account is not one of DigitalOcean: set it again with 'tejente-fleet init'"
+      ;;
+  esac
+}
+
+# do_api <server|dns> <path> [body to POST]: sets API_STATUS and API_BODY. The token goes by the input of curl
+do_api() {
+  scratch
+  do_token "$1"
+  shift
+  if [ -n "${2:-}" ]; then
+    set -- -X POST -H 'Content-Type: application/json' --data-raw "$2" "$DO_API$1"
+  else
+    set -- "$DO_API$1"
+  fi
+  a_answer="$(printf 'header = "Authorization: Bearer %s"\n' "$SECRET" |
+    curl -q --config - --globoff -sS --proto "=$DO_PROTO" --connect-timeout 20 --max-time 60 \
+      -w '\n%{http_code}' "$@" 2>"$SCRATCH/api.error")" || a_answer="${NEWLINE}000"
+  SECRET=""
+  API_STATUS="${a_answer##*"$NEWLINE"}"
+  API_BODY="${a_answer%"$NEWLINE"*}"
+}
+# what DigitalOcean answered, in a few words
+api_said() {
+  case "$API_STATUS" in
+    000) head -c 200 "$SCRATCH/api.error" | plain ;;
+    *) printf 'HTTP %s: %s' "$API_STATUS" "$(printf '%s' "$API_BODY" | jq -r '.message // ""' 2>/dev/null | head -c 200 | plain)" ;;
+  esac
+}
+api_value() { # <jq arguments>: of the body of the last answer
+  printf '%s' "$API_BODY" | jq -r "$@"
+}
+
+# The fingerprint that DigitalOcean knows a public key by
+key_fingerprint() { # <public key>: sets PRINT
+  scratch
+  printf '%s\n' "$1" >"$SCRATCH/public.pub"
+  PRINT="$(ssh-keygen -E md5 -l -f "$SCRATCH/public.pub" 2>/dev/null | awk '{ sub(/^MD5:/, "", $2); print $2 }')"
+  case "$PRINT" in '' | *[!0-9a-f:]*) die "an SSH public key of the account $account cannot be read" ;; esac
+}
+account_fingerprints() { # sets FINGERPRINTS, as JSON
+  FINGERPRINTS='[]'
+  f_n=0
+  while [ "$f_n" -lt "$(account_value '.ssh_keys | length')" ]; do
+    key_fingerprint "$(account_value ".ssh_keys[$f_n]")"
+    FINGERPRINTS="$(printf '%s' "$FINGERPRINTS" | jq -c --arg print "$PRINT" '. + [$print]')"
+    f_n=$((f_n + 1))
+  done
+  [ "$f_n" -gt 0 ] || die "the account $account has no SSH public key"
+}
+# The keys of the account that DigitalOcean does not have are registered through the API and not by OpenTofu:
+# destroy never removes one, which other servers may use
+register_keys() {
+  k_known="" k_page=1
+  while :; do
+    do_api server "/v2/account/keys?per_page=200&page=$k_page"
+    [ "$API_STATUS" = 200 ] || die "cannot read the SSH keys of the account of DigitalOcean: $(api_said)"
+    k_known="$k_known$NEWLINE$(api_value '.ssh_keys[].fingerprint')"
+    [ -n "$(api_value '.links.pages.next // empty')" ] && [ "$k_page" -lt 20 ] || break
+    k_page=$((k_page + 1))
+  done
+  k_n=0
+  while [ "$k_n" -lt "$(account_value '.ssh_keys | length')" ]; do
+    k_key="$(account_value ".ssh_keys[$k_n]")"
+    k_n=$((k_n + 1))
+    key_fingerprint "$k_key"
+    case "$NEWLINE$k_known$NEWLINE" in *"$NEWLINE$PRINT$NEWLINE"*) continue ;; esac
+    do_api server /v2/account/keys "$(jq -cn --arg name "tejente-fleet $account $k_n" --arg key "$k_key" \
+      '{name: $name, public_key: $key}')"
+    [ "$API_STATUS" = 201 ] || die "DigitalOcean did not take an SSH key of the account $account: $(api_said)"
+    say "An SSH key of the account $account is registered in DigitalOcean."
+  done
+}
+
+# The droplets of an instance by name or by tags, but the one the state knows: sets UNKNOWN. A run that was cut
+# may have made one and not kept it: a second one is never made
+unknown_droplets() { # <name> <id that is known, or empty>
+  UNKNOWN=""
+  for u_query in "name=$1" "tag_name=$1"; do
+    do_api server "/v2/droplets?$u_query&per_page=200"
+    [ "$API_STATUS" = 200 ] || die "cannot ask DigitalOcean whether there is already a droplet of $1: $(api_said).
+Nothing was created"
+    # shellcheck disable=SC2016  # variables of jq
+    u_found="$(api_value --arg name "$1" --arg known "$2" 'if .links.pages.next then error("more pages") else . end
+      | .droplets[] | select((.name | ascii_downcase) == $name
+        or ((.tags // []) | index($name) != null and index("tejente-fleet") != null))
+      | .id | tostring | select(. != $known)')" || die "cannot tell which droplets of $1 there are: nothing was created"
+    for u_id in $u_found; do
+      case " $UNKNOWN " in *" $u_id "*) ;; *) UNKNOWN="$UNKNOWN${UNKNOWN:+ }$u_id" ;; esac
+    done
+  done
+}
+
+# money <number>...: sets MONEY, their sum with two decimals
+money() {
+  MONEY="$(printf '%s\n' "$@" | jq -rs 'add * 100 | round | . as $c
+    | "\($c / 100 | floor).\($c % 100 | if . < 10 then "0\(.)" else tostring end)"')"
+}
+# The price comes from the API, and without it nothing is made. Sets PRICE, BACKUP_PRICE (empty when the droplet
+# has no backups) and TOTAL_PRICE, per month
+read_price() { # <size> <region>
+  do_api server "/v2/sizes?per_page=200"
+  [ "$API_STATUS" = 200 ] || die "the price cannot be read from DigitalOcean: $(api_said). Nothing was created"
+  # shellcheck disable=SC2016  # variables of jq
+  p_said="$(api_value --arg size "$1" --arg region "$2" '[.sizes[] | select(.slug == $size)]
+    | if length != 1 then "missing" else .[0]
+      | if (.memory | type) != "number" or .memory < 2048 then "small"
+        elif .available != true or ((.regions // []) | index($region)) == null then "unavailable"
+        elif (.price_monthly | type) != "number" or .price_monthly <= 0 then "unpriced"
+        else .price_monthly end end')" || p_said=""
+  case "$p_said" in
+    small) die "the size $1 has less than 2 GB of memory, which Tejente needs. Nothing was created" ;;
+    unavailable) die "the size $1 is not offered in $2, so its price is not one to trust. Nothing was created" ;;
+    missing) die "there is no size $1 in the prices of DigitalOcean. Nothing was created" ;;
+    '' | *[!0-9.]*) die "the price of the size $1 cannot be read from DigitalOcean. Nothing was created" ;;
+  esac
+  money "$p_said"
+  PRICE="$MONEY" BACKUP_PRICE=""
+  if [ "$(account_value '.droplet_backups // ""')" = no ]; then
+    TOTAL_PRICE="$PRICE"
+  else
+    money "$(printf '%s' "$p_said" | jq '. * 0.2')"
+    BACKUP_PRICE="$MONEY"
+    money "$PRICE" "$BACKUP_PRICE"
+    TOTAL_PRICE="$MONEY"
+  fi
+}
+show_price() {
+  say "
+It costs money from the moment it is made, until it is destroyed:
+  droplet $SIZE in $REGION: $PRICE USD a month (price of the API of DigitalOcean)${BACKUP_PRICE:+
+  weekly backups of the droplet: $BACKUP_PRICE USD a month (20 % more, the rate that DigitalOcean publishes)}
+  total: $TOTAL_PRICE USD a month
+The reserved IPv4 address is free while it is on the droplet (5 USD a month if it is left alone), and the
+firewall is free. Taxes and traffic beyond what the droplet includes are apart."
+}
+
+# ── DigitalOcean: OpenTofu ──────────────────────────────────────────────────────────────────────
+
+# The modules of digitalocean/ are copied beside each other in the temporary directory of the run and run
+# there: nothing of OpenTofu is written beside this command. Only the state goes to the folder of the instance,
+# encrypted, with the passphrase that state_passphrase derives.
+
+# The passphrase of the states and plans: the SHA-256 of a fixed text and the fleet key. Whoever has the fleet
+# key derives it again, on any computer, and it gives nothing of the key back
+state_passphrase() { # sets PASSPHRASE
+  get_secret "$FLEET_ID.fleet-key" TEJENTE_FLEET_KEY
+  if command -v sha256sum >/dev/null 2>&1; then
+    PASSPHRASE="$(printf 'tejente-fleet state 1\n%s\n' "${SECRET%% *}" | sha256sum)"
+  else
+    PASSPHRASE="$(printf 'tejente-fleet state 1\n%s\n' "${SECRET%% *}" | shasum -a 256)"
+  fi
+  SECRET=""
+  PASSPHRASE="${PASSPHRASE%% *}"
+  [ "${#PASSPHRASE}" -eq 64 ] || die "cannot derive the passphrase of the states"
+}
+encryption_config() {
+  printf '%s\n' 'key_provider "pbkdf2" "fleet" {' "passphrase = \"$PASSPHRASE\"" '}' \
+    'method "aes_gcm" "fleet" {' 'keys = key_provider.pbkdf2.fleet' '}' \
+    'state {' 'method = method.aes_gcm.fleet' 'enforced = true' '}' \
+    'plan {' 'method = method.aes_gcm.fleet' 'enforced = true' '}'
+}
+# no setting of the user for OpenTofu or for the provider reaches them: they could log secrets, keep data
+# elsewhere or send the token to another address
+clean_tofu_environment() {
+  h_exports="$(export -p)$NEWLINE"
+  while [ -n "$h_exports" ]; do
+    h_line="${h_exports%%"$NEWLINE"*}"
+    h_exports="${h_exports#*"$NEWLINE"}"
+    case "$h_line" in "export "* | "declare -x "*) ;; *) continue ;; esac
+    h_name="${h_line%%=*}"
+    h_name="${h_name##* }"
+    case "$h_name" in
+      *[!A-Za-z0-9_]*) ;;
+      TF_* | TOFU_* | DIGITALOCEAN_* | SPACES_*) unset "$h_name" ;;
+    esac
+  done
+}
+
+# tofu_run <module> <server|dns|none> <arguments>: the token of that account, and the passphrase, are in the
+# environment of this one process
+tofu_run() {
+  t_module="$1" t_role="$2"
+  shift 2
+  state_passphrase
+  [ "$t_role" = none ] || do_token "$t_role"
+  (
+    clean_tofu_environment
+    TF_IN_AUTOMATION=1 TF_CLI_CONFIG_FILE="$SCRATCH/tofurc" TF_PLUGIN_CACHE_DIR="$PLUGINS" DIGITALOCEAN_API_URL="$DO_API"
+    export TF_IN_AUTOMATION TF_CLI_CONFIG_FILE TF_PLUGIN_CACHE_DIR DIGITALOCEAN_API_URL
+    TF_ENCRYPTION="$(encryption_config)"
+    export TF_ENCRYPTION
+    if [ "$t_role" != none ]; then
+      DIGITALOCEAN_TOKEN="$SECRET"
+      export DIGITALOCEAN_TOKEN
+    fi
+    SECRET="" PASSPHRASE=""
+    cd "$SCRATCH/tofu/$t_module" && exec "$TOFU" "$@"
+  ) </dev/null
+  t_status=$?
+  SECRET="" PASSPHRASE=""
+  return "$t_status"
+}
+tofu_log() { plain <"$SCRATCH/tofu/$1/log" | tail -n 25 >&2; }
+
+# tofu_prepare <module> <its variables, as JSON>: for the instance $name, whose lock is held
+tofu_prepare() {
+  scratch
+  ensure_tool tofu
+  TOFU="$PROGRAM"
+  user_directory "${XDG_CACHE_HOME:-}" .cache
+  PLUGINS="$DIRECTORY/tejente-fleet/plugins"
+  mkdir -p "$PLUGINS" "$SCRATCH/tofu/$1" || die "cannot create $PLUGINS"
+  : >"$SCRATCH/tofurc"
+  for t_file in main.tf .terraform.lock.hcl; do
+    cp "$SELF_DIRECTORY/digitalocean/$1/$t_file" "$SCRATCH/tofu/$1/$t_file" ||
+      die "there is no $SELF_DIRECTORY/digitalocean/$1/$t_file, which travels with tejente-fleet"
+  done
+  printf '%s\n' "$2" >"$SCRATCH/tofu/$1/variables.tfvars.json"
+  RESCUE="$FOLDER/instances/$name"
+  tofu_run "$1" none init -input=false -no-color -lockfile=readonly \
+    "-backend-config=path=$RESCUE/$1.tfstate" >"$SCRATCH/tofu/$1/log" 2>&1 || {
+    tofu_log "$1"
+    die "OpenTofu could not start. Nothing was changed"
+  }
+}
+
+# What is wrong in the plan of PLAN, or nothing. Only what this command knows passes: outside destroy nothing is
+# deleted, replaced nor forgotten, and destroy only deletes the resources of the instance
+plan_problem() { # <create|destroy> <server|dns> <name> <base domain> <record> <address, or empty>
+  # shellcheck disable=SC2016  # variables of jq
+  p_said="$(printf '%s' "$PLAN" | jq -rs --arg mode "$1" --arg module "$2" --arg name "$3" --arg domain "$4" \
+    --arg record "$5" --arg address "$6" '
+    def known: if $module == "server"
+      then ["digitalocean_droplet.server", "digitalocean_reserved_ip.server", "digitalocean_firewall.server"]
+      else ["digitalocean_record.instance"] end;
+    def mine($droplet): .change.before as $b
+      | if .type == "digitalocean_droplet"
+        then $b.name == $name and (($b.tags // []) | index("tejente-fleet") != null and index($name) != null)
+        elif .type == "digitalocean_firewall" then $b.name == "tejente-\($name)"
+        elif .type == "digitalocean_record" then $b.domain == $domain and $b.name == $record
+        else ($address == "" or $b.ip_address == $address)
+          and (($b.droplet_id // 0) == 0 or ($b.droplet_id | tostring) == $droplet) end;
+    def made: .change.after as $a
+      | if .type == "digitalocean_droplet" then $a.name == $name
+        elif .type == "digitalocean_firewall" then $a.name == "tejente-\($name)"
+        elif .type == "digitalocean_record" then $a.domain == $domain and $a.name == $record
+        else true end;
+    def problem($droplet):
+      if type != "object" or (.change.actions | type) != "array" then "a change of it cannot be read"
+      elif (.address as $a | known | index($a)) == null or .type != (.address | split(".")[0]) or .mode != "managed"
+      then "it has \(.address), which is not of this instance"
+      elif .deposed != null or .previous_address != null or .change.importing != null
+      then "\(.address) has something that this command does not understand"
+      elif .change.actions == ["no-op"] then empty
+      elif $mode == "create" then
+        if .change.actions == ["update"] then empty
+        elif .change.actions == ["create"] then
+          if made then empty else "it would make \(.address) with another name" end
+        else "it would \(.change.actions | join(" and ")) \(.address)" end
+      elif .change.actions != ["delete"] then "it would \(.change.actions | join(" and ")) \(.address)"
+      elif mine($droplet) then empty
+      else "it would remove a \(.type) that is not the one of this instance" end;
+    if length != 1 or (.[0] | type) != "object" then "it is not a plan" else .[0]
+      | if (.format_version | type) != "string" or (.format_version | startswith("1.") | not) then "its format is not known"
+        elif .errored != false then "it says that it has errors"
+        elif ((.deferred_changes // []) | length) != 0 then "it leaves changes for later"
+        elif .resource_changes == null then
+          if ((.planned_values.root_module // {}) | (.resources // []) + (.child_modules // []) | length) == 0
+          then empty else "it does not list its changes" end
+        elif (.resource_changes | type) != "array" then "its changes cannot be read"
+        else ([.resource_changes[] | select(type == "object" and .type == "digitalocean_droplet")
+               | .change.before.id // empty | tostring] | first // "") as $droplet
+          | [.resource_changes[] | problem($droplet)] | first // empty end end' 2>/dev/null)" ||
+    p_said="it cannot be read"
+  [ -z "$p_said" ] || say "$p_said"
+}
+
+# tofu_plan <module> <server|dns> <create|destroy>: saves the plan, and reads it into PLAN, which is never
+# written to disk: in JSON it is not encrypted. False when OpenTofu fails
+tofu_plan() {
+  p_flag=""
+  [ "$3" != destroy ] || p_flag=-destroy
+  # shellcheck disable=SC2086  # one flag or none
+  tofu_run "$1" "$2" plan -input=false -no-color $p_flag -out=plan.bin -var-file=variables.tfvars.json \
+    >"$SCRATCH/tofu/$1/log" 2>&1 &&
+    PLAN="$(tofu_run "$1" none show -json plan.bin 2>"$SCRATCH/tofu/$1/log")" && return 0
+  tofu_log "$1"
+  return 1
+}
+# the guard: a plan of which plan_problem says something is never applied
+guard() { # <create|destroy> <module> [<base domain> <record> <address>]
+  g_said="$(plan_problem "$1" "$2" "$name" "${3:-}" "${4:-}" "${5:-}")"
+  [ -z "$g_said" ] || die "$name: the plan of the $2 is refused: $g_said. Nothing was applied"
+}
+plan_changes() {
+  printf '%s' "$PLAN" | jq -r '.resource_changes // [] | .[] | select(.change.actions != ["no-op"])
+    | "  \(.change.actions | join(" and ")) \(.address)"' | plain
+}
+plan_does() { # <action> [type]: whether the plan has it
+  printf '%s' "$PLAN" | jq -e --arg action "$1" --arg type "${2:-}" \
+    'any(.resource_changes // [] | .[]; .change.actions == [$action] and ($type == "" or .type == $type))' >/dev/null
+}
+
+# what OpenTofu could not write in the state it leaves beside it, in a directory that goes with the run: it is
+# kept in the folder of the instance, encrypted as the state
+rescue_states() {
+  [ -n "$RESCUE" ] && [ -n "$SCRATCH" ] || return 0
+  for r_module in server dns; do
+    r_left="$SCRATCH/tofu/$r_module/errored.tfstate"
+    [ -f "$r_left" ] || continue
+    r_kept="$RESCUE/$r_module.tfstate.errored-$(date -u +%Y%m%d-%H%M%S)-$$"
+    if cp "$r_left" "$r_kept"; then
+      rm -f "${r_left:?}"
+      warn "OpenTofu could not write the state. What it has is kept in $r_kept, which is not committed: do not
+remove it before the state is put right ('tofu state push')"
+    else
+      warn "the state that OpenTofu could not write is in $r_left, and cannot be copied: it is not removed"
+      SCRATCH=""
+      return 0
+    fi
+  done
+}
+# applies exactly the plan that was read and accepted, and shows what OpenTofu says
+tofu_apply() { # <module> <server|dns>
+  { t_applied="$(
+    {
+      {
+        t_code=0
+        tofu_run "$1" "$2" apply -input=false -no-color plan.bin 3>&- 5>&- 2>&1 || t_code=$?
+        echo "$t_code" >&3
+      } | plain >&5
+    } 3>&1
+  )"; } 5>&1
+  rescue_states
+  [ "${t_applied:-1}" -eq 0 ] || return 1
+  # the copy that OpenTofu keeps of the state before, which the history of the folder already is
+  rm -f "${FOLDER:?}/instances/${name:?}/${1:?}.tfstate.backup"
+}
+
+server_variables() { # sets VARIABLES
+  account_fingerprints
+  VARIABLES="$(jq -c --arg name "$name" --arg region "$REGION" --arg size "$SIZE" --argjson keys "$FINGERPRINTS" \
+    '{name: $name, region: $region, size: $size, ssh_keys: $keys, ssh_from: (.ssh_from // []),
+      droplet_backups: (.droplet_backups != "no")}' "accounts/$account.json")"
+}
+# the base domain of the account, when the domain of the instance is under it: sets DNS_DOMAIN and DNS_RECORD
+dns_zone() {
+  DNS_DOMAIN="$(account_value '.base_domain // ""')" DNS_RECORD=""
+  [ -n "$DNS_DOMAIN" ] || return 0
+  case "$DOMAIN" in
+    "$DNS_DOMAIN") DNS_RECORD=@ ;;
+    *".$DNS_DOMAIN") DNS_RECORD="${DOMAIN%".$DNS_DOMAIN"}" ;;
+    *) DNS_DOMAIN="" ;;
+  esac
+}
+# 0: the account of the DNS holds the zone; 1: it does not; 2: it cannot be told
+dns_holds() {
+  do_api dns "/v2/domains/$DNS_DOMAIN"
+  case "$API_STATUS" in 200) return 0 ;; 404) return 1 ;; *) return 2 ;; esac
+}
+dns_variables() { # <address>: sets VARIABLES
+  VARIABLES="$(jq -cn --arg domain "$DNS_DOMAIN" --arg record "$DNS_RECORD" --arg address "$1" \
+    '{domain: $domain, record: $record, address: $address}')"
+}
+
+costs_advice() {
+  say "What is made of the server of $name costs money from now on. 'tejente-fleet create $name' goes on;
+'tejente-fleet destroy $name' removes it (in the panel of DigitalOcean: Droplets, and Networking > Reserved IPs)."
+}
+
+# The DNS record of the instance, in the account that holds the base domain; otherwise it is said
+dns_record() {
+  dns_zone
+  if [ -z "$DNS_DOMAIN" ]; then
+    say "$DOMAIN is not under a base domain of the account: create the record where its DNS is."
+    return 0
+  fi
+  d_code=0
+  dns_holds || d_code=$?
+  case "$d_code" in
+    1)
+      say "$DNS_DOMAIN is not in the account of the DNS: create the record of $DOMAIN where its DNS is."
+      return 0
+      ;;
+    2) die "$name: the account of the DNS does not answer for $DNS_DOMAIN: $(api_said).
+Check its token with 'tejente-fleet init'. $(costs_advice)" ;;
+  esac
+  dns_variables "$ADDRESS"
+  tofu_prepare dns "$VARIABLES"
+  tofu_plan dns dns create || die "$name: the DNS record could not be planned. $(costs_advice)"
+  guard create dns "$DNS_DOMAIN" "$DNS_RECORD"
+  if plan_does create; then
+    do_api dns "/v2/domains/$DNS_DOMAIN/records?type=A&name=$DOMAIN&per_page=200"
+    [ "$API_STATUS" = 200 ] || die "$name: cannot read the records of $DNS_DOMAIN: $(api_said). $(costs_advice)"
+    d_there="$(api_value '.domain_records[] | .data // .value // empty' | head -n 5 | plain)"
+    if [ -n "$d_there" ]; then
+      [ "$d_there" = "$ADDRESS" ] || die "$name: $DOMAIN already has a record that this instance did not make, to
+$d_there: remove it, or wait for its owner. $(costs_advice)"
+      say "$DOMAIN already leads to $ADDRESS by a record that is not of this instance: it is left as it is."
+      return 0
+    fi
+  fi
+  if plan_does create || plan_does update; then
+    say "Making the DNS record $DOMAIN, to $ADDRESS..."
+    tofu_apply dns dns || die "$name: the DNS record was not made. $(costs_advice)"
+  fi
+}
+
+# waits for the new droplet to answer SSH, for a limited time: confirm_host_key says when it never does
+wait_for_ssh() {
+  say "Waiting for the new server to answer..."
+  w_left="${TEJENTE_FLEET_SSH_WAIT_SECONDS:-600}"
+  while [ "$w_left" -gt 0 ]; do
+    [ -z "$(ssh-keyscan -T 10 -p "$SERVER_PORT" -t ed25519,ecdsa,rsa "$SERVER_HOST" 2>/dev/null)" ] || return 0
+    sleep 10
+    w_left=$((w_left - 10))
+  done
+}
+
+# The server of an instance of an account of DigitalOcean, from nothing to the step `host`: droplet, reserved
+# IP, firewall and DNS record, and the host key that the new server shows. False when the user says no
+droplet_instance() {
+  do_api_address
+  SSH_USER=root
+  DESTINATIONS="$(account_value '.backups | length')"
+  SIZE="" REGION="" DOMAIN="" EMAIL=""
+  if [ "$STEP_NAME" = server ]; then
+    SIZE="$(jq -r '.size // ""' "instances/$name/instance.json")"
+    REGION="$(jq -r '.region // ""' "instances/$name/instance.json")"
+    DOMAIN="$(jq -r '.domain // ""' "instances/$name/instance.json")"
+    EMAIL="$(jq -r '.admin_email // ""' "instances/$name/instance.json")"
+    { [ -z "$(instance_domain_problem "$DOMAIN")" ] && [ -z "$(email_problem "$EMAIL")" ]; } ||
+      die "the record of $name does not hold its domain and administrator"
+    say "Going on with $name: its server is being made, at $DOMAIN."
+  else
+    ask_domain_and_email
+  fi
+  [ -n "$SIZE" ] || SIZE="$(account_value '.size // ""')"
+  [ -n "$SIZE" ] || SIZE=s-2vcpu-4gb
+  [ -n "$REGION" ] || REGION="$(account_value '.region // ""')"
+  { [ -z "$(size_problem "$SIZE")" ] && [ -z "$(region_problem "$REGION")" ]; } ||
+    die "the account $account does not hold a region and a size: set them with 'tejente-fleet init'"
+  [ "$DOMAIN" != localhost ] || die "a droplet needs a domain: nothing was changed"
+  ask_openrouter
+  same_provider_warning digitalocean
+  missing_destination_credentials
+  public_address
+  dns_zone
+  if [ -n "$DNS_DOMAIN" ]; then
+    d_code=0
+    dns_holds || d_code=$?
+    [ "$d_code" -ne 2 ] || warn "the account of the DNS does not answer for $DNS_DOMAIN ($(api_said)): the
+server would be made and not its record"
+  fi
+  server_variables
+  tofu_prepare server "$VARIABLES"
+  tofu_plan server server create || die "$name: the server could not be planned: nothing was created"
+  guard create server
+  if plan_does create digitalocean_droplet; then
+    unknown_droplets "$name" ""
+    [ -z "$UNKNOWN" ] || die "$name: there is already a droplet of that name or with its tags, id $UNKNOWN, that the
+state of this instance does not know: a run that was cut may have made it. Nothing was created. It costs money:
+remove it in the panel of DigitalOcean (Droplets, and its address in Networking > Reserved IPs), and run this
+again. If it is of another, give this instance another name"
+  fi
+  if plan_does create; then
+    read_price "$SIZE" "$REGION"
+    say "
+$name, on the account $account:
+  address         $PUBLIC_URL
+  administrator   $EMAIL
+  version         $RELEASE_VERSION
+  backups         $DESTINATIONS destination(s), every night (with none, there are NO backups)
+  SSH from        $(account_value 'if (.ssh_from // []) == [] then "any address, with a key only" else .ssh_from | join(" ") end')
+OpenTofu will:
+$(plan_changes)"
+    show_price
+    ask "Create it? (y/N)"
+    case "$REPLY" in y | Y | yes) ;; *) return 1 ;; esac
+  elif plan_does update; then
+    say "OpenTofu will:
+$(plan_changes)"
+    ask "Apply these changes? (y/N)"
+    case "$REPLY" in y | Y | yes) ;; *) return 1 ;; esac
+  fi
+  # recorded and pushed before anything is made
+  if [ ! -f "instances/$name/instance.json" ]; then
+    # shellcheck disable=SC2016  # variables of jq
+    write_record "instances/$name/instance.json" \
+      '{name: $name, account: $account, address: "", domain: "", ssh_user: "", size: "", version: "", step: ""}' \
+      --arg name "$name" --arg account "$account"
+  fi
+  reached server domain "$DOMAIN" admin_email "$EMAIL" size "$SIZE" region "$REGION"
+  if plan_does create || plan_does update; then
+    register_keys
+    say "Making the server in DigitalOcean..."
+    tofu_apply server server || die "$name: the server is not complete. $(costs_advice)"
+  fi
+  ADDRESS="$(tofu_run server none output -no-color -raw address 2>"$SCRATCH/tofu/server/log")" || ADDRESS=""
+  { [ -n "$ADDRESS" ] && [ -z "$(address_problem "$ADDRESS")" ]; } ||
+    die "$name: the state does not give the address of the server. $(costs_advice)"
+  reached server address "$ADDRESS" ssh_user "$SSH_USER"
+  dns_record
+  split_address "$ADDRESS"
+  SERVER_NAME="$name" SERVER_HOST="$ADDRESS_HOST" SERVER_PORT="$ADDRESS_PORT" SERVER_USER="$SSH_USER"
+  SERVER_KEYS="$SCRATCH/known_hosts.$name"
+  wait_for_ssh
+  confirm_host_key "$SERVER_KEYS"
+  look_at_server new
+  new_file "instances/$name/known_hosts" <"$SERVER_KEYS"
+  mv -f "instances/$name/known_hosts.new" "instances/$name/known_hosts"
+  reached host
+}
+
+# ── destroy ─────────────────────────────────────────────────────────────────────────────────────
+
+# shellcheck disable=SC2016  # the text of a script of the server
+last_backup_script() {
+  owned_script_start last-backup
+  printf '%s\n' '"$B/tejente" backup-run </dev/null'
+  script_end
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+backup_status_script() {
+  owned_script_start backup-status
+  printf '%s\n' 'sed -n -e "s/^result=/result=/p" -e "s/^file=/file=/p" -e "s/^size=/size=/p" "$H/backup.status"'
+  script_end
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+stop_script() {
+  owned_script_start stop
+  printf '%s\n' '"$B/tejente" stop </dev/null'
+  script_end
+}
+
+no_backup_advice() {
+  say "nothing was removed. If its server is lost, or you want to remove it with no last backup:
+'tejente-fleet destroy $name --without-backup'"
+}
+
+# every destination of the account has the file, with the size the server says: asked with the credential that
+# reads, which is in the environment of that one program
+check_store() { # <file> <size>
+  ensure_tool rclone
+  n=0
+  while [ "$n" -lt "$DESTINATIONS" ]; do
+    n=$((n + 1))
+    bucket="$(account_field "$n" bucket)"
+    get_secret "$FLEET_ID.$account.dest$n.read-id" "$(env_of "DEST${n}_READ_KEY_ID")"
+    K_ID="$SECRET"
+    get_secret "$FLEET_ID.$account.dest$n.read-secret" "$(env_of "DEST${n}_READ_SECRET")"
+    K_SECRET="$SECRET" SECRET=""
+    { [ -n "$K_ID" ] && [ -n "$K_SECRET" ]; } || die "$name: the credential that reads of destination $n is not on
+this computer, so the last backup cannot be checked: give it with 'tejente-fleet init'. Nothing was removed"
+    prefix="$(account_field "$n" prefix)"
+    listed="$(
+      endpoint="$(account_field "$n" endpoint)"
+      case "$endpoint" in
+        ('') provider=AWS ;;
+        (*storage.googleapis.com*) provider=GCS ;;
+        (*) provider=Other ;;
+      esac
+      RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER="$provider" \
+        RCLONE_CONFIG_DEST_ENDPOINT="$endpoint" RCLONE_CONFIG_DEST_REGION="$(account_field "$n" region)" \
+        RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$K_ID" RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY="$K_SECRET"
+      export RCLONE_CONFIG RCLONE_CONFIG_DEST_TYPE RCLONE_CONFIG_DEST_PROVIDER RCLONE_CONFIG_DEST_ENDPOINT \
+        RCLONE_CONFIG_DEST_REGION RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+      "$PROGRAM" lsf --s3-no-check-bucket --retries 2 --low-level-retries 3 --contimeout 30s --timeout 5m \
+        --files-only --format s "DEST:$bucket/${prefix:+$prefix/}$name/$1" 2>/dev/null </dev/null
+    )" || listed=""
+    K_ID="" K_SECRET=""
+    [ "$listed" = "$2" ] || die "$name: the bucket $bucket does not have the last backup with its size, or cannot be
+read: $(no_backup_advice)"
+  done
+}
+
+# a backup made now, and found in every store
+last_backup() {
+  [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ] && [ "$DESTINATIONS" -gt 0 ] ||
+    die "$name has no backups: $(no_backup_advice)"
+  server_of_record "$name" || die "$name: its record has no server to reach: $(no_backup_advice)"
+  confirm_server
+  CONFIRMED=yes
+  claim
+  say "Making the last backup of $name..."
+  remote_shown root last_backup_script </dev/null ||
+    die "$name: the last backup could not be made: $(no_backup_advice)"
+  found="$(remote root backup_status_script </dev/null)" ||
+    die "$name: the last backup cannot be read: $(no_backup_advice)"
+  said "$found" result
+  result="$SAID"
+  said "$found" file
+  file="$SAID"
+  said "$found" size
+  case "$result:$file:$SAID" in
+    ok:tejente-backup-*.tar.age:*[0-9]) ;;
+    *) die "$name: the server does not say that the last backup was sent: $(no_backup_advice)" ;;
+  esac
+  case "$file$SAID" in
+    *[!A-Za-z0-9._-]*) die "$name: the server does not say that the last backup was sent: $(no_backup_advice)" ;;
+  esac
+  check_store "$file" "$SAID"
+  say "The last backup, $file, is in the store."
+}
+
+# what stays after a destroy
+show_what_stays() {
+  say "This stays:
+  the record and the recovery key, in archived/$name"
+  n=0
+  while [ "$n" -lt "$DESTINATIONS" ]; do
+    n=$((n + 1))
+    prefix="$(account_field "$n" prefix)"
+    endpoint="$(account_field "$n" endpoint)"
+    say "  the backups in ${endpoint:-Amazon S3}: $(account_field "$n" bucket)/${prefix:+$prefix/}$name"
+  done
+}
+
+ask_the_name() {
+  ask "Type the name of the instance to destroy it"
+  [ "$REPLY" = "$name" ] || die "that is not $name: nothing was removed"
+}
+
+destroy_droplet() {
+  do_api_address
+  REGION="$(jq -r '.region // ""' "instances/$name/instance.json")"
+  [ -n "$REGION" ] || REGION="$(account_value '.region // ""')"
+  SIZE="$(jq -r '.size // ""' "instances/$name/instance.json")"
+  [ -n "$SIZE" ] || SIZE=s-2vcpu-4gb
+  DOMAIN="$(jq -r '.domain // ""' "instances/$name/instance.json")"
+  address="$(jq -r '.address // ""' "instances/$name/instance.json")"
+  dns_left="" dns_removes="" server_removes="" droplet_id=""
+  if [ -f "instances/$name/dns.tfstate" ]; then
+    dns_zone
+    if [ -z "$DNS_DOMAIN" ]; then
+      dns_left=yes
+    else
+      dns_variables "${address:-192.0.2.1}"
+      tofu_prepare dns "$VARIABLES"
+      if tofu_plan dns dns destroy; then
+        guard destroy dns "$DNS_DOMAIN" "$DNS_RECORD"
+        dns_removes="$(plan_changes)"
+      else
+        dns_left=yes
+      fi
+    fi
+  fi
+  if [ -f "instances/$name/server.tfstate" ]; then
+    server_variables
+    tofu_prepare server "$VARIABLES"
+    tofu_plan server server destroy || die "$name: the removal could not be planned: nothing was removed"
+    guard destroy server "" "" "$address"
+    server_removes="$(plan_changes)"
+    droplet_id="$(printf '%s' "$PLAN" | jq -r '[.resource_changes // [] | .[] | select(.type == "digitalocean_droplet")
+      | .change.before.id // empty | tostring] | first // ""')"
+  fi
+  unknown_droplets "$name" "$droplet_id"
+  say "
+This removes, for ever:
+${server_removes:-  nothing of a server: the state has none}${dns_removes:+
+$dns_removes}
+  that is, the droplet of $name ($SIZE in $REGION) with everything on it, its address ${address:-(none)} and its firewall."
+  [ -z "$UNKNOWN" ] || warn "there is a droplet of that name or with its tags, id $UNKNOWN, that the state does not
+know: it is NOT removed and goes on costing money. Remove it in the panel of DigitalOcean"
+  show_what_stays
+  say "  the SSH keys registered in the account of DigitalOcean: others may use them
+  the weekly backups that DigitalOcean made of the droplet, until their retention ends (panel: Backups)"
+  [ -n "$dns_removes" ] || say "  any DNS record of $DOMAIN that was not made here: remove it where its DNS is"
+  [ -z "$dns_left" ] || warn "the DNS record of $DOMAIN cannot be removed: the account of the DNS does not answer for it"
+  ask_the_name
+  if [ -n "$dns_left" ]; then
+    ask "Remove the server and leave the DNS record, which you remove by hand? (y/N)"
+    case "$REPLY" in y | Y | yes) ;; *) die "nothing was removed" ;; esac
+  fi
+  if [ -n "$dns_removes" ]; then
+    tofu_apply dns dns || die "$name: the DNS record was not removed, and nothing else was. The server goes on
+costing money: run 'tejente-fleet destroy $name' again"
+  fi
+  if [ -n "$server_removes" ]; then
+    record_step "$name" destroying
+    tofu_apply server server || die "$name: not all was removed, and what is left costs money as long as it is there. Run
+'tejente-fleet destroy $name' again, or remove it in the panel of DigitalOcean"
+  fi
+}
+
+# a server of the user's own: Tejente is stopped and nothing of it is removed
+destroy_own_server() {
+  say "
+$name is on a server of your own: Tejente is stopped there, and nothing of its data is removed."
+  show_what_stays
+  say "  on the server, everything: /opt/tejente with its .env, the volumes of Docker and the command tejente"
+  ask_the_name
+  case "$STEP_NAME" in
+    '') return 0 ;;
+  esac
+  if server_of_record "$name"; then
+    [ -n "$CONFIRMED" ] || confirm_server
+    claim
+    if ! remote_shown root stop_script </dev/null; then
+      [ -n "$WITHOUT_BACKUP" ] || die "$name: Tejente could not be stopped: nothing was archived. Run this again"
+      warn "Tejente could not be stopped on the server of $name: stop it there with 'sudo tejente stop'"
+    fi
+  fi
+  say "
+To remove the data too, on the server, once you are sure of the backups:
+  sudo tejente backup-schedule off
+  sudo docker compose -p tejente-prod down --volumes
+  sudo rm -rf /opt/tejente /usr/local/bin/tejente /etc/tejente-fleet-instance
+Until then the nightly backup goes on running: 'sudo tejente backup-schedule off' stops it."
+}
+
+command_destroy() {
+  { [ $# -ge 1 ] && [ $# -le 2 ] && { [ $# -eq 1 ] || [ "$2" = --without-backup ]; }; } ||
+    die "usage: tejente-fleet destroy <name> [--without-backup]"
+  name="$1" WITHOUT_BACKUP="${2:-}" CONFIRMED=""
+  valid_name "$name" || die "$(name_problem "$name")"
+  open_fleet
+  clone_mutex
+  { [ -n "$GIT" ] && has_pending "$name"; } || sync_folder
+  clone_free
+  read_fleet
+  [ -f "instances/$name/instance.json" ] || die "there is no instance $name"
+  [ -t 0 ] || BATCH=yes
+  lock_instance "$name" destroy
+  account="$(jq -r .account "instances/$name/instance.json")"
+  { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
+  ACCOUNT_TYPE="$(account_value .type)"
+  ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
+  SSH_USER="$(jq -r '.ssh_user // ""' "instances/$name/instance.json")"
+  STEP_NAME="$(jq -r '.step // ""' "instances/$name/instance.json")"
+  [ "$STEP_NAME" = destroying ] || step_number "$STEP_NAME"
+  DESTINATIONS="$(account_value '.backups | length')"
+  case "$STEP_NAME" in
+    destroying) say "Going on with the removal of $name, which an earlier run started after its last backup." ;;
+    '' | server) say "Nothing was installed on the server of $name: there is nothing to back up." ;;
+    *)
+      if [ -n "$WITHOUT_BACKUP" ]; then
+        ask "There will be NO last backup: what is not in a store already is lost. Type 'without backup' to go on"
+        [ "$REPLY" = "without backup" ] || die "not confirmed: nothing was removed"
+      else
+        last_backup
+      fi
+      ;;
+  esac
+  case "$ACCOUNT_TYPE" in
+    digitalocean) destroy_droplet ;;
+    *) destroy_own_server ;;
+  esac
+  archive_instance "$name"
+  say "$name is destroyed: its record is in archived/$name."
+}
+
 # ── create ──────────────────────────────────────────────────────────────────────────────────────
 
 # The files of the release that travel to the servers: TEJENTE_FLEET_RELEASE, or `release/` beside this
@@ -2108,7 +3015,7 @@ $SELF_DIRECTORY/release, or in the folder that TEJENTE_FLEET_RELEASE names"
 # the steps of create, in order
 step_number() {
   case "$1" in
-    '') STEP=0 ;; host) STEP=1 ;; domain) STEP=2 ;; install) STEP=3 ;;
+    '' | server) STEP=0 ;; host) STEP=1 ;; domain) STEP=2 ;; install) STEP=3 ;;
     recovery) STEP=4 ;; shown) STEP=5 ;; done) STEP=6 ;;
     *) die "this instance is at the step '$1', which this tejente-fleet does not know: update it" ;;
   esac
@@ -2125,23 +3032,21 @@ reached() {
 }
 
 choose_account() { # sets account
-  servers=""
+  accounts=""
   count=0
   for entry in accounts/*.json; do
     [ -f "$entry" ] || continue
     entry="${entry#accounts/}"
     valid_name "${entry%.json}" || continue
-    [ "$(jq -r .type "accounts/$entry")" = server ] || continue
-    servers="$servers ${entry%.json}"
+    accounts="$accounts ${entry%.json}"
     account="${entry%.json}"
     count=$((count + 1))
   done
-  [ "$count" -gt 0 ] || die "there is no account of type server: add one with 'tejente-fleet init'
-(servers of DigitalOcean cannot be created yet)"
+  [ "$count" -gt 0 ] || die "there is no account: add one with 'tejente-fleet init'"
   [ "$count" -eq 1 ] && return 0
-  ask "Account (one of$servers)"
+  ask "Account (one of$accounts)"
   account="$REPLY"
-  case " $servers " in *" $account "*) ;; *) die "there is no server account '$account': nothing was changed" ;; esac
+  case " $accounts " in *" $account "*) ;; *) die "there is no account '$account': nothing was changed" ;; esac
 }
 
 public_address() { # sets PUBLIC_URL from DOMAIN
@@ -2163,10 +3068,13 @@ ask_openrouter() {
   case "$OPENROUTER" in *\\ | *\\\'*) die "that key has a backslash that .env cannot hold" ;; esac
 }
 
-same_provider_warning() {
+same_provider_warning() { # [provider of the server, when known]
   [ "$DESTINATIONS" -gt 0 ] || return 0
-  ask "Who hosts this server (such as hetzner; empty if you do not know)"
-  h_server="$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')"
+  h_server="${1:-}"
+  if [ -z "$h_server" ]; then
+    ask "Who hosts this server (such as hetzner; empty if you do not know)"
+    h_server="$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')"
+  fi
   n=0
   while [ "$n" -lt "$DESTINATIONS" ]; do
     n=$((n + 1))
@@ -2192,15 +3100,8 @@ no_backups_warning() {
 'tejente-fleet init' (account $account), and then 'tejente-fleet create $name' schedules them"
 }
 
-# What `create` needs before there is a record: nothing is written until the server was looked at
-ask_new_instance() {
-  choose_account
-  DESTINATIONS="$(jq '.backups | length' "accounts/$account.json")"
-  ask_valid "Address of the server (name or IP, with :port when SSH is not on 22)" "" address_problem
-  ADDRESS="$REPLY"
-  [ -n "$ADDRESS" ] || die "a server is needed: nothing was changed"
-  ask_valid "User of SSH (empty for root)" "" user_problem
-  SSH_USER="${REPLY:-root}"
+# sets DOMAIN and EMAIL of a new instance
+ask_domain_and_email() {
   base="$(jq -r '.base_domain // ""' "accounts/$account.json")"
   default=""
   [ -z "$base" ] || default="$name.$base"
@@ -2214,6 +3115,17 @@ ask_new_instance() {
   EMAIL="${REPLY:-$default}"
   why="$(email_problem "$EMAIL")"
   [ -z "$why" ] || die "$why: nothing was changed"
+}
+
+# What `create` needs before there is a record: nothing is written until the server was looked at
+ask_new_instance() {
+  DESTINATIONS="$(jq '.backups | length' "accounts/$account.json")"
+  ask_valid "Address of the server (name or IP, with :port when SSH is not on 22)" "" address_problem
+  ADDRESS="$REPLY"
+  [ -n "$ADDRESS" ] || die "a server is needed: nothing was changed"
+  ask_valid "User of SSH (empty for root)" "" user_problem
+  SSH_USER="${REPLY:-root}"
+  ask_domain_and_email
   ask_openrouter
   same_provider_warning
   missing_destination_credentials
@@ -2360,11 +3272,25 @@ command_create() {
   else
     lock_instance "$name" create new
   fi
-  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE=""
-  [ ! -f "instances/$name/instance.json" ] ||
+  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE="" STEP_NAME="" ACCOUNT_TYPE=""
+  if [ -f "instances/$name/instance.json" ]; then
     ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
+    STEP_NAME="$(jq -r '.step // ""' "instances/$name/instance.json")"
+    account="$(jq -r .account "instances/$name/instance.json")"
+    { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
+  else
+    choose_account
+  fi
+  ACCOUNT_TYPE="$(account_value .type)"
+  [ "$STEP_NAME" != destroying ] || die "$name is being destroyed: 'tejente-fleet destroy $name' goes on with it"
 
-  if [ -z "$ADDRESS" ]; then
+  if [ "$ACCOUNT_TYPE" = digitalocean ] && { [ -z "$STEP_NAME" ] || [ "$STEP_NAME" = server ]; }; then
+    REACHED=0
+    if ! droplet_instance; then
+      say "Nothing was created."
+      return 0
+    fi
+  elif [ -z "$ADDRESS" ]; then
     existing=""
     [ ! -f "instances/$name/instance.json" ] || existing=yes
     if ! ask_new_instance; then
@@ -2386,9 +3312,7 @@ command_create() {
     REACHED=0
     reached host address "$ADDRESS" ssh_user "$SSH_USER" domain "$DOMAIN" admin_email "$EMAIL"
   else
-    account="$(jq -r .account "instances/$name/instance.json")"
-    { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
-    DESTINATIONS="$(jq '.backups | length' "accounts/$account.json")"
+    DESTINATIONS="$(account_value '.backups | length')"
     SSH_USER="$(jq -r '.ssh_user // ""' "instances/$name/instance.json")"
     DOMAIN="$(jq -r '.domain // ""' "instances/$name/instance.json")"
     EMAIL="$(jq -r '.admin_email // ""' "instances/$name/instance.json")"
@@ -2563,7 +3487,10 @@ usage() {
 tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
 
   tejente-fleet init [folder]     create or open a fleet folder, and add or change an account
-  tejente-fleet create <name>     install Tejente on a server of yours, with its backups; run again, it goes on
+  tejente-fleet create <name>     make its server in DigitalOcean, or take one of yours, and install Tejente
+                                  with its backups; run again, it goes on
+  tejente-fleet destroy <name>    last backup, checked; then remove its server in DigitalOcean, or stop Tejente
+                                  on yours [--without-backup]
   tejente-fleet list              the instances, with the version, health and last backup of each
   tejente-fleet ssh <name>        a session on its server
   tejente-fleet forget <name>     stop managing an instance; its server is not touched
@@ -2596,6 +3523,10 @@ main() {
     create)
       need_tools
       command_create "$@"
+      ;;
+    destroy)
+      need_tools
+      command_destroy "$@"
       ;;
     ssh)
       need_tools

@@ -150,8 +150,13 @@ case "$*" in
     [ ! -f "$SERVER/state/fail_backup" ] || { echo "tejente: the backup was not sent everywhere" >&2; exit 1; }
     recipient="$(sed -n "s/^BACKUP_AGE_RECIPIENT='\(.*\)'\$/\1/p" "$TEJENTE_HOME/backup.conf")"
     echo "the data of $SERVER" | "$(cat "$SERVER/state/age")" -r "$recipient" >"$SERVER/state/backup.age"
-    printf 'date=2026-12-30T03:00:00Z\nresult=ok\nlast_ok=2026-12-30T03:00:00Z\n' >"$TEJENTE_HOME/backup.status"
+    printf 'date=2026-12-30T03:00:00Z\nresult=ok\nfile=tejente-backup-20261230T030000Z.tar.age\nsize=%s\nlast_ok=2026-12-30T03:00:00Z\n' \
+      "$(($(wc -c <"$SERVER/state/backup.age")))" >"$TEJENTE_HOME/backup.status"
     echo "Backup sent."
+    ;;
+  stop)
+    [ ! -f "$SERVER/state/fail_stop" ] || { echo "tejente: cannot stop" >&2; exit 1; }
+    touch "$SERVER/state/stopped"
     ;;
   *) exit 2 ;;
 esac
