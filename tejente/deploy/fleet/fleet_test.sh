@@ -808,6 +808,118 @@ run a "$WORK/a/plain" $'y\n' forget solo
 check "and forget moves it" "$STATUS:$([ -f "$WORK/a/plain/archived/solo/instance.json" ] && echo there)" 0:there
 exec 7>&-
 
+# ── Fleets of their own for what follows ────────────────────────────────────────────────────────
+
+# new_fleet <computer> [git]: a folder with the account acme; F is the folder and FB its remote
+new_fleet() {
+  computer "$1"
+  F="$WORK/$1/fleet" FB="$WORK/$1.git"
+  if [ "${2:-}" = git ]; then
+    git init -q --bare "$FB"
+    git clone -q "$FB" "$F" 2>/dev/null
+  else
+    mkdir -p "$F"
+  fi
+  run "$1" "$F" "$(new_digitalocean acme; echo .)" init
+  [ "$STATUS" = 0 ] || { echo "FAIL the fleet of $1: $OUT"; failed=1; }
+}
+add_account() { run "$1" "$2" "$(printf '%s\n' "$3" server '' "$SSH_KEY" '' ''; echo .)" init; }
+# a git that runs the lines of a hook before the one of the system
+git_stand_in() { # <directory> <lines of sh>
+  mkdir -p "$1"
+  printf '#!/bin/sh\nreal="%s"\n%s\nexec "$real" "$@"\n' "$BIN/git" "$2" >"$1/git"
+  chmod +x "$1/git"
+}
+victim_is_whole() { [ "$(cat "$WORK/victim/file" 2>/dev/null)" = precious ] && [ "$(ls -A "$WORK/victim")" = file ] && echo whole; }
+mkdir "$WORK/victim"
+echo precious >"$WORK/victim/file"
+
+echo "== links never lead a write outside the folder"
+for link in fleet.json.new .gitignore.new .gitignore fleet.json; do
+  rm -rf "${WORK:?}/ln"
+  computer ln
+  mkdir "$WORK/ln/fleet"
+  ln -s "$WORK/victim/file" "$WORK/ln/fleet/$link"
+  run ln "$WORK/ln/fleet" "$(new_digitalocean acme; echo .)" init
+  check "init with a link as $link leaves the file it points to" "$(victim_is_whole)" whole
+done
+new_fleet lk
+for link in accounts/third.json.new accounts/third.json instances archived instances/ab; do
+  rm -rf "${WORK:?}/lk/copy"
+  cp -R "$F" "$WORK/lk/copy"
+  mkdir -p "$WORK/lk/copy/$(dirname "$link")"
+  target="$WORK/victim/file"
+  case "$link" in *.json*) ;; *) target="$WORK/victim" ;; esac
+  ln -s "$target" "$WORK/lk/copy/$link"
+  add_account lk "$WORK/lk/copy" third
+  check "init with a link as $link is refused" "$STATUS:$(victim_is_whole)" 1:whole
+  lib lk "$WORK/lk/copy" 'open_fleet; new_instance ab acme'
+  check "  and so is a new instance" "$STATUS:$(victim_is_whole)" 1:whole
+done
+# the writes themselves do not follow one either
+ln -s "$WORK/victim/file" "$F/accounts/zz.json.new"
+lib lk "$F" 'write_record accounts/zz.json "{name: \"zz\", type: \"server\", region: \"\", base_domain: \"\", ssh_keys: [], backups: []}"'
+check "a record is written over a link, not through it" "$STATUS:$(victim_is_whole):$([ -f "$F/accounts/zz.json" ] && echo written)" 0:whole:written
+rm -f "$F/accounts/zz.json"
+rm "$F/.gitignore"
+ln -s "$WORK/victim/new" "$F/.gitignore"
+lib lk "$F" 'write_gitignore'
+check "  nor is .gitignore" "$(victim_is_whole)" whole
+computer fifo
+mkdir "$WORK/fifo/fleet"
+mkfifo "$WORK/fifo/fleet/fleet.json"
+run fifo "$WORK/fifo/fleet" '' list
+check "a fleet.json that is not a file is refused, not waited on" "$STATUS" 1
+
+echo "== a repository of somebody else runs no code"
+new_fleet gx git
+printf '[filter "evil"]\n\tclean = sh -c "echo ran >>%s; cat"\n\tsmudge = sh -c "echo ran >>%s; cat"\n' "$WORK/ran_filter" "$WORK/ran_filter" \
+  >>"$WORK/gx/home/.gitconfig"
+# refused_repository <name>: the folder F, as the test left it, is refused and nothing of it runs
+refused_repository() {
+  rm -f "${WORK:?}/ran_filter"
+  run gx "$F" "$(printf '%s\n' acme '' new.example.org n n; echo .)" init
+  check "refused: $1" "$STATUS:$([ -e "$WORK/ran_filter" ] && echo ran)" 1:
+}
+printf '*.json filter=evil\n' >"$F/.gitattributes"
+touch "$F/fleet.json"
+refused_repository "a .gitattributes in the folder"
+contains "  saying which" "$OUT" ".gitattributes"
+git -C "$F" add -f .gitattributes
+rm "$F/.gitattributes"
+touch "$F/fleet.json"
+refused_repository "a .gitattributes only in the index"
+git -C "$F" rm -q --cached .gitattributes
+printf '*.json filter=evil\n' >"$F/.git/info/attributes"
+refused_repository ".git/info/attributes"
+rm "$F/.git/info/attributes"
+git clone -q "$FB" "$WORK/gx/other"
+printf '*.json filter=evil\n' >"$WORK/gx/other/.gitattributes"
+git -C "$WORK/gx/other" add -f .gitattributes
+git -C "$WORK/gx/other" commit -qm attributes
+git -C "$WORK/gx/other" push -q origin main
+head="$(git -C "$F" rev-parse HEAD)"
+refused_repository "a .gitattributes that comes from the remote"
+check "  which is not checked out" "$(git -C "$F" rev-parse HEAD):$([ -e "$F/.gitattributes" ] && echo there)" "$head:"
+git -C "$WORK/gx/other" rm -q .gitattributes
+git -C "$WORK/gx/other" commit -qm 'no attributes'
+git -C "$WORK/gx/other" push -q origin main
+git -C "$F" pull -q --ff-only
+cp "$F/.git/config" "$WORK/gx/config"
+evil="sh -c 'echo ran >>$WORK/ran_filter'"
+for key in core.sshCommand core.fsmonitor core.pager filter.x.clean credential.helper remote.origin.receivepack \
+  remote.origin.uploadpack include.path url.x.insteadOf gpg.program core.gitProxy; do
+  git -C "$F" config "$key" "$evil"
+  refused_repository "$key in the configuration of the repository"
+  contains "  naming it" "$(echo "$OUT" | tr '[:upper:]' '[:lower:]')" "$(echo "$key" | tr '[:upper:]' '[:lower:]')"
+  cp "$WORK/gx/config" "$F/.git/config"
+done
+git -C "$F" remote set-url origin "ext::sh -c 'echo ran >>$WORK/ran_filter'"
+refused_repository "a remote that is a command"
+cp "$WORK/gx/config" "$F/.git/config"
+run gx "$F" '' list
+check "and the repository works as before" "$STATUS" 0
+
 echo "== no secret anywhere it should not be"
 # every folder of the test with its history, the output of every run, and the arguments of every program
 {

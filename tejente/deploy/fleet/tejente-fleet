@@ -14,7 +14,8 @@ LC_ALL=C
 export LC_ALL
 umask 077
 # nothing of the environment redirects Git or `cd`
-unset CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE
+export GIT_ATTR_NOSYSTEM=1
+unset CDPATH GIT_ATTR_SOURCE GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE
 # a variable that arrived exported would pass what it is given to every program
 set +a
 unset SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest
@@ -275,9 +276,7 @@ store_secret() {
     return 0
   fi
   private_directory "$SECRETS_DIR"
-  : >"$SECRETS_DIR/$1.new"
-  chmod 600 "$SECRETS_DIR/$1.new"
-  printf '%s\n' "$2" >"$SECRETS_DIR/$1.new"
+  printf '%s\n' "$2" | new_file "$SECRETS_DIR/$1"
   mv -f "$SECRETS_DIR/$1.new" "$SECRETS_DIR/$1"
   KEPT="$SECRETS_DIR/$1"
   say "  $1: kept in a file of mode 600, $SECRETS_DIR/$1"
@@ -489,14 +488,25 @@ check_format() {
 update to a version that reads format $format. Nothing was changed"
 }
 
-# a shared folder could bring a link that makes a write land somewhere else
+# A shared folder could bring a link that makes a write land somewhere else, or a FIFO that never answers: at
+# its root and among its records there are only plain files and directories
 refuse_links() {
-  for l_path in fleet.json .gitignore accounts instances archived; do
-    [ ! -L "$l_path" ] || die "$FOLDER/$l_path is a link: a fleet folder has none"
-  done
+  l_odd="$(find . ! -name . -prune ! -name .git ! -type f ! -type d)"
   for l_path in accounts instances archived; do
-    [ ! -d "$l_path" ] || [ -z "$(find "$l_path" -type l)" ] || die "$FOLDER/$l_path holds a link: a fleet folder has none"
+    [ ! -d "$l_path" ] || l_odd="$l_odd$(find "$l_path" ! -type f ! -type d)"
   done
+  [ -z "$l_odd" ] || die "$FOLDER holds a link or a special file, and a fleet folder has none:
+$l_odd"
+}
+
+# new_file <path>: standard input into <path>.new. Whatever is at that name, a link too, is removed, and the
+# file is created only when nothing is there, so that a write never follows a link
+new_file() {
+  rm -f "${1:?}.new" || die "cannot remove $1.new"
+  (
+    set -C
+    cat >"$1.new"
+  ) || die "cannot write $1.new"
 }
 
 # enter_folder <directory>
@@ -555,14 +565,50 @@ need_fleet_key() { # [ask]
 
 # ── Git ─────────────────────────────────────────────────────────────────────────────────────────
 
-# With Git, a change is a commit that the remote accepts. The hooks, the signing and the filters of the user do
-# not run: only the files that allowed_path and allowed_content take are committed, and checked again in every
+# With Git, a change is a commit that the remote accepts. The hooks and the signing of the user do not run, and
+# a repository that would run a filter or another program is refused (check_repository): only the files that allowed_path and allowed_content take are committed, and checked again in every
 # commit before it is pushed.
 git_run() {
   git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.autocrlf=false -c core.attributesFile=/dev/null \
     -c commit.gpgsign=false -c merge.verifySignatures=false -c rebase.autoStash=false -c rebase.updateRefs=false \
     -c push.followTags=false -c push.gpgSign=false -c push.recurseSubmodules=no -c core.quotePath=true \
-    -c log.showSignature=false "$@" </dev/null
+    -c log.showSignature=false -c protocol.ext.allow=never -c fetch.recurseSubmodules=false -c submodule.recurse=false \
+    "$@" </dev/null
+}
+
+# A folder may come from somebody else, with its .git and all. What of a repository can run a program or send
+# Git somewhere else is refused before any command that would use it. Git's hooks are overridden above.
+check_repository() {
+  keys="$(git_run config --local --no-includes --name-only --list)" || die "cannot read the configuration of the repository"
+  bad="$(printf '%s\n' "$keys" | tr '[:upper:]' '[:lower:]' | while IFS= read -r key; do
+    case "$key" in
+      core.sshcommand | core.fsmonitor | core.pager | core.gitproxy | core.askpass | core.editor | \
+        core.alternaterefscommand | core.attributesfile | core.worktree | sequence.editor | pager.* | alias.* | \
+        filter.* | merge.*.driver | diff.external | diff.*.command | diff.*.textconv | credential.* | gpg.* | \
+        remote.*.uploadpack | remote.*.receivepack | remote.*.vcs | include.path | includeif.* | url.* | protocol.* | \
+        uploadpack.* | receive.* | extensions.worktreeconfig)
+        printf '%s\n' "$key"
+        break
+        ;;
+    esac
+  done)"
+  [ -z "$bad" ] || die "the configuration of this repository sets $bad, which can run a program or send Git
+elsewhere: nothing was done. If it is yours, set it in ~/.gitconfig and remove it with 'git config --unset'"
+  # filters are chosen by attributes: those of the folder, of its index and of .git/info
+  attributes="$(find . -path ./.git -prune -o -name '.[Gg][Ii][Tt][Aa][Tt][Tt][Rr][Ii][Bb][Uu][Tt][Ee][Ss]' -print)"
+  attributes="$attributes$(git_run ls-files -- ':(icase).gitattributes' ':(icase)*/.gitattributes')"
+  info="$(git_run rev-parse --git-path info/attributes)"
+  [ ! -s "$info" ] || attributes="$attributes $info"
+  [ -z "$attributes" ] || die "$FOLDER has $attributes: a fleet folder has no .gitattributes nor
+.git/info/attributes, which can make Git run programs. Remove it and run this again"
+}
+
+# whether what another pushed may be checked out: no attributes, which would act as soon as they are there
+theirs_is_safe() { # <commit>
+  s_names="$(git_run ls-tree -r --name-only "$1")" || return 1
+  s_found=0
+  printf '%s\n' "$s_names" | grep -qiE '(^|/|")\.gitattributes"?$' || s_found=$?
+  [ "$s_found" -eq 1 ]
 }
 
 # sets GIT when the folder is a repository, with BRANCH, REMOTE (empty when it has none) and UPSTREAM
@@ -574,6 +620,7 @@ git_open() {
     return 0
   fi
   GIT=yes
+  check_repository
   git_run var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "Git does not know who you are: set user.name and user.email"
   BRANCH="$(git_run symbolic-ref --short -q HEAD)" || die "the repository of $FOLDER is not on a branch"
   REMOTE="$(git_run config "branch.$BRANCH.remote")" || REMOTE=""
@@ -601,6 +648,8 @@ sync_folder() {
 'git fetch' in the folder shows why"
   theirs="$(head_of "$UPSTREAM")"
   [ -n "$theirs" ] || return 0
+  theirs_is_safe "$theirs" || die "the remote of the folder has a .gitattributes, which a fleet folder never has:
+nothing was changed. Remove it there"
   if git_run cat-file -e "$theirs:fleet.json" 2>/dev/null; then
     check_format "$(git_run show "$theirs:fleet.json")"
   fi
@@ -685,6 +734,7 @@ push_folder() {
       changed="$(git_run ls-tree -r --name-only "$now" -- "$@")"
     fi
     [ -z "$changed" ] || return 1
+    theirs_is_safe "$now" || return 1
     if ! git_run rebase -q "$now" >/dev/null 2>&1; then
       git_run rebase --abort >/dev/null 2>&1 || true
       return 1
@@ -735,13 +785,14 @@ write_record() {
   r_filter="$2"
   shift 2
   mkdir -p "$(dirname "$r_path")" || die "cannot create the folder of $r_path"
-  jq -n "$@" "$r_filter" >"$r_path.new" || die "cannot write $r_path"
+  r_json="$(jq -n "$@" "$r_filter")" || die "cannot write $r_path"
+  printf '%s\n' "$r_json" | new_file "$r_path"
   allowed_content "$r_path" "$r_path.new" || die "$r_path cannot hold that: nothing was written"
   mv -f "$r_path.new" "$r_path"
 }
 write_gitignore() {
-  [ ! -e .gitignore ] || return 0
-  cat >.gitignore <<IGNORE
+  { [ ! -e .gitignore ] && [ ! -L .gitignore ]; } || return 0
+  new_file .gitignore <<IGNORE
 # only the files of a fleet folder are committed
 *
 !*/
@@ -760,6 +811,7 @@ write_gitignore() {
 !/archived/*/server.tfstate
 !/archived/*/dns.tfstate
 IGNORE
+  mv -f .gitignore.new .gitignore
 }
 
 # ── init ────────────────────────────────────────────────────────────────────────────────────────
