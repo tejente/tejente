@@ -314,6 +314,10 @@ STUB
   INSTALLER="$WORK/unpinned.sh"
   installer_run
   check "  an unpinned one asks for the latest" "$STATUS:$(installed version)" "0:tejente-fleet v9.8.7"
+  contains "  asking the repository which it is" "$(cat "$WORK/curl.log")" \
+    "https://github.com/tejente/tejente/releases/latest"
+  check "  that question too only by HTTPS, redirects included" \
+    "$(grep -cv -- "--proto =https --proto-redir =https --tlsv1.2" "$WORK/curl.log" || true)" 0
   INSTALLER="$WORK/rel/install-fleet.sh"
   computer cut
   touch "$WORK/serve/cut"
