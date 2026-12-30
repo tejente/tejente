@@ -90,6 +90,26 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
   end
 
   @impl true
+  def submission_of_case(reader, case_id) do
+    case Sql.rows(
+           "SELECT data, content FROM knowledge.form_submissions WHERE network_id = $1 AND case_id = $2" <>
+             Sql.for_update(reader),
+           [Sql.network(reader), case_id]
+         ) do
+      [[data, content]] -> submission(data, content)
+      [] -> nil
+    end
+  end
+
+  @impl true
+  def code_taken?(reader, form_id, code) do
+    Sql.rows(
+      "SELECT 1 FROM knowledge.form_submissions WHERE network_id = $1 AND form_id = $2 AND case_code = $3",
+      [Sql.network(reader), form_id, code]
+    ) != []
+  end
+
+  @impl true
   def list_submissions(reader, page) do
     """
     SELECT seq, data, content FROM knowledge.form_submissions
@@ -122,9 +142,11 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
     Sql.run(
       """
       INSERT INTO knowledge.form_submissions
-        (network_id, id, form_id, area, state, origin, submitted_at, marked_at, data, content)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      ON CONFLICT (network_id, id) DO UPDATE SET state = $5, marked_at = $8, data = $9, content = $10
+        (network_id, id, form_id, area, state, origin, submitted_at, marked_at, data, content,
+         case_id, case_code)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      ON CONFLICT (network_id, id) DO UPDATE
+        SET state = $5, marked_at = $8, data = $9, content = $10, case_id = $11, case_code = $12
       """,
       [
         Sql.network(tx),
@@ -136,7 +158,9 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
         s.submitted_at,
         s.spam_at,
         Codec.encode_without(s, [:data]),
-        s.data
+        s.data,
+        s.case_id,
+        s.case_code
       ],
       log: false
     )

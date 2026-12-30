@@ -45,6 +45,12 @@ defmodule Tejente.Knowledge.Forms.Domain.FormStore do
 
   @callback get_submission(Tx.reader(), id :: String.t()) :: Submission.t() | nil
 
+  @doc "The submission that opened the case, or nil."
+  @callback submission_of_case(Tx.reader(), case_id :: String.t()) :: Submission.t() | nil
+
+  @doc "Whether a case of the form already has that code in its name."
+  @callback code_taken?(Tx.reader(), form_id :: String.t(), code :: String.t()) :: boolean()
+
   @doc "Submissions of a form, newest first, each with its position."
   @callback list_submissions(Tx.reader(), page()) :: [
               %{seq: pos_integer(), submission: Submission.t()}

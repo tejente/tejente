@@ -109,6 +109,9 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   def closed, do: @closed
   def link_types, do: @link_types
 
+  @doc "Whether `id` is who made a work, rather than the network itself (FM45)."
+  def member?(id), do: id != @system
+
   @doc "A new work, `open`, with its first history entry."
   @spec create(map()) :: t()
   def create(attrs) do

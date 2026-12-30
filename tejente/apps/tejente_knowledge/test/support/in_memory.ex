@@ -57,6 +57,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       cases: M.CaseStore,
       forms: M.FormStore,
       closing: Tejente.Knowledge.Cases.Application.Closing,
+      case_opener: Tejente.Knowledge.Cases.Application.FromForm,
       entities: M.EntityStore,
       purge: M.EntityPurge,
       destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,

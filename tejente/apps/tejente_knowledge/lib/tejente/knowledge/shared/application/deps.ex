@@ -160,6 +160,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :workflows,
     :cases,
     :forms,
+    :case_opener,
     :closing,
     :entities,
     :purge,

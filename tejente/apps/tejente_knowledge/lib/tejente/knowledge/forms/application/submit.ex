@@ -8,6 +8,9 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
   `cmd`: `request_id`, `id`, `data` (value by field key) and, from a page, the `version` it showed (FM23). `opts`: `origin` (`:agent`, the default, or
   `:web`). Returns `{:ok, %{submission_id, form_id, submitted_at}}`.
 
+  Of a form with a destination, the case is opened after the submission is stored, on its own (FM39): what
+  cannot be opened stays with the reason, and `submit` answers the same.
+
   What was sent goes to the submission and nowhere else: not to the event, the notice, the stored result nor
   an error. An unexpected failure is raised again without what it held, which could be part of it.
   """
@@ -18,7 +21,13 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}) do
-    Support.quietly("form submit", fn -> once(d, actor_id, cmd, opts) end)
+    Support.quietly("form submit", fn ->
+      with {:ok, result} <- once(d, actor_id, cmd, opts) do
+        # whatever it does, the submission is in: its result is never that of the case
+        _ = d.case_opener.open(d, result.submission_id, opts)
+        {:ok, result}
+      end
+    end)
   end
 
   defp once(d, actor_id, cmd, opts) do

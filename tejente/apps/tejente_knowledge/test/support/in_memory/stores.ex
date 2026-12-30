@@ -2803,6 +2803,20 @@ defmodule Tejente.Knowledge.Test.InMemory.FormStore do
   def get_submission(r, id), do: OMap.get(Env.db(r).form_submissions, id)
 
   @impl true
+  def submission_of_case(r, case_id),
+    do:
+      Env.db(r).form_submissions
+      |> OMap.values()
+      |> Enum.find(&(&1.case_id == case_id and case_id != nil))
+
+  @impl true
+  def code_taken?(r, form_id, code),
+    do:
+      Env.db(r).form_submissions
+      |> OMap.values()
+      |> Enum.any?(&(&1.form_id == form_id and &1.case_code == code))
+
+  @impl true
   def list_submissions(r, page) do
     Env.db(r).form_submissions
     |> OMap.values()

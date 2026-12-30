@@ -1,0 +1,244 @@
+defmodule Tejente.Knowledge.Cases.Application.FromForm do
+  @moduledoc """
+  The case a form submission opens (FM39-FM45), the port `CaseOpener` of the forms. The network opens it: it
+  is its author and that of its works, whoever sent gets no right over it, and the responsible is always
+  told, spending nobody's handoffs. It opens on the approved version of the workflow of the area of the
+  form, with the work of its first phase or, when the destination says so, with that one done.
+
+  It runs on its own, after the submission is stored. One submission opens one case at most: it is read
+  again under the lock of the area. A case that cannot be opened leaves the reason with the submission,
+  which never holds submitted data.
+  """
+  @behaviour Tejente.Knowledge.Forms.Domain.CaseOpener
+
+  alias Tejente.Knowledge.Cases.Application.Support
+  alias Tejente.Knowledge.Cases.Domain.Case
+  alias Tejente.Knowledge.Forms.Domain.{CaseCode, Destination, Submission}
+  alias Tejente.Knowledge.Handoffs.Application.Support, as: Network
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Work.Application.Notify
+  alias Tejente.Knowledge.Work.Domain.Work
+  alias Tejente.Knowledge.Workflows.Domain.WorkflowVersion
+
+  require Logger
+
+  @max_name 200
+  @max_prefix 100
+  @code_tries 20
+  @unexpected "an unexpected error: try again"
+
+  @impl true
+  def open(%Deps{} = d, submission_id, opts) do
+    d = as_network(d)
+
+    case Context.run(fn -> run(d, submission_id, opts) end) do
+      {:ok, nil} -> {:ok, :nothing}
+      {:ok, result} -> {:ok, result}
+      {:error, %DomainError{message: why}} -> note(d, submission_id, why)
+    end
+  rescue
+    # its message could hold part of what was sent: only the kind is logged
+    error ->
+      Logger.error("form case not opened (#{inspect(error.__struct__)}) #{submission_id}")
+      note(as_network(d), submission_id, @unexpected)
+  end
+
+  # nothing of who sent goes into what the opening writes, not even the name of their key
+  defp as_network(d), do: %{d | scope: %{d.scope | caller: %{actor: Network.system_id()}}}
+
+  defp note(d, submission_id, why) do
+    with %Submission{} = seen <- d.forms.get_submission(d.scope, submission_id) do
+      d.uow.in_area(d.scope, seen.area, fn tx ->
+        case d.forms.get_submission(tx, submission_id) do
+          %{case_id: nil, state: :received} = sent ->
+            d.forms.save_submission(tx, Submission.not_opened(sent, why))
+
+          _ ->
+            :ok
+        end
+      end)
+    end
+
+    {:error, why}
+  rescue
+    error ->
+      Logger.error("form case reason not saved (#{inspect(error.__struct__)}) #{submission_id}")
+      {:error, why}
+  end
+
+  defp run(d, submission_id, opts) do
+    seen = d.forms.get_submission(d.scope, submission_id)
+    version = seen && d.forms.get_version(d.scope, seen.form_id, seen.version)
+
+    case version do
+      %{destination: %{}} -> hand_off(d, seen, locked(d, seen), opts)
+      _ -> nil
+    end
+  end
+
+  defp locked(d, seen) do
+    ctx = Context.new(d, Network.system_actor())
+    key = Context.idempotency_key("form_case", seen.id)
+
+    d.uow.in_area(d.scope, seen.area, fn tx ->
+      sent = d.forms.get_submission(tx, seen.id)
+
+      cond do
+        sent.case_id -> d.idempotency.get(d.scope, key)
+        sent.state != :received -> nil
+        true -> create(d, ctx, tx, sent, key)
+      end
+    end)
+  end
+
+  # after the transaction, as case-start does: a retry sends what failed and repeats nothing
+  defp hand_off(_d, _sent, nil, _opts), do: nil
+
+  defp hand_off(d, sent, %{notify: notify} = result, opts) do
+    if notify do
+      work = d.work.get(d.scope, result.work_id)
+      _ = Notify.run(d, :network, work, [notify], "form_case:#{sent.id}", opts)
+    end
+
+    Map.take(result, [:case_id])
+  end
+
+  defp create(d, ctx, tx, sent, key) do
+    :ok = Context.writable!(d)
+    area = Context.must_area(d, sent.area)
+    :ok = Context.writable_area!(d, area)
+    form = d.forms.get(tx, sent.form_id)
+    version = d.forms.get_version(tx, form.id, sent.version)
+    destination = version.destination
+    workflow = live!(d, tx, area.id)
+    [first | _] = workflow.phases
+    born = born!(workflow, destination)
+    to = born && responsible!(d, area.id, born)
+    code = code!(d, tx, form.id, @code_tries)
+    at = Context.now(d)
+
+    c =
+      Case.start(%{
+        id: Context.next_id(d, "case"),
+        area: area.id,
+        workflow_id: workflow.workflow_id,
+        version_id: workflow.id,
+        version: workflow.number,
+        name: name(version, destination, sent, code),
+        author: Network.system_id(),
+        at: at
+      })
+
+    c = if destination.complete_first, do: complete(d, ctx, tx, c, first, at), else: c
+    {c, work, notify} = reach(d, ctx, tx, c, born, to, at)
+    :ok = d.cases.save(tx, c)
+
+    Support.emit(ctx, tx, "CaseStarted", c, %{
+      workflow_id: c.workflow_id,
+      version: c.version,
+      phase: c.phase
+    })
+
+    :ok = d.forms.save_submission(tx, Submission.opened(sent, c.id, code, ctx.actor.id, at))
+    processed(ctx, tx, form, sent)
+
+    result = %{case_id: c.id, work_id: work && work.id, notify: notify}
+    :ok = d.idempotency.save(tx, key, result)
+    result
+  end
+
+  defp processed(ctx, tx, form, sent),
+    do:
+      Context.emit(ctx, tx, "SubmissionProcessed", "form:#{form.id}", form.area, %{
+        form_id: form.id,
+        submission_id: sent.id
+      })
+
+  defp live!(d, tx, area) do
+    with [workflow | _] <- d.workflows.list(tx, %{areas: [area], states: [:active]}),
+         %WorkflowVersion{} = version <-
+           WorkflowVersion.live(d.workflows.versions(tx, workflow.id)) do
+      version
+    else
+      _ -> Context.fail!(:not_found, "Area #{area} has no approved workflow")
+    end
+  end
+
+  # the phase the case is born on; nil when the submission completes the only one
+  defp born!(workflow, %{complete_first: false}), do: hd(workflow.phases)
+
+  defp born!(workflow, %{complete_first: true}) do
+    [first | _] = workflow.phases
+
+    case Destination.blocker(first) do
+      nil ->
+        first.next && Enum.find(workflow.phases, &(&1.name == first.next))
+
+      why ->
+        Context.fail!(
+          :invalid_destination,
+          "A submission cannot complete the phase #{first.name}: #{why}"
+        )
+    end
+  end
+
+  defp responsible!(d, area, phase) do
+    case Support.responsible(d, area, phase.responsible) do
+      {:ok, to} ->
+        to
+
+      {:error, why} ->
+        Context.fail!(
+          :responsible_unavailable,
+          "Phase #{phase.name} has nobody to do it: #{why}"
+        )
+    end
+  end
+
+  defp code!(_d, _tx, _form, 0),
+    do: Context.fail!(:conflict, "No free code was found for the name of the case")
+
+  defp code!(d, tx, form, tries) do
+    next = Map.get(d.config, :form_case_code, &CaseCode.random/0)
+    code = next.()
+
+    if d.forms.code_taken?(tx, form, code), do: code!(d, tx, form, tries - 1), else: code
+  end
+
+  # FM41: the prefix, the code and, of a member, one option, number or date; never free text
+  defp name(version, destination, sent, code) do
+    prefix = destination.prefix || String.slice(version.name, 0, @max_prefix)
+    value = sent.origin != :link && destination.name_field && sent.data[destination.name_field]
+    said = if value in [nil, false], do: "", else: " · #{value}"
+    String.slice("#{prefix} #{code}#{said}", 0, @max_name)
+  end
+
+  # FM43: the work of the first phase, done by the submission
+  defp complete(d, ctx, tx, c, first, at) do
+    by = ctx.actor.id
+    {c, work, _} = Support.open_phase(d, ctx, tx, c, first, :nobody, by)
+
+    closed =
+      Context.ok!(Work.close(work, :done, "Completed by the form submission", by, at))
+
+    :ok = d.work.save(tx, closed)
+
+    Context.emit(ctx, tx, "WorkClosed", "work:#{work.id}", work.area, %{
+      outcome: :done,
+      reason: closed.result.reason,
+      claim_id: nil
+    })
+
+    Case.close_step(c, work.id, %{outcome: :done, by: by}, at)
+  end
+
+  defp reach(_d, ctx, tx, c, nil, _to, at) do
+    c = Case.finish(c, ctx.actor.id, at)
+    Support.emit(ctx, tx, "CaseFinished", c, %{phase: c.phase})
+    {c, nil, nil}
+  end
+
+  defp reach(d, ctx, tx, c, phase, to, _at),
+    do: Support.open_phase(d, ctx, tx, c, phase, to, ctx.actor.id)
+end

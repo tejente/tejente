@@ -47,6 +47,7 @@ defmodule Tejente.Knowledge.Forms.Application.Update do
       :ok = d.forms.save(tx, form)
       type = if content == %{}, do: "FormSettingsChanged", else: "FormUpdated"
       Support.emit(ctx, tx, type, form, Context.compact(%{version: form.draft}))
+
       result =
         Context.compact(%{form_id: form.id, state: form.state, draft_version: form.draft})
 

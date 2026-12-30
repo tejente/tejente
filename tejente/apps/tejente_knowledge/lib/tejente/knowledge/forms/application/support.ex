@@ -192,6 +192,8 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
         spam_by: s.spam_by,
         spam_at: s.spam_at,
         deleted_by: s.deleted_by,
-        deleted_at: s.deleted_at
+        deleted_at: s.deleted_at,
+        case_id: s.case_id,
+        case_error: s.case_error
       })
 end

@@ -106,7 +106,7 @@ defmodule Tejente.Knowledge.Work.Application.Close do
         })
 
       # the one who asked hears it was closed, unless they closed it themselves
-      if closed.author != actor.id,
+      if Work.member?(closed.author) and closed.author != actor.id,
         do:
           Context.notify(
             ctx,

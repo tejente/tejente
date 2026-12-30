@@ -2,7 +2,10 @@ defmodule Tejente.Knowledge.Forms.Domain.Submission do
   @moduledoc """
   What somebody sent through a form (FM8): the data by field, with the version and the origin it came with,
   apart from any work. `received` → `processed`, `spam` or `deleted`. A deleted one keeps who and when and
-  no data; spam loses its data by itself after 30 days (`purge/1`). Pure.
+  no data; spam loses its data by itself after 30 days (`purge/1`).
+
+  Of a form with a destination (FM39), `case_id` is the case it opened and `case_code` the code of its name;
+  while there is none, `case_error` says why it could not be opened, with no submitted data. Pure.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -22,6 +25,9 @@ defmodule Tejente.Knowledge.Forms.Domain.Submission do
     :spam_at,
     :deleted_by,
     :deleted_at,
+    :case_id,
+    :case_code,
+    :case_error,
     state: :received
   ]
 
@@ -61,6 +67,21 @@ defmodule Tejente.Knowledge.Forms.Domain.Submission do
 
   def delete(%__MODULE__{} = s, by, at),
     do: {:ok, purge(%{s | state: :deleted, deleted_by: by, deleted_at: at})}
+
+  @doc "It opened the case `case_id`: the network processed it."
+  def opened(%__MODULE__{state: :received, case_id: nil} = s, case_id, code, by, at),
+    do: %{
+      s
+      | state: :processed,
+        processed_by: by,
+        processed_at: at,
+        case_id: case_id,
+        case_code: code,
+        case_error: nil
+    }
+
+  @doc "Its case could not be opened for `why`."
+  def not_opened(%__MODULE__{} = s, why), do: %{s | case_error: why}
 
   @doc "Without its data, for good."
   def purge(%__MODULE__{} = s), do: %{s | data: nil}

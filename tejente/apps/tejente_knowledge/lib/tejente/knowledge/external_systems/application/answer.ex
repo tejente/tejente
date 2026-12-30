@@ -267,13 +267,16 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Answer do
         claim_id: nil
       })
 
-    Context.notify(
-      ctx,
-      tx,
-      closed.author,
-      event,
-      "Trabajo cerrado (done): #{closed.title} (#{closed.id})"
-    )
+    # a case a form opened has no member as author (FM45)
+    if Work.member?(closed.author),
+      do:
+        Context.notify(
+          ctx,
+          tx,
+          closed.author,
+          event,
+          "Trabajo cerrado (done): #{closed.title} (#{closed.id})"
+        )
 
     advance = d.closing.advance(d, ctx, tx, closed, cmd)
     done(advance.state, :done, work.id, delivery, advance)
