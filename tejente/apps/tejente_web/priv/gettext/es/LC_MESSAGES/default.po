@@ -13467,3 +13467,17 @@ msgstr "La conexión de un sistema la configura quien administra la red en Confi
 #, elixir-autogen, elixir-format
 msgid "Go to External systems"
 msgstr "Ir a Sistemas externos"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} submission waiting"
+msgid_plural "%{count} submissions waiting"
+msgstr[0] "%{count} envío pendiente"
+msgstr[1] "%{count} envíos pendientes"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Forms"
+msgstr "Formularios"

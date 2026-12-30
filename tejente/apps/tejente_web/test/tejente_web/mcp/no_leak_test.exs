@@ -567,6 +567,24 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
         Map.drop(a, ["doors", "guidance"]) == Map.drop(b, ["doors", "guidance"]) and
         Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion)))
 
+  # FM14 (ADR-150): the published form of a discoverable area is listed to every member, with its name and the
+  # area and nothing else; the rest of the list is the same
+  defp only_a_published_form?(
+         "form list" <> _,
+         %{"body" => %{"forms" => a}} = x,
+         %{"body" => b} = y
+       ) do
+    added = a -- b["forms"]
+
+    x["error?"] == y["error?"] and a -- added == b["forms"] and
+      Enum.all?(added, fn form ->
+        form["area"] in ~w(comercial direccion) and
+          Map.keys(form) -- ~w(area description id name) == []
+      end)
+  end
+
+  defp only_a_published_form?(_label, _a, _b), do: false
+
   defp gap_to_door?(%{"gap" => same}, %{"gap" => same}), do: true
 
   defp gap_to_door?(%{"gap" => %{} = a, "doors" => [%{"area" => door} | _]}, %{"gap" => %{} = b}),
@@ -601,7 +619,7 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
 
     unexpected =
       Enum.reject(differences, fn {label, a, b} ->
-        label in @doors or only_a_door?(label, a, b)
+        label in @doors or only_a_door?(label, a, b) or only_a_published_form?(label, a, b)
       end)
 
     assert unexpected == [], report(unexpected)
@@ -642,7 +660,10 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     differences = World.differences(full, empty)
 
     # a door appears only where something would answer (DS4): the rest of the answer is the same
-    unexpected = Enum.reject(differences, fn {label, a, b} -> only_a_door?(label, a, b) end)
+    unexpected =
+      Enum.reject(differences, fn {label, a, b} ->
+        only_a_door?(label, a, b) or only_a_published_form?(label, a, b)
+      end)
 
     assert unexpected == [], report(unexpected)
   end
@@ -692,7 +713,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     # differs between two worlds: for those, the words drawn are compared instead, ids aside (DG16).
     unexpected =
       Enum.reject(differences, fn {label, a, b} ->
-        only_a_door?(label, a, b) or label in @grant_pictures
+        only_a_door?(label, a, b) or only_a_published_form?(label, a, b) or
+          label in @grant_pictures
       end)
 
     assert unexpected == [], report(unexpected)

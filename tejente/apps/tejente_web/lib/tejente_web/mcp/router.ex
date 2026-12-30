@@ -344,6 +344,14 @@ defmodule TejenteWeb.Mcp.Router do
     open_world: false
   )
 
+  tool(:form, Tools,
+    description: Definitions.Form.description(),
+    input_schema: Definitions.Form.schema(),
+    read_only: false,
+    destructive: true,
+    open_world: false
+  )
+
   tool(:access, Tools,
     description: Definitions.Access.description(),
     input_schema: Definitions.Access.schema(),

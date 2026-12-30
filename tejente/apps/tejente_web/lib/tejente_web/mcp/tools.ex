@@ -26,6 +26,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.AgentKey
   alias TejenteWeb.Mcp.Custody
   alias TejenteWeb.Mcp.Entity
+  alias TejenteWeb.Mcp.Form
   alias TejenteWeb.Mcp.Handoff
   alias TejenteWeb.Mcp.Help
   alias TejenteWeb.Mcp.Listen
@@ -193,6 +194,7 @@ defmodule TejenteWeb.Mcp.Tools do
   def entity(args, session), do: Entity.call(args, session)
   def pointer(args, session), do: Pointer.call(args, session)
   def workflow(args, session), do: Workflow.call(args, session)
+  def form(args, session), do: Form.call(args, session)
   def handoff(args, session), do: Handoff.call(args, session)
   def who_knows(args, session), do: WhoKnows.call(args, session)
   def role(args, session), do: Role.call(args, session)

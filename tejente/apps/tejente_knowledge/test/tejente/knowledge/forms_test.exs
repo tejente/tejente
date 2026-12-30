@@ -476,3 +476,56 @@ defmodule Tejente.Knowledge.FormsTest do
     assert {:ok, _} = mark(w, "boss", sid, :delete)
   end
 end
+
+defmodule Tejente.Knowledge.FormsPendingTest do
+  @moduledoc "FM21: what waits in the bag of a form shows in `pending`, as one line."
+  use ExUnit.Case, async: true
+
+  import Tejente.Knowledge.Test.FormsWorld
+
+  alias Tejente.Knowledge.Forms.Application.Mark
+  alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
+  alias Tejente.Knowledge.Test.InMemory.TrayStore
+
+  @all Enum.map(Sources.all(), & &1.permission())
+
+  setup do: %{w: world()}
+
+  defp pending(w, actor) do
+    opts = %{key: %{key: "k", key_id: "k-" <> actor}, permissions: @all}
+    {:ok, result} = Pending.run(w.d, actor, %{types: [:form]}, opts)
+    result
+  end
+
+  defp items(w, actor), do: Enum.flat_map(pending(w, actor).groups, & &1.items)
+
+  defp pending_case(w) do
+    id = published!(w)
+    first = sent!(w, id)
+
+    assert [%{id: ^id, summary: "1 submission waiting in the form Holidays"}] = items(w, "boss")
+
+    others = for _ <- 1..49, do: sent!(w, id)
+
+    assert [%{id: ^id, summary: summary, closes_with: closes}] = items(w, "boss")
+    assert summary == "50 submissions waiting in the form Holidays"
+    assert %{tool: "form", action: "submissions", arguments: %{"id" => ^id}} = closes
+    assert items(w, "writer") == []
+    assert items(w, "outsider") == []
+
+    for sid <- [first | others] do
+      {:ok, _} = Mark.run(w.d, "boss", %{request_id: req(), id: sid, mark: :process})
+      if w.d.trays == TrayStore, do: {:ok, _} = ApplyChanges.run(w.d)
+    end
+
+    assert items(w, "boss") == []
+  end
+
+  test "FM21 one line with the total for 1 and for 50, none once processed", %{w: w} do
+    pending_case(w)
+  end
+
+  test "FM21 the same from the stored trays", %{w: w} do
+    pending_case(%{w | d: %{w.d | trays: TrayStore}})
+  end
+end

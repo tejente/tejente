@@ -140,6 +140,7 @@ defmodule TejenteWeb.TodayLive do
   defp heading(:pointer), do: gettext("Pointers")
   defp heading(:workflow), do: gettext("Workflows")
   defp heading(:case), do: gettext("Stuck cases")
+  defp heading(:form), do: gettext("Forms")
 
   defp name(names, id), do: Map.get(names, id, id)
 
@@ -160,6 +161,9 @@ defmodule TejenteWeb.TodayLive do
   defp title(%{label: :workflow_change}, _), do: gettext("Change of workflow")
   defp title(%{label: :case_stalled}, _), do: gettext("Stalled case")
   defp title(%{label: :case_stopped}, _), do: gettext("Case stopped without advancing")
+
+  defp title(%{label: :form, count: count}, _),
+    do: ngettext("%{count} submission waiting", "%{count} submissions waiting", count)
 
   defp title(%{label: :handoff, by: by}, names),
     do: gettext("Handoff from %{name}", name: name(names, by))

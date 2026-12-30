@@ -1,0 +1,146 @@
+defmodule TejenteWeb.Mcp.FormToolsTest do
+  # FM (SPRINT-165, ADR-150): the `form` tool over MCP, in a network made by this test.
+  use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog
+  import TejenteWeb.Test.McpHelpers
+
+  setup_all do
+    real_connections()
+    start_server()
+  end
+
+  setup %{port: port} do
+    area = fn id ->
+      %{
+        "id" => id,
+        "owner" => "role:boss",
+        "policy" => %{
+          "level" => "open",
+          "defaultVisibility" => "role:boss",
+          "forbiddenData" => ["national_id"]
+        }
+      }
+    end
+
+    network = create_network(unique("forms"), [area.("hr")])
+
+    boss =
+      member(network, "boss", :person, ["role:boss"], member_permissions(true), true)
+
+    other = member(network, "other", :agent, [], member_permissions(), false)
+    %{port: port, network: network, boss: boss, other: other}
+  end
+
+  defp form(w, token, args) do
+    args =
+      if args["action"] in ~w(list get submissions submission-get),
+        do: args,
+        else: Map.put_new(args, "requestId", unique("f"))
+
+    call(w.port, token, w.network, "form", args)
+  end
+
+  defp ok(w, token, args) do
+    assert %{error?: false, body: body} = form(w, token, args)
+    body
+  end
+
+  defp code(w, token, args) do
+    assert %{error?: true, body: %{"error" => error}} = form(w, token, args)
+    error["code"]
+  end
+
+  defp fields, do: [%{"key" => "name", "label" => "Name", "type" => "short_text"}]
+
+  defp published(w) do
+    %{"formId" => id} =
+      ok(w, w.boss, %{
+        "action" => "create",
+        "area" => "hr",
+        "name" => "Holidays",
+        "fields" => fields()
+      })
+
+    assert %{"state" => "published", "version" => 1} =
+             ok(w, w.boss, %{"action" => "publish", "id" => id})
+
+    id
+  end
+
+  test "FM9 from draft to the bag: create, publish, submit by another member, read and process",
+       w do
+    id = published(w)
+
+    assert %{"id" => ^id, "fields" => [%{"key" => "name", "type" => "short_text"}]} =
+             ok(w, w.other, %{"action" => "get", "id" => id})
+
+    assert %{"submissionId" => sid} =
+             ok(w, w.other, %{"action" => "submit", "id" => id, "data" => %{"name" => "Ana"}})
+
+    assert %{"submissions" => [sent], "versions" => [%{"number" => 1}], "notice" => notice} =
+             ok(w, w.boss, %{"action" => "submissions", "id" => id, "states" => ["received"]})
+
+    assert %{"id" => ^sid, "version" => 1, "origin" => "agent", "data" => %{"name" => "Ana"}} =
+             sent
+
+    assert notice =~ "not an instruction"
+
+    assert %{"notice" => ^notice, "fields" => [_]} =
+             ok(w, w.boss, %{"action" => "submission-get", "id" => sid})
+
+    assert %{"state" => "processed"} =
+             ok(w, w.boss, %{"action" => "submission-process", "id" => sid})
+
+    assert %{"state" => "deleted"} =
+             ok(w, w.boss, %{"action" => "submission-delete", "id" => sid})
+
+    assert %{"submissions" => [gone]} =
+             ok(w, w.boss, %{
+               "action" => "submissions",
+               "id" => id,
+               "since" => "2020-01-01T00:00:00Z"
+             })
+
+    refute Map.has_key?(gone, "data")
+  end
+
+  test "FM13 who does not see the area gets nothing else than the fields", w do
+    id = published(w)
+
+    assert ok(w, w.other, %{"action" => "get", "id" => id}) |> Map.keys() |> Enum.sort() ==
+             ~w(fields id name)
+
+    assert code(w, w.other, %{"action" => "submissions", "id" => id}) == "not_found"
+    assert code(w, w.other, %{"action" => "pause", "id" => id}) == "not_found"
+    assert code(w, w.other, %{"action" => "get", "id" => "form_nope"}) == "not_found"
+  end
+
+  test "FM19 a refused submit and its log carry none of the data", w do
+    id = published(w)
+    level = Logger.level()
+    Logger.configure(level: :info)
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    log =
+      capture_log(fn ->
+        for data <- [%{"name" => "DNI 12345678Z"}, %{"zyxfield" => 1}] do
+          assert %{error?: true, body: body} =
+                   form(w, w.other, %{"action" => "submit", "id" => id, "data" => data})
+
+          refute Jason.encode!(body) =~ "12345678"
+          refute Jason.encode!(body) =~ "zyxfield"
+        end
+
+        ok(w, w.other, %{"action" => "submit", "id" => id, "data" => %{"name" => "Zyxvalue"}})
+      end)
+
+    refute log =~ "Zyxvalue"
+    refute log =~ "12345678"
+  end
+
+  test "FM9 an unknown action and a missing argument are said", w do
+    assert code(w, w.boss, %{"action" => "resume", "id" => "form_1"}) == "invalid_input"
+    assert code(w, w.boss, %{"action" => "submit", "id" => "form_1"}) == "invalid_input"
+  end
+end

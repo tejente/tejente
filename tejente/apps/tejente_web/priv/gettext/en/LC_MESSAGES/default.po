@@ -13467,3 +13467,17 @@ msgstr "An administrator of the network sets the connection of a system in Setti
 #, elixir-autogen, elixir-format
 msgid "Go to External systems"
 msgstr "Go to External systems"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} submission waiting"
+msgid_plural "%{count} submissions waiting"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Forms"
+msgstr ""
