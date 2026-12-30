@@ -1,8 +1,8 @@
 ---
 id: SPRINT-164
-title: "The reads of one operation share a transaction"
+title: The reads of one operation share a transaction
 slug: reads-in-one-transaction
-status: queue
+status: running
 priority: 30
 created_at: 2026-12-29
 depends_on: [SPRINT-155, SPRINT-160, SPRINT-161]
@@ -105,3 +105,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T01:11:38+01:00
+- Branch: perf/sql-reads
