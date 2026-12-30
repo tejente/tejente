@@ -2,7 +2,7 @@
 id: SPRINT-173
 title: tejente-fleet checks a backup and rebuilds an instance from it
 slug: fleet-backup-restore
-status: running
+status: done
 priority: 42
 created_at: 2026-12-29
 depends_on: [SPRINT-172]
@@ -147,11 +147,12 @@ Narrowest and most reversible option in each doubt.
 - Branch:
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
+- PR: none, not pushed
+- CI: not run (local chain); `fleet_test.sh` 1084 ok 0 FAIL with dash and with bash, repeated by the orchestrator
+- Review: one blocker (a destroyed droplet could not be restored) and four other points, fixed in round 1; the diff of the fixes was read by the orchestrator, without a second reviewer
+- Merge (commit): none
 - End:
-- Notes / blockers:
+- Notes / blockers: not proved: real DigitalOcean, macOS, a systemd timer. `fleet_test.sh` takes about 385 s, over the 160 s asked: to be reduced in SPRINT-174
 - Start: 2026-12-30T19:42:55+01:00
 - Branch: feat/tejente-fleet
+- End: 2026-12-30T21:53:11+01:00
