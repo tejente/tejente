@@ -643,7 +643,7 @@ check_repository() {
   keys="$(git_run config --local --no-includes --name-only --list)" || die "cannot read the configuration of the repository"
   bad="$(printf '%s\n' "$keys" | tr '[:upper:]' '[:lower:]' | while IFS= read -r key; do
     case "$key" in
-      core.sshcommand | core.fsmonitor | core.pager | core.gitproxy | core.askpass | core.editor | \
+      (core.sshcommand | core.fsmonitor | core.pager | core.gitproxy | core.askpass | core.editor | \
         core.alternaterefscommand | core.attributesfile | core.worktree | sequence.editor | pager.* | alias.* | \
         filter.* | merge.*.driver | diff.external | diff.*.command | diff.*.textconv | credential.* | gpg.* | \
         remote.*.uploadpack | remote.*.receivepack | remote.*.vcs | include.path | includeif.* | url.* | protocol.* | \

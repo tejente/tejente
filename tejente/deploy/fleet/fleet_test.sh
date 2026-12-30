@@ -303,6 +303,119 @@ check "  and help still answers" "$STATUS" 0
 contains "  saying what is missing" "$OUT" "git ssh curl jq"
 BIN="$BIN_WAS"
 
+echo '== case in $( ) for bash 3.2'
+# bash 3.2, the sh of macOS, fails to parse a pattern of `case` with no leading "(" inside $( ). This finds them;
+# bash 3.2 itself is not run by these tests
+bare_patterns() { # <script>: the lines of such patterns
+  python3 -I - "$1" <<'PY'
+import re, sys
+
+text = open(sys.argv[1]).read()
+i, line, stack, found, heredocs = 0, 1, [["code", ""]], [], []
+while i < len(text):
+    c, frame = text[i], stack[-1]
+    boundary = i == 0 or text[i - 1] in " \t\n;&|()"
+    if c == "\n":
+        line += 1
+        i += 1
+        while heredocs:
+            end = text.find("\n" + heredocs.pop(0) + "\n", i - 1)
+            line += text.count("\n", i, end + 1) + 1
+            i = text.find("\n", end + 1) + 1
+        continue
+    if c == "\\":
+        line += text[i + 1 : i + 2] == "\n"
+        i += 2
+        continue
+    if frame[0] == "dq":
+        if c == '"':
+            stack.pop()
+        elif text.startswith("$((", i):
+            stack += [["arith", ""], ["arith", ""]]
+            i += 2
+        elif text.startswith("$(", i):
+            stack.append(["code", "sub"])
+            i += 1
+        i += 1
+        continue
+    if frame[0] == "pattern":
+        if c in " \t":
+            i += 1
+        elif c == "#":
+            i = text.index("\n", i)
+        elif re.match(r"esac\b", text[i:]):
+            stack.pop()
+            i += 4
+        else:
+            if c != "(" and any(f[1] == "sub" for f in stack):
+                found.append(str(line))
+            # to the ")" that ends the pattern
+            quote = ""
+            while quote or text[i] != ")":
+                if text[i] == "\\" and quote != "'":
+                    i += 1
+                elif text[i] == quote:
+                    quote = ""
+                elif not quote and text[i] in "'\"":
+                    quote = text[i]
+                line += text[i] == "\n"
+                i += 1
+            i += 1
+            stack[-1] = ["body", ""]
+        continue
+    if c == "#" and boundary:
+        end = text.find("\n", i)
+        i = len(text) if end < 0 else end
+    elif c == "'":
+        end = text.index("'", i + 1)
+        line += text.count("\n", i, end)
+        i = end + 1
+    elif c == '"':
+        stack.append(["dq", ""])
+        i += 1
+    elif text.startswith("<<", i):
+        word = re.match(r"<<-?\s*\\?['\"]?(\w+)['\"]?", text[i:])
+        if word:
+            heredocs.append(word.group(1))
+            i += word.end()
+        else:
+            i += 2
+    elif text.startswith("$((", i):
+        stack += [["arith", ""], ["arith", ""]]
+        i += 3
+    elif text.startswith("$(", i):
+        stack.append(["code", "sub"])
+        i += 2
+    elif text.startswith(";;", i) and frame[0] == "body":
+        stack[-1] = ["pattern", ""]
+        i += 2
+    elif boundary and re.match(r"case[ \t]", text[i:]):
+        stack.append(["head", ""])
+        i += 4
+    elif frame[0] == "head" and boundary and re.match(r"in\b", text[i:]):
+        stack[-1] = ["pattern", ""]
+        i += 2
+    elif frame[0] == "body" and boundary and re.match(r"esac\b", text[i:]):
+        stack.pop()
+        i += 4
+    elif c == "(":
+        stack.append(["arith" if frame[0] == "arith" else "paren", ""])
+        i += 1
+    elif c == ")" and len(stack) > 1:
+        stack.pop()
+        i += 1
+    else:
+        i += 1
+if len(stack) != 1:
+    found.append("unread:" + "/".join(f[0] for f in stack[1:4]))
+print(" ".join(found))
+PY
+}
+printf '%s\n' 'a="$(case "$1" in x) echo ")" ;; (y) : ;; esac)"' 'case $a in z) : ;; esac' 'b=$(' '  # a )' \
+  '  case $1 in' '    (a) ;;' '    b | c) ;;' '  esac' ')' >"$WORK/sample.sh"
+check 'the check finds them, and only inside $( )' "$(bare_patterns "$WORK/sample.sh")" "1 7"
+check "tejente-fleet has none" "$(bare_patterns "$SCRIPT")" ""
+
 echo "== the tools it downloads"
 # stand-in archives, and a copy of tejente-fleet whose checksums are theirs
 FAKE="$WORK/fake"
