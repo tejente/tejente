@@ -289,7 +289,7 @@ defmodule TejenteWeb.ContrastTest do
     ".cj-check-hit",
     ".cj-main > a",
     ".cj-menu-tile",
-    ".cj-form-row a",
+    ".cj-entry-row a",
     ".cj-menu-btn",
     ".cj-lang-button",
     ".cj-lang-menu button",

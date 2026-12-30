@@ -108,10 +108,10 @@ defmodule Tejente.Knowledge.Forms.Application.Beside do
     end
   end
 
-  # the screens write a value as its type asks; what is sent to a system keeps its shape
+  # the screens write a date as the language does, so a date says that it is one; the value stays as kept
   defp typed(version, fields) do
-    types = Map.new(version.fields, &{&1.key, &1.type})
-    Enum.map(fields, &Map.put(&1, :type, types[&1.key]))
+    dates = for f <- version.fields, f.type == :date, into: MapSet.new(), do: f.key
+    Enum.map(fields, &if(&1.key in dates, do: Map.put(&1, :type, :date), else: &1))
   end
 
   @doc "The fields `keys` of the submission with a value, as `%{key, label, value}`."
