@@ -5370,3 +5370,44 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - `pending` with no usable tray (one behind for too long, or sources chosen by the caller) has 15 s for all its
   reads together, where each one had them: 0.4 s in that network.
 - No migration and no change of the API. To go back, revert: nothing is stored.
+
+## ADR-150: Nightly backups are encrypted to a public key and sent by the server
+
+- **Date:** 2026-12-30
+- **Status:** Accepted (by the sprint SPRINT-169). Extends ADR-110, which left scheduling, rotation and external
+  destinations out.
+- **Context:** A backup holds the keys that open everything, so it cannot leave the server as it is, and a server
+  that has been entered must not give back the copies already sent. `.env` reaches the application container whole.
+
+### Decision
+
+- **It belongs to `tejente`,** not to a fleet, so that one installation has it too.
+- **`age` with a public key only** on the server. The private key is made and kept elsewhere.
+- **`rclone` to any S3 store.** Credentials reach it by its environment; nothing is an argument.
+- **Both programs are downloaded at a fixed version** and checked against a checksum of the archive and another of
+  the program, the latter before every use. rclone publishes the checksums of its archives; age publishes none.
+- **`/opt/tejente/backup.conf`,** mode 600, read as `.env` is, outside `.env` and outside the backup.
+- **A systemd timer** written by the command. A server without systemd gets no schedule, only the advice.
+- **The minutes are chosen once,** when only an hour is given, and written in the timer. A night the server was off
+  is not made up at boot, which would stop the application at any hour.
+- **The nightly files have their own directory,** unencrypted as the others, so that `tejente restore` takes them
+  and removing the old ones never reaches a backup made by hand or by `update`. The last 3 are kept.
+- **Nothing is removed from the store:** expiry is a rule of the bucket, and the credential may be one that cannot
+  delete. The size is checked when it can read; when it cannot, the status says it was not checked.
+- **The application runs again before the encryption and the uploads,** which hold no lock of the commands. A run
+  waits up to an hour for an update or a restore.
+- **The notice is two requests,** to the address and to the address with `/fail`.
+- **The test with a real systemd runs in CI only.** A privileged container whose first process is systemd is not
+  isolated from its host: on a person's computer it started getty on the consoles of the machine, closed the desktop
+  session and changed `kernel.sysrq` and `kernel.core_pattern`. `deploy/e2e_server.sh` refuses it outside GitHub
+  Actions before creating anything, and its image masks the units that reach the consoles, the hardware and the
+  kernel. Elsewhere `recovery_e2e.sh` uses the server without systemd, calls `backup-run` itself and says that the
+  timer is not tested.
+
+### Consequences
+
+- The application stops for a moment each night, and a backup needs about twice its size free besides the 3 kept.
+- The server needs `unzip` or `python3` to unpack rclone.
+- Restoring from the store is by hand: download, `age -d`, `tejente restore`.
+- With the vault on S3 the bucket is not copied, as in ADR-110.
+- Only SeaweedFS is tested among the stores.

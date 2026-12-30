@@ -298,6 +298,8 @@ Run it with `sudo`:
 | `tejente restore [--yes] <file>` | [Restores](#restore) a backup, replacing the data of the installation |
 | `tejente update [vX.Y.Z]` | [Updates](#update-and-roll-back), with a backup first |
 | `tejente rollback` | [Undoes](#update-and-roll-back) the last update, unless it skipped releases |
+| `tejente backup-schedule [show \| set \| off]` | [Nightly backups](#nightly-backups-in-another-place), encrypted and sent to S3 |
+| `tejente backup-run` | One of them now |
 
 `config set` refuses to change `TEJENTE_VAULT_KEY`, `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS`,
 `SECRET_KEY_BASE`, `EVENT_SECRET_KEY` and `POSTGRES_PASSWORD`: the stored data depends on the values of the first
@@ -338,7 +340,9 @@ writing secrets on a command line, and run `sh install.sh --unattended`.
   installed), `deploy/smoke.sh` (starts the compose from scratch; with ports 80 and 443 taken, set
   `SMOKE_HTTP_PORT` and `SMOKE_HTTPS_PORT`), `deploy/install_e2e.sh` (the unattended installation on a clean
   server, a privileged container with its own Docker) and `deploy/recovery_e2e.sh` (on another one: backup, update,
-  rollback, destroy and restore, with data). CI runs them all.
+  rollback, destroy and restore, with data, and the nightly backups). CI runs them all. The systemd timer is tested
+  only in GitHub Actions: a container with systemd is not isolated from the computer it runs on, so anywhere else
+  `recovery_e2e.sh` runs the backup itself and says that the timer was not tested.
 
 ### Back up
 
@@ -354,13 +358,76 @@ the end, also when the backup fails: the database and the files would not match 
 - **The file contains the keys** (`TEJENTE_VAULT_KEY`, the database password, the API keys): whoever has it can read
   everything stored. Treat it as you would the server.
 - **A copy on the same server dies with it.** Copy each backup to another machine, for example
-  `scp root@your-server:/opt/tejente/backups/tejente-backup-….tar .`. Nothing schedules, rotates or sends backups.
+  `scp root@your-server:/opt/tejente/backups/tejente-backup-….tar .`, or schedule
+  [nightly backups](#nightly-backups-in-another-place), which send them encrypted. This command alone schedules,
+  rotates and sends nothing.
 - It needs free room for about twice the size of the database and the files. Without it the command fails and leaves
   no file.
 - Caddy's certificates are not in it: they are asked for again.
 - **With `TEJENTE_VAULT_BACKEND=s3` the bucket is not in it.** The files are in the bucket and their keys in the
   database: back up the bucket too. A document retired after the backup may be gone from the bucket by the time you
   restore.
+
+### Nightly backups in another place
+
+Every night the server makes a backup, encrypts it and sends it to one or more S3-compatible stores. It can write
+those files and cannot open them.
+
+1. **On your computer, not on the server,** make a key pair with [age](https://github.com/FiloSottile/age):
+   `age-keygen -o tejente-backups.key`. It prints the public key, one line that starts with `age1`: with age 1.3 or
+   later it is a post-quantum one of about 2000 characters (copy it whole; `-pq=false` makes a short one). Whoever
+   decrypts needs that version of age or a later one. Keep the file and a copy of it in a safe place: **without it
+   no backup of the store can be opened**, and nobody can make another.
+2. **In the store,** create a bucket, of another provider than the server if you can, and a credential for the
+   server. Give it one that can only write, or turn on versions in the bucket: with a credential that can delete,
+   whoever enters the server can delete the copies. Set how long copies are kept as a **lifecycle rule of the
+   bucket**: Tejente removes nothing from a store.
+3. **On the server:**
+
+```bash
+sudo apt-get install unzip          # to unpack rclone, if it is not there
+sudo tejente backup-schedule set    # asks the hour, the public key, the destinations and an address to notify
+sudo tejente backup-run             # one now, to see that it works
+sudo tejente status                 # when they run and how the last one ended
+```
+
+It downloads `rclone` and `age` at a fixed version into `/opt/tejente/bin`, checks them against checksums written
+in `tejente`, and writes the settings in `/opt/tejente/backup.conf` (readable only by root; the application never
+sees it) and a systemd timer. A server without systemd is refused: schedule `tejente backup` yourself there.
+
+- **The application stops for a moment each night** while the database and the files are copied, and runs again
+  before the file is encrypted and sent. The default is 03 UTC and some random minutes. To change it:
+  `sudo tejente backup-schedule set --at 01:30` (UTC).
+- Each file is `<prefix>/tejente-backup-<date in UTC>.tar.age`. The server keeps the last 3, not encrypted, in
+  `/opt/tejente/backups/nightly`, and removes nothing outside that folder.
+- **Without a terminal,** give the settings on standard input with `backup-schedule set --stdin`, one `NAME=value`
+  per line; put a value with `$` or ` #` in single quotes. Keep the file readable only by you and remove it after:
+
+```bash
+BACKUP_AT=03:00
+BACKUP_AGE_RECIPIENT=age1…
+BACKUP_NOTIFY_URL=https://…           # optional
+BACKUP_1_ENDPOINT=https://…           # empty for Amazon S3
+BACKUP_1_REGION=
+BACKUP_1_BUCKET=my-bucket
+BACKUP_1_PREFIX=tejente               # optional
+BACKUP_1_ACCESS_KEY_ID=…
+BACKUP_1_SECRET_ACCESS_KEY=…
+# BACKUP_2_… a second destination, up to 9
+```
+
+- **The notice:** after a good run the address is requested, and after a failed one the same address with `/fail`,
+  which is what services that watch scheduled jobs take. Without one, look at `tejente status` or
+  `journalctl -u tejente-backup`. An address that stops being requested means that the server did not run it.
+- With a credential that cannot read, the run cannot ask the store what it received, and says `ok-unchecked`.
+- A backup under way when an update starts makes the update say that another `tejente` is running: run it again. A
+  run that finds an update or a restore under way waits up to an hour for it.
+- **It has been tried with SeaweedFS.** Nobody has checked it with another store: run `backup-run` and restore one
+  file before you rely on it. `tejente backup-schedule off` removes the timer and the settings, not the files.
+
+To recover, download the file from the store, on your computer run
+`age -d -i tejente-backups.key -o tejente-backup.tar tejente-backup-….tar.age`, and [restore](#restore) that file.
+It holds the keys: remove it when you are done.
 
 ### Restore
 

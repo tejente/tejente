@@ -13,7 +13,7 @@ Only want to try it on your computer? Go to the [quick start](#quick-start-on-yo
 
 | | Choose it if | HTTPS | Updates | Backups |
 |---|---|---|---|---|
-| [1. Install script](#1-install-script) | The server is **only for Tejente**. The default choice | Automatic (Caddy) | `tejente update`, `tejente rollback` | `tejente backup`: everything in one file, when you run it |
+| [1. Install script](#1-install-script) | The server is **only for Tejente**. The default choice | Automatic (Caddy) | `tejente update`, `tejente rollback` | `tejente backup`: everything in one file; nightly, encrypted and sent to S3, if you schedule it |
 | [2. Docker Compose](#2-docker-compose) | You want to see and control each file, or your Linux is not one the script knows | Automatic (Caddy) | Change the tag by hand | By hand |
 | [3. Compose behind your proxy](#3-docker-compose-behind-your-own-proxy) | The server **already runs nginx, Caddy or Traefik** on ports 80 and 443 | Your proxy | Change the tag by hand | By hand |
 | [4. Coolify](#4-coolify) | You already use Coolify, or want **several applications** managed from a web panel | Automatic (panel) | Change the tag in the panel | Scheduled in the panel, database and files apart |
@@ -190,6 +190,7 @@ Everything is in `/opt/tejente`. From then on:
 | See how it is | `sudo tejente status`, `sudo tejente logs` |
 | Change a variable | `sudo tejente config set NAME`, then `sudo tejente restart` |
 | Back up | `sudo tejente backup` |
+| Back up every night, encrypted, to another place | `sudo tejente backup-schedule set` ([how](../tejente/README.md#nightly-backups-in-another-place)) |
 | Update, after an automatic backup | `sudo tejente update` |
 | Undo the last update | `sudo tejente rollback` |
 
@@ -425,7 +426,8 @@ on its own. You need both, and a destination outside the server. It has no butto
    OpenRouter accepts your key. The `sudo tejente ...` commands it shows only exist with the install script: in the
    other ways, as it says there, [change the variable](ENVIRONMENT.md#how-to-set-and-change-one) yourself.
 3. Copy `TEJENTE_VAULT_KEY` and `SECRET_KEY_BASE` out of the server, if you have not yet.
-4. Make a first backup and copy it to another machine.
+4. Make a first backup and copy it to another machine. With the install script, schedule
+   [nightly backups](../tejente/README.md#nightly-backups-in-another-place).
 5. [Connect your agent](guide/17-connect-your-agent.md).
 
 ## Backups by hand
