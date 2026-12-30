@@ -785,7 +785,7 @@ check "and forget, without a line break" "$STATUS" 1
 
 echo "== forget, and what is left"
 pull "$A"
-printf 'age-encryption.org/v1\nsealed\n' >"$A/instances/shop/recovery.age"
+printf 'age-encryption.org/v1\n-> X25519 c2VhbGVk\nc2VhbGVk\n--- c2VhbGVk\nsealed\n' >"$A/instances/shop/recovery.age"
 printf '{"encrypted_data": "x", "encryption_version": "v0"}\n' >"$A/instances/shop/server.tfstate"
 # what an operation wrote is pushed when it ends, and also when it fails
 lib a "$A" 'open_fleet; lock_instance shop test; false'
@@ -886,6 +886,87 @@ before="$(snapshot "$A")"
 run a "$A" "$(printf '%s\n' typo digitalocean fra1 tok.en.abc.secret '' "$SSH_KEY" '' tok.en.abc.secret '' '' '' w1 w2 r1 r2 ''; echo .)" init
 check "a secret typed as a bucket is refused" "$STATUS:$(snapshot "$A")" "1:$before"
 check "  and never was an argument" "$(grep -cF tok.en.abc.secret "$ARGV" || true)" 0
+
+echo "== keys that this release does not know"
+allowed() { # <path> <json>: whether the file may hold it
+  printf '%s' "$2" >"$WORK/record.json"
+  lib a "$EMPTY" "allowed_content '$1' '$WORK/record.json' && echo yes || echo no"
+}
+allowed instances/shop/instance.json '{"name": "shop", "account": "acme", "region_hint": "x", "later": {"n": 1}}'
+check "an unknown key of a later release is read" "$OUT" yes
+allowed instances/shop/lock.json '{"by": "a", "host": "h", "operation": "o", "since": "s", "token": "t", "pid": "1"}'
+check "  in a lock too" "$OUT" yes
+allowed accounts/acme.json '{"name": "acme", "type": "server", "region": "", "base_domain": "", "ssh_keys": [], "backups": [], "admin_email": "ops@example.org"}'
+check "an account may have the e-mail of its administrator" "$OUT" yes
+allowed accounts/acme.json '{"name": "acme", "type": "server", "region": "", "base_domain": "", "ssh_keys": [], "backups": [], "admin_email": 5}'
+check "  which is text" "$OUT" no
+allowed instances/shop/instance.json '{"name": "shop", "account": "acme", "address": 5}'
+check "a known key keeps its type" "$OUT" no
+allowed instances/shop/instance.json '{"name": "shop", "account": "acme", "api_token": "x"}'
+check "an unknown key that names a secret is refused" "$OUT" no
+allowed instances/shop/instance.json '{"name": "shop", "account": "acme", "later": {"db_password": "x"}}'
+check "  however deep" "$OUT" no
+allowed instances/shop/instance.json '{"name": "shop", "account": "acme", "note": "dop_v1_0123456789abcdef"}'
+check "  and a value that looks like one" "$OUT" no
+# a later release added keys to an account and to fleet.json: this one keeps them
+pull "$A"
+for record in accounts/acme.json fleet.json; do
+  jq '. + {later: {n: 1}}' "$A/$record" >"$WORK/record.json"
+  cp "$WORK/record.json" "$A/$record"
+done
+jq '. + {admin_email: "ops@example.org"}' "$A/accounts/acme.json" >"$WORK/record.json"
+cp "$WORK/record.json" "$A/accounts/acme.json"
+git -C "$A" commit -qam "a later release" && git -C "$A" push -q
+run a "$A" "$(printf '%s\n' acme '' '' later.example.org n n; echo .)" init
+check "changing an account keeps what it does not ask" \
+  "$STATUS:$(jq -r '"\(.base_domain) \(.later.n) \(.admin_email)"' "$A/accounts/acme.json")" "0:later.example.org 1 ops@example.org"
+run a "$A" '' list
+check "  and the folder is still used" "$STATUS" 0
+
+echo "== small things"
+mkdir "$WORK/nogrep"
+printf '#!/bin/sh\nexit 2\n' >"$WORK/nogrep/grep"
+chmod +x "$WORK/nogrep/grep"
+printf 'not a host line\n' >"$WORK/hosts"
+WITH_PATH="$WORK/nogrep" lib a "$EMPTY" "allowed_content instances/ab/known_hosts '$WORK/hosts' && echo yes || echo no"
+contains "a check that cannot run refuses" "$OUT" no
+printf 'host ssh-ed25519 AAAA\n' >"$WORK/hosts"
+printf '{"name": "ab"}' >"$WORK/record.json"
+WITH_PATH="$WORK/nogrep" lib a "$EMPTY" "allowed_content instances/ab/known_hosts '$WORK/hosts' && echo yes || echo no"
+contains "  whatever the file holds" "$OUT" no
+
+recovery() { lib a "$A" "allowed_content instances/ab/recovery.age '$1' && echo yes || echo no"; }
+lib a "$A" "open_fleet; ensure_tool age; echo k | \"\$PROGRAM\" -r \"\$PUBLIC_KEY\" >'$WORK/binary.age'; echo k | \"\$PROGRAM\" -a -r \"\$PUBLIC_KEY\" >'$WORK/armored.age'"
+recovery "$WORK/binary.age"
+check "a file of age is a recovery key" "$OUT" yes
+recovery "$WORK/armored.age"
+check "  armored too" "$OUT" yes
+printf 'age-encryption.org/v1\nthe recovery key in the clear\n' >"$WORK/fake.age"
+recovery "$WORK/fake.age"
+check "  but not text under its first line" "$OUT" no
+{ cat "$WORK/armored.age" && echo "the recovery key in the clear"; } >"$WORK/fake.age"
+recovery "$WORK/fake.age"
+check "  nor after the end of an armored one" "$OUT" no
+
+computer dl
+cached="$WORK/dl/cache/tejente-fleet/bin/age-$AGE_VERSION-linux-amd64"
+mkdir -p "${cached%/*}" "$WORK/nocurl"
+printf 'a copy that another run may have just verified' >"$cached"
+printf '#!/bin/sh\nexit 22\n' >"$WORK/nocurl/curl"
+chmod +x "$WORK/nocurl/curl"
+WITH_PATH="$WORK/nocurl" lib dl "$EMPTY" 'ensure_tool age'
+check "a copy is replaced only by a verified one, never just removed" "$STATUS:$([ -e "$cached" ] && echo there)" 1:there
+
+computer kk
+git init -q --bare "$WORK/refusing.git"
+printf '#!/bin/sh\nexit 1\n' >"$WORK/refusing.git/hooks/pre-receive"
+chmod +x "$WORK/refusing.git/hooks/pre-receive"
+environment kk
+env -i "${E[@]}" git clone -q "$WORK/refusing.git" "$WORK/kk/fleet" 2>/dev/null
+run kk "$WORK/kk/fleet" "$(new_digitalocean acme; echo .)" init
+check "a first init that cannot push fails" "$STATUS" 1
+lacks "  without asking to keep a key that opens nothing" "$OUT" "Keep a copy"
+contains "  saying what happened to it" "$OUT" "the new fleet key was not used"
 
 exec 7>&-
 

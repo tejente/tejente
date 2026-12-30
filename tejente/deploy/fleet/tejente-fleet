@@ -213,8 +213,7 @@ ensure_tool() {
   PROGRAM="$cache/$1-$version-$OS-$ARCH"
   ! matches "$PROGRAM" "$binary_pin" || return 0
   [ ! -e "$PROGRAM" ] || warn "$PROGRAM does not match its checksum: it is not run, and is downloaded again"
-  rm -f "${PROGRAM:?}"
-
+  # not removed: another run may just have put a verified one there. Only a verified one takes its place
   mkdir -p "$cache" || die "cannot create $cache"
   TEMP_DIR="$(mktemp -d "$cache/.download.XXXXXX")" || die "cannot write in $cache"
   printf 'Downloading %s...\n' "$archive" >&2
@@ -440,6 +439,7 @@ ssh_key_problem() {
 # anything is written.
 FORMAT=1
 FOLDER=""
+NEW_KEY=""
 
 # The only files that are committed: their path, and then the shape of what they hold
 allowed_path() {
@@ -463,42 +463,80 @@ allowed_path() {
   esac
 }
 # one JSON value, for which the filter of jq holds
+# shellcheck disable=SC2317,SC2329
 json_is() { # <file> <filter>
   jq -es "length == 1 and (.[0] | $2)" "$1" >/dev/null 2>&1
 }
-STRINGS='all(.[]; type == "string")'
+# A later release may add keys within the same format number: they are read, and kept when the file is
+# rewritten. None may name a secret, and no value may look like one.
+# shellcheck disable=SC2016  # variables of jq
+JQ_FORMAT='
+  def strings_in(known): . as $o | all(known[]; . as $k | ($o | has($k) | not) or ($o[$k] | type == "string"));
+  def nothing_secret(known):
+    ((keys - known) as $new
+      | [.[$new[]] | .. | objects | keys[]] + $new
+      | all(test("token|secret|passw|private|credential|api_?key|access_?key"; "i") | not))
+    and ([.. | strings]
+      | all(test("^(dop|doo|dor)_v1_[0-9a-f]|^sk-(or|ant|proj)-|^ghp_|^github_pat_|^AKIA[0-9A-Z]{16}$") | not));
+'
+# one JSON value, for which the filter of jq holds
+json_is() { # <file> <filter>
+  jq -es "$JQ_FORMAT length == 1 and (.[0] | $2)" "$1" >/dev/null 2>&1
+}
+# an object with these keys of text, which it must have, and these others, which it may have
+record_is() { # <file> <required, as jq> <optional, as jq>
+  json_is "$1" "type == \"object\" and (($2 - keys) == []) and strings_in($2 + $3) and nothing_secret($2 + $3)"
+}
+# no line of the file matches; a grep that fails says nothing about the file, so it counts as a match
+none_match() { # <grep options and patterns>... <file>
+  n_code=0
+  grep -q "$@" || n_code=$?
+  [ "$n_code" -eq 1 ]
+}
+# a file of age, and nothing else: armored, or binary up to the line that authenticates its header
+age_file() {
+  LC_ALL=C awk '
+    NR == 1 {
+      if ($0 == "-----BEGIN AGE ENCRYPTED FILE-----") armor = 1
+      else if ($0 != "age-encryption.org/v1") { bad = 1; exit }
+      next
+    }
+    armor && $0 == "-----END AGE ENCRYPTED FILE-----" && !ended { ended = 1; next }
+    armor { if (ended || $0 !~ /^[A-Za-z0-9+\/=]+$/) { bad = 1; exit } body = 1; next }
+    /^-> / { stanza = 1; next }
+    /^--- [A-Za-z0-9+\/]+$/ { mac = stanza; exit }
+    !/^[A-Za-z0-9+\/]*$/ { bad = 1; exit }
+    END { exit !(!bad && (armor ? body && ended : mac)) }
+  ' "$1"
+}
 # allowed_content <path> <file that holds it>
 allowed_content() {
   [ -f "$2" ] && [ ! -L "$2" ] || return 1
-  ! grep -q -e 'AGE-SECRET-KEY-' -e 'PRIVATE KEY-----' "$2" || return 1
+  none_match -e 'AGE-SECRET-KEY-' -e 'PRIVATE KEY-----' "$2" || return 1
   case "${1##*/}" in
-    .gitignore) ! grep -q -v -e '^#' -e '^[^= ]*$' "$2" ;;
+    .gitignore) none_match -v -e '^#' -e '^[^= ]*$' "$2" ;;
     fleet.json)
-      json_is "$2" 'keys == ["format", "public_key"] and (.format | type == "number")
-        and (.public_key | test("^age1[0-9a-z]+$"))'
+      json_is "$2" 'type == "object" and (.format | type == "number")
+        and (.public_key | type == "string" and test("^age1[0-9a-z]+$")) and nothing_secret(["format", "public_key"])'
       ;;
     instance.json)
-      json_is "$2" "(keys - [\"account\", \"address\", \"domain\", \"name\", \"size\", \"ssh_user\", \"step\", \"version\"]) == [] and $STRINGS"
+      record_is "$2" '["account", "name"]' '["address", "domain", "size", "ssh_user", "step", "version"]'
       ;;
-    lock.json) json_is "$2" "keys == [\"by\", \"host\", \"operation\", \"since\", \"token\"] and $STRINGS" ;;
-    known_hosts)
-      ! grep -q -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2"
-      ;;
-    recovery.age)
-      case "$(head -n 1 "$2")" in
-        age-encryption.org/v1 | '-----BEGIN AGE ENCRYPTED FILE-----') return 0 ;;
-      esac
-      return 1
-      ;;
+    lock.json) record_is "$2" '["by", "host", "operation", "since", "token"]' '[]' ;;
+    known_hosts) none_match -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2" ;;
+    recovery.age) age_file "$2" ;;
     # OpenTofu writes an encrypted state as `encrypted_data`; a plain one has its resources
     *.tfstate) json_is "$2" 'has("encrypted_data") and (has("resources") or has("outputs") | not)' ;;
     *)
-      json_is "$2" '(keys - ["backups", "base_domain", "name", "region", "ssh_keys", "type"]) == []
+      # shellcheck disable=SC2016  # variables of jq
+      json_is "$2" 'type == "object" and strings_in(["admin_email", "base_domain", "name", "region", "type"])
         and ([.name, .region, .base_domain] | all(type == "string"))
         and (.type == "digitalocean" or .type == "server")
         and (.ssh_keys | type == "array" and all(type == "string"))
         and (.backups | type == "array"
-          and all((keys - ["bucket", "endpoint", "prefix", "region"]) == [] and all(.[]; type == "string")))'
+          and all(. as $b | ["bucket", "endpoint", "prefix", "region"] as $k
+            | ($b | type == "object") and ($b | strings_in($k)) and ($b | nothing_secret($k))))
+        and nothing_secret(["admin_email", "backups", "base_domain", "name", "region", "ssh_keys", "type"])'
       ;;
   esac
 }
@@ -916,6 +954,8 @@ publish() {
   [ "$code" -ne 0 ] || { clone_free; return 0; }
   undo_commits "$before"
   [ -n "$before" ] || for p_path in "$@"; do rm -f "${FOLDER:?}/${p_path:?}"; done
+  [ -z "$NEW_KEY" ] || say "Nothing is encrypted with the new fleet key: the new fleet key was not used, and the next
+'init' makes another"
   die "$(push_problem "$code")"
 }
 
@@ -982,7 +1022,9 @@ refuse_typed_secret() { # <file>
     s_value="${s_rest%%"$NEWLINE"*}"
     s_rest="${s_rest#*"$NEWLINE"}"
     # the pattern goes by the input of grep, never as its argument; in JSON, quotes and backslashes are escaped
-    ! printf '%s\n' "$s_value" | grep -qF -f - "$1" ||
+    s_code=0
+    printf '%s\n' "$s_value" | grep -qF -f - "$1" || s_code=$?
+    [ "$s_code" -eq 1 ] ||
       die "a secret was typed where it would be recorded: nothing was written"
   done
 }
@@ -1154,9 +1196,11 @@ ask_account() { # sets account, and writes nothing
 # shellcheck disable=SC2016  # variables of jq
 write_account() {
   mkdir -p accounts
+  w_old='{}'
+  [ ! -f "accounts/$account.json" ] || w_old="$(cat "accounts/$account.json")"
   write_record "accounts/$account.json" \
-    '{name: $name, type: $type, region: $region, base_domain: $domain, ssh_keys: $keys, backups: $backups}' \
-    --arg name "$account" --arg type "$type" --arg region "$region" --arg domain "$domain" \
+    '$old + {name: $name, type: $type, region: $region, base_domain: $domain, ssh_keys: $keys, backups: $backups}' \
+    --argjson old "$w_old" --arg name "$account" --arg type "$type" --arg region "$region" --arg domain "$domain" \
     --argjson keys "$KEYS_JSON" --argjson backups "$BACKUPS"
 }
 
@@ -1214,8 +1258,8 @@ command_init() {
   [ -n "$new" ] || changed="fleet.json $changed"
   if [ -n "$new" ]; then
     store_secret "$FLEET_ID.fleet-key" "$FLEET_KEY"
-    FLEET_KEY=""
-    kept_key
+    FLEET_KEY="" KEY_KEPT="$KEPT"
+    NEW_KEY=yes
     write_record fleet.json '{format: $format, public_key: $key}' --argjson format "$FORMAT" --arg key "$PUBLIC_KEY"
     changed="fleet.json $changed"
     if [ ! -e .gitignore ]; then
@@ -1227,8 +1271,10 @@ command_init() {
   write_account
   # shellcheck disable=SC2086  # paths of the format have no spaces
   publish "fleet: set the account $account" $changed
+  NEW_KEY=""
   store_pending
   say "The account $account is in $FOLDER."
+  [ -z "$new" ] || { KEPT="$KEY_KEPT" && kept_key; }
 }
 # how to copy the fleet key somewhere else, without showing it here
 kept_key() {
