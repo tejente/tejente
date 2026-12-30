@@ -5370,3 +5370,40 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - `pending` with no usable tray (one behind for too long, or sources chosen by the caller) has 15 s for all its
   reads together, where each one had them: 0.4 s in that network.
 - No migration and no change of the API. To go back, revert: nothing is stored.
+
+## ADR-150: Forms of an area and their submissions
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-165; it decides who reads and sends, so a person reviews it. Builds on
+  ADR-031, ADR-047, ADR-071 and ADR-103
+- **Context:** Whoever is not of an area has no way to send it something with the same data every time.
+
+### Decision
+
+- **A module of `knowledge`**, `forms`, with its own tables: forms, versions, submissions and the count of each
+  day. A submission is not a work.
+- **No new permission.** Reading takes `knowledge.work.read`, writing `knowledge.work.write`; who prepares a
+  draft writes in the area and who publishes, pauses, archives, changes visibility and limit, and handles the bag
+  decides there. Both are read again with the rows locked.
+- **One published form per area** is a rule of its own, checked in the use case and by a partial unique index
+  over `published` and `paused`. Lifting it later moves no data.
+- **Sending is open to the network.** `get` and `submit` of a published form ask for no access to the area, and
+  answer only name, description, privacy text and fields (and the area when it is discoverable). `visibility`
+  says who `list` gives it to and closes nothing. A form that takes nothing answers as one that does not exist.
+- **What was sent is in one place**, the column `content` of its submission, written with no query log.
+  Events, notices, stored results and `pending` hold ids and counts. An unexpected failure of `submit` or of a
+  mark is raised again with no argument nor message of the original. Deleting and the purge of spam (30 days,
+  process `form_spam`) set the column to NULL.
+- **Values are JSON values**: a number is a number and yes or no a boolean, not texts; a page that reads them
+  from a form converts them before.
+- **No `resume` action**: it is `publish`: it puts the draft in force, when there is one, and resumes.
+
+### Consequences
+
+- The retirement of an area does not count its forms nor its submissions. While it is retiring its forms take
+  nothing; once removed, what was sent stays until the network is deleted and nobody can read or delete it.
+- The purge of an entity does not look into submissions: they are what somebody sent, not derived from the
+  entity, and are removed with `submission-delete`.
+- The MCP endpoint logs no argument. A page that takes a submission has to keep its values out of the
+  parameter logs of Phoenix and LiveView.
+
