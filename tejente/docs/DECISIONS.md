@@ -5397,6 +5397,13 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - **The application runs again before the encryption and the uploads,** which hold no lock of the commands. A run
   waits up to an hour for an update or a restore.
 - **The notice is two requests,** to the address and to the address with `/fail`.
+- **A run is good only if the application runs again.** When it does not, the file is still encrypted and sent, the
+  run is failed and the address is requested with `/fail`.
+- **A restore that did not end is written down** (`/opt/tejente/restore.unfinished`), so that the nights do not take
+  an empty or partial database as good and remove the good copies. Until a restore ends, `backup-run` fails,
+  `update` refuses and `backup` warns. Removing the file by hand is for whoever knows the data is good.
+- **A backup that stops the application writes it down** (`/opt/tejente/backup.stopped`). The next night starts an
+  application that a killed run left stopped; `tejente stop` removes the file, so one stopped by hand stays so.
 - **The test with a real systemd runs in CI only.** A privileged container whose first process is systemd is not
   isolated from its host: on a person's computer it started getty on the consoles of the machine, closed the desktop
   session and changed `kernel.sysrq` and `kernel.core_pattern`. `deploy/e2e_server.sh` refuses it outside GitHub
@@ -5411,3 +5418,8 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - Restoring from the store is by hand: download, `age -d`, `tejente restore`.
 - With the vault on S3 the bucket is not copied, as in ADR-110.
 - Only SeaweedFS is tested among the stores.
+- A run killed with SIGKILL or by a power cut tells nobody: it writes no status and requests no address. A watcher
+  of the address sees that the request did not come.
+- A file of `nightly/` dated in the future (a clock that was wrong) keeps one of the 3 places until that date passes
+  or it is removed by hand.
+- An application that was in a crash loop before the backup counts as started when Docker takes the order.

@@ -419,6 +419,13 @@ BACKUP_1_SECRET_ACCESS_KEY=…
 - **The notice:** after a good run the address is requested, and after a failed one the same address with `/fail`,
   which is what services that watch scheduled jobs take. Without one, look at `tejente status` or
   `journalctl -u tejente-backup`. An address that stops being requested means that the server did not run it.
+- A run after which the application does not start again is a failed one, even if the file was sent.
+- **While a restore has not ended** (it failed or was killed half way), there is no nightly backup, `update` refuses
+  and `backup` warns, because the data may be incomplete. Run the same restore again. Only if you know the data is
+  good, remove `/opt/tejente/restore.unfinished`.
+- A run cut short by a power cut or `kill -9` sends no notice and may leave the application stopped. The next night
+  starts it again, unless you stopped it with `sudo tejente stop`.
+- A file in `backups/nightly` dated in the future, from a wrong clock, keeps one of the 3 places: remove it by hand.
 - With a credential that cannot read, the run cannot ask the store what it received, and says `ok-unchecked`.
 - A backup under way when an update starts makes the update say that another `tejente` is running: run it again. A
   run that finds an update or a restore under way waits up to an hour for it.
