@@ -1,7 +1,8 @@
 # tejente-fleet: create and run instances of Tejente from one computer
 
-Agreed with Ricardo in the chat of 2026-12-29, corrected in that of 2026-12-30 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Nothing here is implemented yet.
-Code read at `dev` fb57627.
+Agreed with Ricardo in the chat of 2026-12-29, corrected in that of 2026-12-30 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Implemented
+so far: the backups of `tejente` (169), the fleet folder and `init` (170), and `create`, `ssh` and `list` on a server
+of your own (171). The rest is not. Code first read at `dev` fb57627.
 
 ## What it is
 
@@ -24,7 +25,7 @@ nothing from this command.
 |---|---|
 | `init` | Creates or opens a fleet folder and adds an account |
 | `create <name> [--from-backup latest\|<file>]` | Server, address, Tejente, nightly backups. Run again, it goes on from the step it reached |
-| `list` | Each instance with its address, version, health and last good backup |
+| `list` | Each instance with its address, version, health and last backup; after a failed one, the last good one too |
 | `ssh <name>` | Opens a session on its server |
 | `backup <name>` | Makes a backup now, and may download it |
 | `verify <name>` | Downloads the last backup, opens it and checks it |
@@ -42,7 +43,7 @@ my-instances/                 a plain folder, or a private Git repository
 ├── fleet.json                version of the format, public half of the fleet key
 ├── accounts/<account>.json   provider, region, base domain, SSH public keys, backup destinations
 ├── instances/<name>/
-│   ├── instance.json         account, address, size, version, step reached
+│   ├── instance.json         account, address, size, version, step reached, whether it lacks backups
 │   ├── known_hosts           host key of its server
 │   ├── recovery.age          recovery key of its backups, encrypted for the fleet key
 │   ├── server.tfstate        encrypted by OpenTofu
@@ -91,6 +92,16 @@ input of `sh -s` (`sudo -n sh -s` for a user that is not root), secrets included
 **Whose server it is.** Before installing, `create` writes `/etc/tejente-fleet-instance` with the identifier of the
 fleet and the name of the instance. A server with Tejente and no such line, or with another, is not touched.
 
+**Going on.** A run first syncs the folder, so that it starts from what another computer did. Before a later run
+sends anything, it shows the address of the server and the fingerprint of its host key, and asks. Until Tejente is
+installed, the domain may be changed where `create` waits for it.
+
+**Without destinations.** With no backup destination in the account, `create` ends saying that the instance has no
+backups. Once the account has one, `create <name>` again schedules them; backups set up by hand on the server since
+then are left as they are.
+
+**What a server says** reaches the terminal without control characters, and what is read of it has a limit of size.
+
 **Shown once.** The password is read back from the `.env` of the server and the recovery key from `recovery.age`:
 neither is kept on the computer. Both are shown until the user answers that they are stored.
 
@@ -135,6 +146,10 @@ made by hand or by `update`.
 ## Known limits
 
 - The first SSH connection to a new droplet trusts the host key it is shown.
+- Whoever can write the fleet folder can redirect an instance that is not finished, or `list` and `ssh` of any, by
+  changing its address, its `known_hosts` or its `recovery.age`, or the destinations of its account. A later `create`
+  shows the address and the host key and asks before it sends a secret; `list` and `ssh` do not ask. Give write
+  access to the folder only to who administers the instances.
 - Whoever has root on a server can read its data, encrypted or not. A provider normally processes personal data for its
   clients, which their contract has to cover.
 - `LICENSE` asks for a paid license per instance in some cases, and says how a provider may use the name.
