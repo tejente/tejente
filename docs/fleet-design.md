@@ -74,6 +74,26 @@ my-instances/                 a plain folder, or a private Git repository
 
 Each step is recorded when it ends and may be repeated. Nothing is removed by itself; what costs money is said.
 
+The record is written once the server has been looked at and nothing stops it, so that a mistyped address does not
+use up a name. A finished instance is left alone, with no connection.
+
+**The files of the release.** `create` takes `install.sh`, `tejente`, `docker-compose.yml`, `Caddyfile`,
+`env.example` and `SHA256SUMS`, as `deploy/release_assets.sh` writes them, from `release/` beside the command, or
+from the folder that `TEJENTE_FLEET_RELEASE` names (a development checkout). Each is checked against `SHA256SUMS`
+before a server is touched. The installer says which version they are; a `tejente-fleet` of a release installs
+only its own.
+
+**SSH.** The configuration of the user and of the system is not read (`-F /dev/null`); their keys and agent are
+used, or only the key that `TEJENTE_FLEET_SSH_IDENTITY` names. A server is known by the name of its instance in
+`known_hosts`, whatever its address. There is no password login. What runs on a server is a script given on the
+input of `sh -s` (`sudo -n sh -s` for a user that is not root), secrets included.
+
+**Whose server it is.** Before installing, `create` writes `/etc/tejente-fleet-instance` with the identifier of the
+fleet and the name of the instance. A server with Tejente and no such line, or with another, is not touched.
+
+**Shown once.** The password is read back from the `.env` of the server and the recovery key from `recovery.age`:
+neither is kept on the computer. Both are shown until the user answers that they are stored.
+
 ## Backups
 
 They belong to the `tejente` command, so that every installation has them, with or without a fleet (SPRINT-169). They
