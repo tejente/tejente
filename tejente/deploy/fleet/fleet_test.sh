@@ -3928,11 +3928,32 @@ check "  --clean, once it can: it is removed" "$STATUS:$(many ips)" 0:0
 
 new_test_cloud busy
 : >"$CLOUD/cut_ip"
-echo 1 >"$CLOUD/ip_refusals"
+echo 3 >"$CLOUD/ip_refusals"
 droplet_test "$(all_answers)"$'\n'
-check "an address refused once is tried again once its droplet is gone" "$STATUS:$(droplets):$(many ips)" 1:0:0
+check "an address refused several times is tried again once its droplet is gone" "$STATUS:$(droplets):$(many ips)" 1:0:0
 contains "  and then nothing is left" "$(report)" "| nothing of the run is left | ok |"
 lacks "  nor said to cost money" "$OUT" "IT STILL COSTS MONEY"
+
+# DigitalOcean may still list it on the droplet that is gone: that is not a reason to say nothing is left
+new_test_cloud lingers
+: >"$CLOUD/cut_ip"
+: >"$CLOUD/ip_lingers"
+echo 999 >"$CLOUD/ip_refusals"
+droplet_test "$(all_answers)"$'\n'
+check "an address still listed on a droplet that is gone: it fails" "$STATUS:$(many ips)" 1:1
+contains "  saying that it still costs money" "$OUT" "IT STILL COSTS MONEY"
+droplet_test '' --clean
+check "  and --clean does not say that nothing is left" "$STATUS:$(many ips)" 1:1
+lacks "    in those words" "$OUT" "Nothing of a test is left"
+contains "    but which address it is" "$OUT" "$IP"
+
+# a removal answered with a failure counts, even when what it removed is no longer listed
+new_test_cloud gone_anyway
+printf '{"id":"88","name":"tejente-fleet-test-old3"}\n' >"$CLOUD/firewalls/88"
+: >"$CLOUD/fail_but_gone_firewalls"
+droplet_test $'remove\n' --clean
+check "a removal answered with a failure: it fails" "$STATUS:$(many firewalls)" 1:0
+contains "  and is said to have failed" "$OUT" "IT STILL COSTS MONEY"
 
 # --clean alone: the droplet goes, the address stays, and a later --clean still knows it
 new_test_cloud alone

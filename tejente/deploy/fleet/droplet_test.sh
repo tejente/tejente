@@ -122,11 +122,12 @@ run_addresses() { cat "$RUN/addresses" 2>/dev/null | tr '\n' ' ' || true; }
 
 # leftovers <name or "fleet-test-"> <addresses that may be removed> [addresses that other runs wrote down]: sets
 # LEFT, what is to be removed, one "kind id description" a line; STRAY, the addresses on no droplet that no run
-# knows; and EARLIER, those that only another run knows. Fails when something could not be looked at. A name ending
+# knows; HELD, those that a run wrote down and DigitalOcean shows on a droplet that is not one of the test, as it
+# may for a while after their droplet is gone; and EARLIER, those on no droplet that only another run knows. Fails when something could not be looked at. A name ending
 # in "-" is every run
 leftovers() {
   local match="$1" addresses="${2:-}" others="${3:-}" droplets listed ips code=0 id name
-  LEFT="" STRAY="" EARLIER=""
+  LEFT="" STRAY="" HELD="" EARLIER=""
   droplets=""
   listed="$(listing server "/v2/droplets?tag_name=$TAG" '.droplets[] | "\(.id) \(.name)"')" || code=1
   while read -r id name; do
@@ -145,7 +146,10 @@ leftovers() {
         LEFT+="ip $ip reserved IP on droplet $on"$'\n'
         ;;
       *)
-        [ "$on" = none ] || continue
+        if [ "$on" != none ]; then
+          case " $addresses " in *" $ip "*) HELD+="$ip " ;; esac
+          continue
+        fi
         case " $addresses " in
           *" $ip "*) LEFT+="ip $ip reserved IP on no droplet"$'\n' ;;
           *)
@@ -240,6 +244,10 @@ say_stray() {
     say "Reserved IP on no droplet, not known to be of a test: $ip. It may cost money: it is not removed here; look at
 it in the panel, Networking > Reserved IPs."
   done
+  for ip in $HELD; do
+    say "Reserved IP of a test that DigitalOcean shows on a droplet which is not one: $ip. It may cost money: run
+--clean again in a while, and look at it in the panel, Networking > Reserved IPs."
+  done
 }
 
 still_costs() {
@@ -271,7 +279,7 @@ if [ "$MODE" = clean ]; then
     fi
   fi
   [ "$code" = 0 ] || die "not everything could be looked at: it cannot be said that nothing is left"
-  if [ -n "$STRAY" ]; then
+  if [ -n "$STRAY$HELD" ]; then
     say_stray
     exit 1
   fi
@@ -380,7 +388,7 @@ finish() {
     look || code=1
     remove_left
     look || code=1
-    if [ -n "$UNREMOVED$LEFT$STRAY" ] || [ "$code" != 0 ]; then
+    if [ -n "$UNREMOVED$LEFT$STRAY$HELD" ] || [ "$code" != 0 ]; then
       record "nothing of the run is left" "FAILED: it still costs money"
       say_stray
       still_costs
@@ -475,7 +483,7 @@ LEFT="$(printf '%s' "$kept" | grep '^key ' || true)"
 look || code=1
 # what `destroy` itself left, other than the key, is a failure even though the removal that follows takes it
 [ -z "$(printf '%s' "$kept" | grep -v '^key ' || true)" ] || die "destroy left: $(printf '%s' "$kept" | grep -v '^key ')"
-{ [ -z "$UNREMOVED$LEFT$STRAY" ] && [ "$code" = 0 ]; } || die "something is left after destroy"
+{ [ -z "$UNREMOVED$LEFT$STRAY$HELD" ] && [ "$code" = 0 ]; } || die "something is left after destroy"
 record "nothing of the run is left" ok
 FINISHED=yes
 others="$(listing server "/v2/droplets?tag_name=$TAG" '.droplets[] | .name')" || die "cannot list the droplets with $TAG"

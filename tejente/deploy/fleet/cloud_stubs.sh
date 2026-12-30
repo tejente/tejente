@@ -79,6 +79,8 @@ removed() { # <directory> <name of the file>
   [ ! -f "$cloud/fail_delete" ] || answer 500 '{"message":"Server Error"}'
   [ -f "$cloud/$1/$2" ] || answer 404 '{}'
   mv "$cloud/$1/$2" "$cloud/gone/$1-$2"
+  # an answer of failure for what was in fact removed, when the test asks
+  [ ! -f "$cloud/fail_but_gone_$1" ] || answer 500 '{"message":"Server Error"}'
   answer 204 ''
 }
 case "$method $path" in
@@ -127,7 +129,8 @@ case "$method $path" in
     all="$(for file in "$cloud"/ips/*; do
       [ -f "$file" ] || continue
       on="$(jq -r '.droplet_id // empty' "$file")"
-      [ -n "$on" ] && [ -f "$cloud/droplets/$on" ] || on=null
+      # (or still says so for a while after that droplet is gone, when the test asks)
+      [ -n "$on" ] && { [ -f "$cloud/droplets/$on" ] || [ -f "$cloud/ip_lingers" ]; } || on=null
       jq -c --argjson on "$on" '. + {ip: .ip_address, region: {slug: .region, name: "Frankfurt 1"},
         droplet: (if $on == null then null else {id: $on} end)}' "$file"
     done | jq -cs '{reserved_ips: ., links: {}}')"
