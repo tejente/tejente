@@ -5540,7 +5540,8 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   `#` as `/f#<network>.<token>` and is posted in the body (the pattern of ADR-104). It is told once: the result
   kept for a repeated `requestId` holds no token.
 - **It is no actor.** `SubmitByLink` takes no member and grants nothing: it writes one submission in the form
-  of the link. No other use case accepts it. The events name `{id: <link>, kind: open_link}`.
+  of the link. No other use case accepts it. A stored
+  event keeps the id of the link as its actor, and as `link_id` in its data; no kind is stored.
 - **One dead answer.** Whatever is wrong with a link, the answer is the same bytes and comes no sooner than a
   floor (250 ms). The token is hashed and looked up in every case.
 - **The limit that holds is by link and UTC day, in the database**, under the lock of the area. It is a count
