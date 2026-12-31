@@ -4545,6 +4545,212 @@ mv "$WORK/rclone.kept" "$CLOUD_CACHE/tejente-fleet/bin/rclone-$(pin_of RCLONE_VE
 check "  nothing is left of the download" "$(find "$CLOUD_CACHE/tejente-fleet/bin" -name '.download.*' | wc -l | tr -d ' ')" 0
 fi
 
+if [ "$PART" = store ]; then
+echo "== the test store"
+# `docker` of this computer: containers and volumes are directories, and no real one is ever reached
+DOCKER="$CLOUD/docker"
+mkdir -p "$DOCKER/containers" "$DOCKER/volumes" "$DOCKER/gone" "$WORK/docker_bin"
+printf '#!/bin/sh\nstate="%s"\nargv="%s"\n' "$DOCKER" "$ARGV" >"$WORK/docker_bin/docker"
+cat >>"$WORK/docker_bin/docker" <<'STUB'
+printf 'docker %s\n' "$*" >>"$argv"
+printf 'docker %s\n' "$*" >>"$state/calls"
+gone() { mv "$1" "$state/gone/$$.${1##*/}"; }
+case "$1 ${2:-}" in
+  "version "*) [ ! -f "$state/down" ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; } ;;
+  "volume create") mkdir -p "$state/volumes/$5" && echo "${4#*=}" >"$state/volumes/$5/label" ;;
+  "volume inspect") [ -d "$state/volumes/$5" ] && cat "$state/volumes/$5/label" ;;
+  "volume rm") [ -d "$state/volumes/$3" ] && gone "$state/volumes/$3" ;;
+  "container inspect")
+    one="$state/containers/$5"
+    [ -d "$one" ] || { echo "No such container" >&2; exit 1; }
+    case "$4" in *Running*) cat "$one/running" ;; *) cat "$one/label" ;; esac
+    ;;
+  "run "*)
+    [ ! -f "$state/fail_run" ] || { echo "docker: it fails here" >&2; exit 125; }
+    name="" label="" port="" config=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --name) name="$2" ;;
+        --label) label="${2#*=}" ;;
+        --publish) port="${2#127.0.0.1:}" port="${port%%:*}" ;;
+        --volume) case "$2" in *:/etc/seaweedfs/s3.json:ro) config="${2%%:*}" ;; esac ;;
+      esac
+      shift
+    done
+    if [ -f "$state/busy_once" ]; then
+      rm "$state/busy_once"
+      echo "docker: Bind for 127.0.0.1:$port failed: port is already allocated." >&2
+      mkdir -p "$state/containers/$name"
+      echo "$label" >"$state/containers/$name/label"
+      echo false >"$state/containers/$name/running"
+      exit 125
+    fi
+    mkdir "$state/containers/$name" || exit 125
+    echo "$label" >"$state/containers/$name/label"
+    echo "$port" >"$state/containers/$name/port"
+    echo "$config" >"$state/containers/$name/config"
+    echo true >"$state/containers/$name/running"
+    echo 0123456789
+    ;;
+  "start "*) echo true >"$state/containers/$2/running" ;;
+  "stop "*) echo false >"$state/containers/$2/running" ;;
+  "rm -f") [ -d "$state/containers/$3" ] && gone "$state/containers/$3" ;;
+  "exec "*) case "$*" in *s3.bucket.create*) : >"$state/containers/$2/bucket" ;; *) exit 2 ;; esac ;;
+  *) echo "the stand-in does not take: $*" >&2; exit 2 ;;
+esac
+STUB
+chmod +x "$WORK/docker_bin/docker"
+WITH_PATH="$WORK/docker_bin:$SSH_BIN"
+: >"$DOCKER/calls"
+# what is on the computer and was not made by tejente-fleet: it has to stay as it is
+mkdir -p "$DOCKER/containers/tejente-prueba-s3" "$DOCKER/volumes/tejente-prueba-s3-data"
+echo other >"$DOCKER/containers/tejente-prueba-s3/label"
+echo true >"$DOCKER/containers/tejente-prueba-s3/running"
+echo "" >"$DOCKER/volumes/tejente-prueba-s3-data/label"
+foreign() { (cd "$DOCKER" && find containers/tejente-prueba-s3 volumes/tejente-prueba-s3-data -type f -exec sha256sum {} + | sort); }
+FOREIGN="$(foreign)"
+containers() { ls "$DOCKER/containers" | grep -v '^tejente-prueba-s3$' || true; }
+volumes() { ls "$DOCKER/volumes" | grep -v '^tejente-prueba-s3-data$' || true; }
+store_dirs() { ls "$WORK/c/home/.config/tejente-fleet/store" 2>/dev/null || true; }
+store_secrets() { find "$WORK/c/home/.config/tejente-fleet/secrets" -name '*.store-*' | wc -l | tr -d ' '; }
+entry() { jq -r "[.backups[] | select(.test_store)] | .[0].$2 // \"\"" "$F/accounts/$1.json"; }
+store() { run c "$F" "$1
+." store "${@:2}"; }
+run c "$F" "$(printf '%s\n' own server '' "$SSH_KEY" '' ''; echo .)" init
+
+touch "$DOCKER/down"
+store '' start own
+check "store start with Docker not answering says so" "$STATUS:$([ -z "$(containers)" ] && echo none)" 1:none
+contains "  that it needs Docker" "$OUT" "Docker"
+rm "$DOCKER/down"
+WITH_PATH="$SSH_BIN" run c "$F" '' store start own
+check "and without Docker installed" "$STATUS" 1
+contains "  it says that it needs it" "$OUT" "needs Docker on this computer"
+touch "$DOCKER/fail_run"
+store '' start own
+check "a store that does not start leaves nothing" \
+  "$STATUS:$(containers)$(volumes):$(store_dirs):$(store_secrets):$(destinations own)" 1:::0:0
+rm "$DOCKER/fail_run"
+touch "$DOCKER/busy_once"
+: >"$DOCKER/calls"
+store '' start own
+check "store start" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+ID="$(entry own test_store)"
+NAME="$(containers)"
+PORT_STORE="$(cat "$DOCKER/containers/$NAME/port" 2>/dev/null || true)"
+check "  a port that is taken is passed over" "$(grep -c '^docker run ' "$DOCKER/calls")" 2
+check "  a container and a volume with a name of their own" "$NAME:$(volumes)" \
+  "tejente-fleet-store-$ID:tejente-fleet-store-$ID-data"
+check "  of 16 hex digits, and its label says which" "$(grep -cE '^[0-9a-f]{16}$' <<<"$ID"):$(cat "$DOCKER/containers/$NAME/label")" "1:$ID"
+ran="$(grep '^docker run ' "$DOCKER/calls" | tail -n 1)"
+contains "  at a fixed version" "$ran" " chrislusf/seaweedfs:4.58 "
+contains "  published on 127.0.0.1 only" "$ran" "--publish 127.0.0.1:$PORT_STORE:9000 "
+check "  and only that port" "$(grep -o -- '--publish' <<<"$ran" | wc -l | tr -d ' ')" 1
+contains "  with a limit of CPU" "$ran" "--cpus 1 "
+contains "  and of memory" "$ran" "--memory 1g "
+contains "  SeaweedFS listens only inside itself" "$ran" "-ip.bind=127.0.0.1"
+# the options of docker are before the image: what follows is the command of the container
+lacks "  no variable of the environment carries a credential" "${ran%% chrislusf/*}" " -e "
+lacks "  nor --env" "${ran%% chrislusf/*}" "--env"
+config="$(cat "$DOCKER/containers/$NAME/config")"
+check "  the credentials reach it by a file of mode 600" "$(stat -c %a "$config")" 600
+check "  the one of the server only puts objects" \
+  "$(jq -r '(.identities[] | select(.name == "writer") | .actions | length), (.policies[0].content | fromjson | .Statement[].Action | join(" "))' "$config" | paste -sd: -)" \
+  "0:s3:PutObject"
+check "  the other lists and reads" "$(jq -r '.identities[] | select(.name == "reader") | .actions | join(" ")' "$config")" \
+  "Read:backups List:backups"
+check "  and nothing is for who has none" "$(jq '.identities | length' "$config")" 2
+for key in $(jq -r '.identities[].credentials[] | .accessKey, .secretKey' "$config"); do SECRETS+=("$key"); done
+check "  the account has it, marked as of test" "$(destinations own):$(entry own endpoint):$(entry own bucket)" \
+  "1:http://127.0.0.1:$PORT_STORE:backups"
+check "  its four credentials kept as the others" "$(store_secrets)" 4
+check "  and pushed" "$(git -C "$FB" cat-file blob main:accounts/own.json | jq -r '.backups[0].test_store')" "$ID"
+contains "FL17 store start says what it is" "$OUT" "TEST STORE: it is on this computer"
+contains "  and when the nightly backup reaches it" "$OUT" "store start --keep-open"
+store '' start own
+check "run again, the same store" "$STATUS:$(containers):$(destinations own):$(grep -c '^docker run ' "$DOCKER/calls")" \
+  "0:$NAME:1:2"
+store '' stop own
+check "store stop stops it and keeps the data" "$STATUS:$(cat "$DOCKER/containers/$NAME/running"):$(volumes)" \
+  "0:false:tejente-fleet-store-$ID-data"
+store '' start own
+check "and start takes it up again" "$STATUS:$(cat "$DOCKER/containers/$NAME/running"):$(grep -c '^docker run ' "$DOCKER/calls")" 0:true:2
+
+echo "== another computer"
+clone_c="$WORK/d/fleet"
+computer d
+git clone -q "$FB" "$clone_c" 2>/dev/null
+mkdir -p "$WORK/d/home/.config/tejente-fleet/secrets"
+cp "$WORK"/c/home/.config/tejente-fleet/secrets/*.fleet-key "$WORK/d/home/.config/tejente-fleet/secrets/"
+: >"$DOCKER/calls"
+run d "$clone_c" '.' store start own
+check "another computer is told that the store is not its own" "$STATUS" 1
+contains "  whose it is" "$OUT" "on another computer"
+run d "$clone_c" '.' store stop own
+check "  and stops nothing" "$STATUS:$(cat "$DOCKER/containers/$NAME/running")" 1:true
+run d "$clone_c" $'n\n.' store remove own
+check "  remove asks, and a no leaves the account" "$STATUS:$(destinations own)" 0:1
+contains "  saying that nothing of Docker is touched" "$OUT" "nothing of Docker"
+check "  and no docker ran" "$(grep -cv '^docker version' "$DOCKER/calls" || true)" 0
+
+echo "== a destination beside it, and init"
+store '' stop own
+add mixed ''
+store '' start mixed
+MIXED="$(entry mixed test_store)"
+check "it goes after the destinations of the account" "$STATUS:$(jq -r '[.backups[] | .bucket] | join(" ")' "$F/accounts/mixed.json")" \
+  "0:copies backups"
+check "  and it is another store" "$([ -n "$MIXED" ] && [ "$MIXED" != "$ID" ] && echo other)" other
+run c "$F" "$(printf '%s\n' mixed '' '' y second https://s3.example.org '' '' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''; echo .)" init
+check "init that replaces the destinations keeps the test store, last" \
+  "$STATUS:$(jq -r '[.backups[] | .bucket] | join(" ")' "$F/accounts/mixed.json")" "0:second backups"
+contains "FL17 and says it" "$OUT" "TEST STORE: it is on this computer"
+contains "  not counting it among those to replace" "$OUT" "Replace the 1 backup destinations?"
+run c "$F" "$(printf '%s\n' mixed '' '' '' ''; echo .)" init
+check "and one that keeps them asks nothing of it" "$STATUS:$(destinations mixed)" 0:2
+
+echo "== store remove"
+mkdir -p "$CLOUD/store/backups/shop"
+echo one >"$CLOUD/store/backups/shop/a"
+echo two >"$CLOUD/store/backups/shop/b"
+mixed_name="tejente-fleet-store-$MIXED"
+store n remove mixed
+check "without a yes nothing is removed" \
+  "$STATUS:$([ -d "$DOCKER/containers/$mixed_name" ] && echo there):$(destinations mixed)" 0:there:2
+contains "  it says how many backups it holds" "$OUT" "2 backups"
+echo someoneelse >"$DOCKER/containers/$mixed_name/label"
+store y remove mixed
+check "a container without its label is not removed, nor anything else" \
+  "$STATUS:$([ -d "$DOCKER/containers/$mixed_name" ] && [ -d "$DOCKER/volumes/$mixed_name-data" ] && echo there):$(destinations mixed)" \
+  1:there:2
+echo "$MIXED" >"$DOCKER/containers/$mixed_name/label"
+echo someoneelse >"$DOCKER/volumes/$mixed_name-data/label"
+store y remove mixed
+check "nor a volume without it" "$STATUS:$([ -d "$DOCKER/volumes/$mixed_name-data" ] && echo there):$(destinations mixed)" \
+  1:there:2
+echo "$MIXED" >"$DOCKER/volumes/$mixed_name-data/label"
+: >"$DOCKER/calls"
+store y remove mixed
+check "with a yes it removes its container and volume" \
+  "$STATUS:$([ ! -d "$DOCKER/containers/$mixed_name" ] && [ ! -d "$DOCKER/volumes/$mixed_name-data" ] && echo gone)" 0:gone
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  by their exact names, and no other" \
+  "$(grep -E '^docker (rm|volume rm|stop) ' "$DOCKER/calls" | paste -sd'|' -)" "docker rm -f $mixed_name|docker volume rm $mixed_name-data"
+check "  the other destination stays" "$(jq -r '[.backups[] | .bucket] | join(" ")' "$F/accounts/mixed.json"):$(secrets_of mixed)" \
+  second:4
+check "  its credentials and record are gone" "$(store_secrets):$(store_dirs)" "4:$ID"
+check "  the store of the other account and what was never its own stay" \
+  "$(containers):$(volumes):$([ "$(foreign)" = "$FOREIGN" ] && echo same)" "$NAME:$NAME-data:same"
+jq '.backups[0].test_store = "../../../../x"' "$F/accounts/own.json" >"$WORK/own" && cp "$F/accounts/own.json" "$WORK/own.kept"
+cp "$WORK/own" "$F/accounts/own.json"
+: >"$DOCKER/calls"
+store y remove own
+check "an identifier of the folder that is not one is not taken for a path" \
+  "$STATUS:$(grep -cv '^docker version' "$DOCKER/calls" || true):$(store_dirs)" "1:0:$ID"
+cp "$WORK/own.kept" "$F/accounts/own.json"
+fi
+
 echo "== no secret anywhere it should not be"
 # every record of the part and every history, the output of every run, and the arguments of every program
 {

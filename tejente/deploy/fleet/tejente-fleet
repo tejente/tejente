@@ -72,6 +72,8 @@ BILLING="" APP_STOPPED_THERE="" STILL_THERE=""
 IDENTITY="" PARTIAL="" RESTORING_INSTANCE="" UNUSABLE="" COPIED_STATES="" CLOUD_RECORD=""
 # of a destroy: whether it began to remove, what its plan removes, and what it found that may stay
 REMOVING="" removes_droplet="" droplet_id="" UNKNOWN="" DOUBTS=""
+# a test store being made, not yet in its account
+NEW_STORE=""
 # of prepare: the key of this computer and the line that gives it access; of open: the tunnel
 MY_KEY="" MY_LINE="" FORCED_KEY="" SSH_SESSION="" SESSION_AUTH="" SSH_TTY="" SSH_FORWARD="" TUNNEL_PID=""
 START="$(pwd)"
@@ -114,6 +116,8 @@ cleanup() {
   set +e
   [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
   [ -z "$TUNNEL_PID" ] || kill "$TUNNEL_PID" 2>/dev/null
+  # a test store that was not finished goes
+  [ -z "$NEW_STORE" ] || drop_store "$NEW_STORE"
   [ -z "$REMOVING" ] || [ "$status" -eq 0 ] || after_removal
   # Tejente was stopped for a last backup and its server was not removed: it is started again
   [ -z "$APP_STOPPED_THERE" ] || start_again
@@ -637,7 +641,7 @@ allowed_content() {
         and (.type == "digitalocean" or .type == "server")
         and (.ssh_keys | type == "array" and all(type == "string"))
         and (.backups | type == "array"
-          and all(. as $b | ["bucket", "endpoint", "prefix", "region"] as $k
+          and all(. as $b | ["bucket", "endpoint", "prefix", "region", "test_computer", "test_store"] as $k
             | ($b | type == "object") and ($b | strings_in($k)) and ($b | nothing_secret($k))))
         and nothing_secret(["admin_email", "backups", "base_domain", "dns_apart", "droplet_backups", "name", "region",
           "size", "ssh_from", "ssh_keys", "type"])'
@@ -1303,14 +1307,18 @@ ask_account() { # sets account, and writes nothing
   fi
   replace=yes
   if [ -e "accounts/$account.json" ]; then
-    ask "Replace the $(current '.backups | length') backup destinations? (y/N)"
+    ask "Replace the $(current '[.backups[] | select((.test_store // "") == "")] | length') backup destinations? (y/N)"
     case "$REPLY" in y | Y | yes) ;; *) replace="" ;; esac
   fi
   if [ -n "$replace" ]; then
     ask_backups
+    # the test store is of `store start` and `store remove`: it stays, after the others
+    [ ! -e "accounts/$account.json" ] ||
+      BACKUPS="$(printf '%s\n' "$BACKUPS" "$(current '[.backups[] | select((.test_store // "") != "")] | tojson')" |
+        jq -cs '.[0] + .[1]')"
   else
     BACKUPS="$(current '.backups | tojson')"
-    missing_destination_secrets "$(current '.backups | length')"
+    missing_destination_secrets "$(current '[.backups[] | select((.test_store // "") == "")] | length')"
   fi
   [ "$type" != digitalocean ] || ask_droplets
 }
@@ -1456,6 +1464,7 @@ command_init() {
   NEW_KEY=""
   store_pending
   say "The account $account is in $FOLDER."
+  test_store_warning "$account"
   [ -z "$new" ] || { KEPT="$KEY_KEPT" && kept_key; }
 }
 # how to copy the fleet key somewhere else, without showing it here
@@ -2329,9 +2338,9 @@ backups_script() {
     conf_value "BACKUP_${n}_BUCKET" "$(account_field "$n" bucket)"
     prefix="$(account_field "$n" prefix)"
     conf_value "BACKUP_${n}_PREFIX" "${prefix:+$prefix/}$SERVER_NAME"
-    get_secret "$FLEET_ID.$account.dest$n.write-id" "$(env_of "DEST${n}_WRITE_KEY_ID")"
+    destination_secret "$account" "$n" write-id
     conf_value "BACKUP_${n}_ACCESS_KEY_ID" "$SECRET"
-    get_secret "$FLEET_ID.$account.dest$n.write-secret" "$(env_of "DEST${n}_WRITE_SECRET")"
+    destination_secret "$account" "$n" write-secret
     conf_value "BACKUP_${n}_SECRET_ACCESS_KEY" "$SECRET"
     SECRET=""
   done
@@ -4462,7 +4471,8 @@ choose_account() { # sets account
   [ "$count" -eq 1 ] && return 0
   ask "Account (one of$accounts)"
   account="$REPLY"
-  case " $accounts " in *" $account "*) ;; *) die "there is no account '$account': nothing was changed" ;; esac
+  valid_name "$account" || die "there is no account '$account': nothing was changed"
+  case "$accounts " in *" $account "*) ;; *) die "there is no account '$account': nothing was changed" ;; esac
 }
 
 public_address() { # sets PUBLIC_URL from DOMAIN
@@ -4616,7 +4626,7 @@ missing_destination_credentials() {
   while [ "$n" -lt "$DESTINATIONS" ]; do
     n=$((n + 1))
     for field in write-id:WRITE_KEY_ID write-secret:WRITE_SECRET; do
-      get_secret "$FLEET_ID.$account.dest$n.${field%:*}" "$(env_of "DEST${n}_${field#*:}")"
+      destination_secret "$account" "$n" "${field%:*}"
       [ -n "$SECRET" ] || die "the credential that writes of destination $n is not on this computer: run
 'tejente-fleet init' and give it, or set $(env_of "DEST${n}_${field#*:}")$(kept ". Nothing was changed")"
       SECRET=""
@@ -4993,11 +5003,9 @@ ensure_rclone() {
 store_run() {
   s_n="$1"
   shift
-  env_name "$STORE_ACCOUNT" "DEST${s_n}_READ_KEY_ID"
-  get_secret "$FLEET_ID.$STORE_ACCOUNT.dest$s_n.read-id" "$ENV_NAME"
+  destination_secret "$STORE_ACCOUNT" "$s_n" read-id
   K_ID="$SECRET"
-  env_name "$STORE_ACCOUNT" "DEST${s_n}_READ_SECRET"
-  get_secret "$FLEET_ID.$STORE_ACCOUNT.dest$s_n.read-secret" "$ENV_NAME"
+  destination_secret "$STORE_ACCOUNT" "$s_n" read-secret
   K_SECRET="$SECRET" SECRET=""
   { [ -n "$K_ID" ] && [ -n "$K_SECRET" ]; } || return 97
   K_ENDPOINT="$(store_field "$s_n" endpoint)" K_REGION="$(store_field "$s_n" region)"
@@ -5144,6 +5152,458 @@ fetch_backup() {
     BACKUP_PROBLEM="what was downloaded does not have its size"
     return 1
   }
+}
+
+# ── The test store ──────────────────────────────────────────────────────────────────────────────
+
+# A SeaweedFS in Docker on this computer, to try backups without hiring a store. Its container and volume are named
+# after a random identifier and carry it in a label: nothing else is ever stopped or removed. What this computer
+# made is recorded here, outside the fleet folder; the account only says which identifier and computer it is.
+STORE_IMAGE=chrislusf/seaweedfs:4.58
+STORE_LABEL=org.tejente.fleet.store
+STORE_BUCKET=backups
+STORE_FIELDS="write-id write-secret read-id read-secret"
+
+store_id_valid() { # <id>
+  case "$1" in *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" -eq 16 ]
+}
+# the test store of an account: sets T_ID, empty when it has none, T_ENDPOINT, T_COMPUTER and T_N, its number
+test_entry() { # <account>
+  T_ID="" T_ENDPOINT="" T_COMPUTER="" T_N=""
+  [ -f "accounts/$1.json" ] || return 0
+  t_said="$(jq -r 'def shown: . // "" | tostring | gsub("[[:cntrl:]]"; "?");
+    .backups // [] | to_entries | map(select((.value.test_store // "") != "")) | first // empty
+    | [(.value.test_store | shown), (.value.endpoint | shown), (.value.test_computer | shown), (.key + 1 | tostring)]
+    | join("\n")' "accounts/$1.json" 2>/dev/null)" || t_said=""
+  [ -n "$t_said" ] || return 0
+  {
+    IFS= read -r T_ID
+    IFS= read -r T_ENDPOINT
+    IFS= read -r T_COMPUTER
+    IFS= read -r T_N
+  } <<ENTRY
+$t_said
+ENTRY
+  store_id_valid "$T_ID" || die "accounts/$1.json holds a test store that is not one: nothing was done"
+}
+store_directory() { # <id>: sets STORE_DIR
+  user_directory "${XDG_CONFIG_HOME:-}" .config
+  STORE_DIR="$DIRECTORY/tejente-fleet/store/$1"
+}
+# whether this computer made it: sets STORE_DIR and STORE_PORT
+store_here() { # <id>
+  store_directory "$1"
+  STORE_PORT=""
+  [ -f "$STORE_DIR/port" ] || return 1
+  IFS= read -r STORE_PORT <"$STORE_DIR/port" || true
+  case "$STORE_PORT" in '' | *[!0-9]*) return 1 ;; esac
+}
+# a secret of destination <n> of an account: those of a test store go with it, not with its number
+destination_secret() { # <account> <n> <write-id|write-secret|read-id|read-secret>: sets SECRET
+  s_test="$(jq -r --argjson n "$2" '.backups[$n - 1].test_store // ""' "accounts/$1.json" 2>/dev/null)" || s_test=""
+  if [ -n "$s_test" ]; then
+    store_id_valid "$s_test" || die "accounts/$1.json holds a test store that is not one: nothing was done"
+    get_secret "$FLEET_ID.store-$s_test.$3"
+    return 0
+  fi
+  case "$3" in
+    write-id) env_name "$1" "DEST${2}_WRITE_KEY_ID" ;;
+    write-secret) env_name "$1" "DEST${2}_WRITE_SECRET" ;;
+    read-id) env_name "$1" "DEST${2}_READ_KEY_ID" ;;
+    *) env_name "$1" "DEST${2}_READ_SECRET" ;;
+  esac
+  get_secret "$FLEET_ID.$1.dest$2.$3" "$ENV_NAME"
+}
+# what init, create, list and verify say of an account with a test store
+test_store_warning() { # <account>
+  test_entry "$1"
+  [ -n "$T_ID" ] || return 0
+  if store_here "$T_ID"; then
+    say "TEST STORE: it is on this computer (account $1). Its backups are lost with this computer: never rely on them."
+  else
+    say "TEST STORE: it is on another computer, $T_COMPUTER (account $1), which only that one reaches. Its backups are
+lost with that computer: never rely on them."
+  fi
+}
+# whether the store of T_ID, on port STORE_PORT, lists its bucket to the credential that reads: sets CHECK. Needs
+# RCLONE
+ask_store() {
+  get_secret "$FLEET_ID.store-$T_ID.read-id"
+  K_ID="$SECRET"
+  get_secret "$FLEET_ID.store-$T_ID.read-secret"
+  K_SECRET="$SECRET" SECRET="" K_ENDPOINT="http://127.0.0.1:$STORE_PORT" K_REGION=""
+  check_destination "$STORE_BUCKET" ""
+  K_ID="" K_SECRET=""
+}
+# a command that needs the test store of the account: it has to be of this computer and running
+need_store() { # <account>
+  test_entry "$1"
+  [ -n "$T_ID" ] || return 0
+  store_here "$T_ID" || die "the account $1 has a TEST STORE on another computer, $T_COMPUTER, which this one cannot reach.
+Run this there, or take it out of the account with 'tejente-fleet store remove $1'$(kept ". Nothing was changed")"
+  [ "$T_ENDPOINT" = "http://127.0.0.1:$STORE_PORT" ] ||
+    die "the address of the test store in accounts/$1.json is not the one of this computer$(kept ": nothing was changed")"
+  ensure_rclone
+  ask_store
+  [ "$CHECK" = ok ] || die "the test store of the account $1 is not running, or does not answer: start it with
+'tejente-fleet store start $1'$(kept ". Nothing was changed")"
+}
+
+need_docker() {
+  command -v docker >/dev/null 2>&1 || die "the test store needs Docker on this computer: install it (Docker Engine, or
+Docker Desktop) and run this again. Nothing was changed"
+  docker version >/dev/null 2>&1 || die "the test store needs Docker, and it does not answer: start it, or see that your
+user may use it ('docker ps'). Nothing was changed"
+}
+# 0: there, with the label of <id>; 1: not there; 2: there, and not ours
+store_owns() { # <container|volume> <name> <id>
+  if [ "$1" = container ]; then
+    o_label="$(docker container inspect --format "{{index .Config.Labels \"$STORE_LABEL\"}}" "$2" 2>/dev/null)" || return 1
+  else
+    o_label="$(docker volume inspect --format "{{index .Labels \"$STORE_LABEL\"}}" "$2" 2>/dev/null)" || return 1
+  fi
+  [ "$o_label" = "$3" ] || return 2
+}
+# sets STORE_NAME and STORE_VOLUME, and fails when something of those names is not of this store
+store_names() { # <id>
+  STORE_NAME="tejente-fleet-store-$1" STORE_VOLUME="tejente-fleet-store-$1-data"
+  n_code=0
+  store_owns container "$STORE_NAME" "$1" || n_code=$?
+  [ "$n_code" -ne 2 ] || die "the container $STORE_NAME was not made by tejente-fleet: nothing was removed nor changed"
+  n_code=0
+  store_owns volume "$STORE_VOLUME" "$1" || n_code=$?
+  [ "$n_code" -ne 2 ] || die "the volume $STORE_VOLUME was not made by tejente-fleet: nothing was removed nor changed"
+}
+random_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+# the file that SeaweedFS reads its credentials from: the one of the server only puts objects in the bucket, the
+# other lists and reads it, and who has none gets nothing
+write_store_config() { # <id>
+  for c_field in $STORE_FIELDS; do
+    get_secret "$FLEET_ID.store-$1.$c_field"
+    [ -n "$SECRET" ] || die "the credentials of the test store are not on this computer: 'tejente-fleet store remove'"
+    case "$SECRET" in *[!A-Za-z0-9]*) die "the credentials of the test store are not what was made" ;; esac
+    case "$c_field" in
+      write-id) c_wid="$SECRET" ;;
+      write-secret) c_wkey="$SECRET" ;;
+      read-id) c_rid="$SECRET" ;;
+      *) c_rkey="$SECRET" ;;
+    esac
+    SECRET=""
+  done
+  # printf is of the shell
+  printf '{"identities":[
+ {"name":"reader","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Read:%s","List:%s"]},
+ {"name":"writer","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":[],"policyNames":["put-only"]}],
+ "policies":[{"name":"put-only","content":"{\\"Version\\":\\"2012-10-17\\",\\"Statement\\":[{\\"Effect\\":\\"Allow\\",\\"Action\\":[\\"s3:PutObject\\"],\\"Resource\\":[\\"arn:aws:s3:::%s/*\\"]}]}"}]}\n' \
+    "$c_rid" "$c_rkey" "$STORE_BUCKET" "$STORE_BUCKET" "$c_wid" "$c_wkey" "$STORE_BUCKET" |
+    new_file "$STORE_DIR/s3.json"
+  mv -f "$STORE_DIR/s3.json.new" "$STORE_DIR/s3.json"
+  c_wid="" c_wkey="" c_rid="" c_rkey=""
+}
+# SeaweedFS listens only inside its container: the gRPC port of its S3 takes orders with no credential, and it cannot
+# be bound apart from the S3 port. What reaches it from outside is a forward to the S3 port alone.
+# It runs as root there, so that it can read the file of mode 600 of this computer, with no other capability
+run_container() { # <id>
+  docker run --detach --name "$STORE_NAME" --label "$STORE_LABEL=$1" --cpus 1 --memory 1g \
+    --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges \
+    --publish "127.0.0.1:$STORE_PORT:9000" --volume "$STORE_VOLUME:/data" \
+    --volume "$STORE_DIR/s3.json:/etc/seaweedfs/s3.json:ro" --entrypoint sh "$STORE_IMAGE" -c \
+    'nc -lk -p 9000 -e nc 127.0.0.1 8333 & exec weed -logtostderr=true server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.volumeSizeLimitMB=1024 -volume.max=20 -s3 -s3.config=/etc/seaweedfs/s3.json -s3.iam=false -s3.port.iceberg=0 -s3.port.lance=0' \
+    >/dev/null 2>"$SCRATCH/docker.error"
+}
+# a port of this computer with nothing on it, away from those that the system gives to connections
+free_port() {
+  f_tries=0
+  while [ "$f_tries" -lt 30 ]; do
+    f_tries=$((f_tries + 1))
+    STORE_PORT="$((20000 + $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 12000))"
+    ! port_free "$STORE_PORT" || return 0
+  done
+  die "no free port was found on this computer"
+}
+# starts the container of the store <id>, making what is missing of it, until it lists its bucket
+start_store() { # <id> [new]
+  store_names "$1"
+  write_store_config "$1"
+  s_code=0
+  store_owns volume "$STORE_VOLUME" "$1" || s_code=$?
+  [ "$s_code" -eq 0 ] || docker volume create --label "$STORE_LABEL=$1" "$STORE_VOLUME" >/dev/null ||
+    die "Docker could not make the volume $STORE_VOLUME"
+  s_code=0
+  store_owns container "$STORE_NAME" "$1" || s_code=$?
+  if [ "$s_code" -eq 0 ]; then
+    docker start "$STORE_NAME" >/dev/null 2>"$SCRATCH/docker.error" || {
+      plain <"$SCRATCH/docker.error" >&2
+      die "the test store could not be started: the port $STORE_PORT of this computer may be taken by something else"
+    }
+  else
+    say "Starting the test store ($STORE_IMAGE, downloaded the first time)..."
+    s_tries=0
+    until run_container "$1"; do
+      s_tries=$((s_tries + 1))
+      # a port that another took meanwhile: a new store takes another, one that was made keeps its own
+      case "$(head -c 4096 "$SCRATCH/docker.error")" in
+        *"already allocated"* | *"already in use"*) s_taken=yes ;;
+        *) s_taken="" ;;
+      esac
+      if [ -z "${2:-}" ] || [ -z "$s_taken" ] || [ "$s_tries" -ge 5 ]; then
+        plain <"$SCRATCH/docker.error" >&2
+        die "the test store could not be started${s_taken:+: the port $STORE_PORT of this computer is taken}"
+      fi
+      s_code=0
+      store_owns container "$STORE_NAME" "$1" || s_code=$?
+      [ "$s_code" -ne 0 ] || docker rm -f "$STORE_NAME" >/dev/null 2>&1 || die "Docker could not remove $STORE_NAME"
+      free_port
+      printf '%s\n' "$STORE_PORT" >"$STORE_DIR/port"
+    done
+  fi
+  wait_for_store
+}
+# until it lists its bucket to the credential that reads, making the bucket when it is not there
+wait_for_store() {
+  w_left=60
+  while :; do
+    ask_store
+    [ "$CHECK" != ok ] || return 0
+    [ "$CHECK" != bucket ] && [ "$CHECK" != refused ] ||
+      docker exec "$STORE_NAME" sh -c "echo 's3.bucket.create -name $STORE_BUCKET' | weed shell -master=127.0.0.1:9333" \
+        >/dev/null 2>&1 || true
+    w_left=$((w_left - 1))
+    [ "$w_left" -gt 0 ] || die "the test store did not answer: see 'docker logs $STORE_NAME'"
+    sleep 1
+  done
+}
+forget_secret() { # <name>
+  secrets_directory
+  rm -f "${SECRETS_DIR:?}/${1:?}"
+  keyring
+  case "$KEYRING" in
+    keychain) security delete-generic-password -s tejente-fleet -a "$1" >/dev/null 2>&1 || true ;;
+    secret-tool) secret-tool clear service tejente-fleet key "$1" >/dev/null 2>&1 || true ;;
+  esac
+}
+# removes what this computer made of the store <id>: only what carries its label. It does not die: it also runs
+# while the command is ending
+drop_store() { # <id>
+  d_left=""
+  for d_kind in container volume; do
+    d_name="tejente-fleet-store-$1"
+    [ "$d_kind" = container ] || d_name="$d_name-data"
+    d_code=0
+    store_owns "$d_kind" "$d_name" "$1" || d_code=$?
+    [ "$d_code" -eq 0 ] || continue
+    if [ "$d_kind" = container ]; then
+      docker rm -f "$d_name" >/dev/null 2>&1 || d_left="$d_left $d_name"
+    else
+      docker volume rm "$d_name" >/dev/null 2>&1 || d_left="$d_left $d_name"
+    fi
+  done
+  if [ -n "$d_left" ]; then
+    warn "Docker could not remove:$d_left"
+    return 0
+  fi
+  for d_field in $STORE_FIELDS; do forget_secret "$FLEET_ID.store-$1.$d_field"; done
+  store_directory "$1"
+  rm -rf "${STORE_DIR:?}"
+}
+
+# the account named, or the only one, or the one asked for
+store_account() { # <name or empty> [with a test store]: sets account
+  if [ -n "$1" ]; then
+    { valid_name "$1" && [ -f "accounts/$1.json" ]; } || die "there is no account '$1': nothing was changed"
+    account="$1"
+  elif [ -n "${2:-}" ]; then
+    s_with="" s_count=0
+    for entry in accounts/*.json; do
+      entry="${entry#accounts/}"
+      entry="${entry%.json}"
+      valid_name "$entry" || continue
+      test_entry "$entry"
+      [ -z "$T_ID" ] || { account="$entry" s_with="$s_with $entry" s_count=$((s_count + 1)); }
+    done
+    [ "$s_count" -gt 0 ] || die "no account has a test store: 'tejente-fleet store start' makes one"
+    [ "$s_count" -eq 1 ] || {
+      ask "Account (one of$s_with)"
+      { valid_name "$REPLY" && case "$s_with " in *" $REPLY "*) true ;; *) false ;; esac; } ||
+        die "there is no account '$REPLY': nothing was changed"
+      account="$REPLY"
+    }
+  else
+    choose_account
+  fi
+}
+
+store_start() { # <account or empty>
+  need_docker
+  store_account "$1"
+  allowed_content "accounts/$account.json" "accounts/$account.json" || die "accounts/$account.json is not an account"
+  ensure_rclone
+  scratch
+  test_entry "$account"
+  if [ -n "$T_ID" ]; then
+    store_here "$T_ID" || die "the account $account has its test store on another computer, $T_COMPUTER: start it there, or take
+it out of the account with 'tejente-fleet store remove $account' to make one here. Nothing was changed"
+    [ "$T_ENDPOINT" = "http://127.0.0.1:$STORE_PORT" ] ||
+      die "the address of the test store in accounts/$account.json is not the one of this computer: nothing was done"
+    start_store "$T_ID"
+  else
+    T_ID="$(random_hex 8)"
+    store_id_valid "$T_ID" || die "could not make an identifier"
+    store_directory "$T_ID"
+    private_directory "$STORE_DIR"
+    # from here on, a run that ends badly takes back what it made
+    NEW_STORE="$T_ID"
+    free_port
+    printf '%s\n' "$STORE_PORT" >"$STORE_DIR/port"
+    for s_field in $STORE_FIELDS; do
+      case "$s_field" in *-id) s_value="tf$(random_hex 10)" ;; *) s_value="$(random_hex 24)" ;; esac
+      store_secret "$FLEET_ID.store-$T_ID.$s_field" "$s_value" >/dev/null
+    done
+    s_value=""
+    start_store "$T_ID" new
+    clone_mutex
+    # shellcheck disable=SC2016  # variables of jq
+    write_record "accounts/$account.json" \
+      '$old + {backups: ($old.backups + [{bucket: $bucket, endpoint: $endpoint, region: "", prefix: "",
+        test_store: $id, test_computer: $computer}])}' \
+      --argjson old "$(cat "accounts/$account.json")" --arg bucket "$STORE_BUCKET" \
+      --arg endpoint "http://127.0.0.1:$STORE_PORT" --arg id "$T_ID" --arg computer "$(uname -n)"
+    publish "fleet: add the test store to the account $account" "accounts/$account.json"
+    NEW_STORE=""
+  fi
+  say "
+The test store of the account $account runs on this computer, on 127.0.0.1:$STORE_PORT."
+  test_store_warning "$account"
+  say "A server reaches it through your SSH connection, while 'create', 'backup' or 'destroy' run. The nightly backup
+reaches it only while 'tejente-fleet store start --keep-open' runs: without it, that night fails.
+'tejente-fleet store stop $account' stops it and keeps its data; 'store remove' removes it."
+  s_older=""
+  for entry in instances/*; do
+    [ -f "$entry/instance.json" ] || continue
+    [ "$(jq -r .account "$entry/instance.json" 2>/dev/null)" = "$account" ] &&
+      [ "$(jq -r '"\(.step):\(.backups // ""):\(.test_store // "")"' "$entry/instance.json" 2>/dev/null)" = done:: ] &&
+      s_older="$s_older ${entry#instances/}"
+  done
+  [ -z "$s_older" ] || say "These instances already have nightly backups, which do not go to the test store:$s_older"
+}
+
+store_stop() { # <account or empty>
+  need_docker
+  store_account "$1" with
+  test_entry "$account"
+  [ -n "$T_ID" ] || die "the account $account has no test store"
+  store_here "$T_ID" || die "the test store of $account is on another computer, $T_COMPUTER: nothing was stopped"
+  store_names "$T_ID"
+  s_code=0
+  store_owns container "$STORE_NAME" "$T_ID" || s_code=$?
+  [ "$s_code" -ne 0 ] || docker stop "$STORE_NAME" >/dev/null || die "Docker could not stop $STORE_NAME"
+  say "The test store of $account is stopped. Its backups stay: 'tejente-fleet store start $account' starts it again."
+}
+
+# takes the test store out of the account, and pushes that
+unlist_store() {
+  clone_mutex
+  # shellcheck disable=SC2016  # variables of jq
+  write_record "accounts/$account.json" '$old + {backups: [$old.backups[] | select((.test_store // "") != $id)]}' \
+    --argjson old "$(cat "accounts/$account.json")" --arg id "$T_ID"
+  publish "fleet: remove the test store from the account $account" "accounts/$account.json"
+  clone_free
+}
+
+store_remove() { # <account or empty>
+  store_account "$1" with
+  test_entry "$account"
+  [ -n "$T_ID" ] || die "the account $account has no test store"
+  if ! store_here "$T_ID"; then
+    say "The test store of $account is on another computer, $T_COMPUTER: nothing of Docker is touched here, and its data stays there."
+    ask "Take it out of the account $account? (y/N)"
+    case "$REPLY" in y | Y | yes) ;; *) say "Nothing was changed." && return 0 ;; esac
+    unlist_store
+    say "The account $account has no test store any more."
+    return 0
+  fi
+  need_docker
+  store_names "$T_ID"
+  scratch
+  ensure_rclone
+  # how many it holds, started for that when it is stopped
+  s_started="" s_count=""
+  s_code=0
+  store_owns container "$STORE_NAME" "$T_ID" || s_code=$?
+  if [ "$s_code" -eq 0 ]; then
+    [ "$(docker container inspect --format '{{.State.Running}}' "$STORE_NAME" 2>/dev/null)" = true ] ||
+      { ! docker start "$STORE_NAME" >/dev/null 2>&1 || s_started=yes; }
+    s_wait=20
+    while :; do
+      ask_store
+      [ "$CHECK" = silent ] && [ "$s_wait" -gt 0 ] || break
+      s_wait=$((s_wait - 1))
+      sleep 1
+    done
+    if [ "$CHECK" = ok ]; then
+      get_secret "$FLEET_ID.store-$T_ID.read-id"
+      K_ID="$SECRET"
+      get_secret "$FLEET_ID.store-$T_ID.read-secret"
+      K_SECRET="$SECRET" SECRET=""
+      # shellcheck disable=SC2086  # the flags are words
+      s_listed="$(rclone_exec lsf -R --files-only $CHECK_FLAGS "DEST:$STORE_BUCKET" 2>/dev/null </dev/null)" &&
+        s_count="$(printf '%s' "$s_listed" | awk 'NF { n++ } END { print n + 0 }')"
+      K_ID="" K_SECRET=""
+    fi
+  fi
+  say "The test store of the account $account holds ${s_count:-an unknown number of} backups."
+  # the instances that send to it, and those that have no other destination
+  s_only="" s_also=""
+  for entry in instances/* archived/*; do
+    [ -f "$entry/instance.json" ] || continue
+    [ "$(jq -r '.test_store // ""' "$entry/instance.json" 2>/dev/null)" = "$T_ENDPOINT" ] || continue
+    if [ "$(jq '.backups | length' "accounts/$account.json")" -eq 1 ]; then
+      s_only="$s_only ${entry#*/}"
+    else
+      s_also="$s_also ${entry#*/}"
+    fi
+  done
+  [ -z "$s_only" ] || say "It is the ONLY destination of the backups of:$s_only. Removing it loses every backup of theirs."
+  [ -z "$s_also" ] || say "These also send their backups to other destinations, which stay:$s_also"
+  ask "Remove the test store and what it holds? (y/N)"
+  case "$REPLY" in
+    y | Y | yes) ;;
+    *)
+      [ -z "$s_started" ] || docker stop "$STORE_NAME" >/dev/null 2>&1 || true
+      say "Nothing was removed."
+      return 0
+      ;;
+  esac
+  unlist_store
+  drop_store "$T_ID"
+  say "The test store of $account is removed."
+  [ -z "$s_only$s_also" ] || say "The servers of$s_only$s_also go on trying to reach it every night, and that fails, until
+'tejente-fleet create <name>' schedules their backups to the destinations of the account: add a real one with
+'tejente-fleet init' first."
+}
+
+command_store() {
+  s_usage="usage: tejente-fleet store start [--keep-open] | stop | remove [account]"
+  [ $# -ge 1 ] || die "$s_usage"
+  s_action="$1" s_asked="" KEEP_OPEN=""
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --keep-open) [ "$s_action" = start ] || die "$s_usage" && KEEP_OPEN=yes ;;
+      -*) die "$s_usage" ;;
+      *) [ -z "$s_asked" ] || die "$s_usage" && s_asked="$1" ;;
+    esac
+    shift
+  done
+  case "$s_action" in start | stop | remove) ;; *) die "$s_usage" ;; esac
+  open_fleet
+  clone_mutex
+  sync_folder
+  clone_free
+  read_fleet
+  [ -t 0 ] || BATCH=yes
+  "store_$s_action" "$s_asked"
 }
 
 # ── A backup, opened ────────────────────────────────────────────────────────────────────────────
@@ -5982,6 +6442,14 @@ tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
   tejente-fleet open <name>       open its web in the browser; on localhost, through a tunnel until Ctrl-C
   tejente-fleet config <name> openrouter
                                   change the OpenRouter key of an instance, checked first
+  tejente-fleet store start [account]
+                                  a test store on this computer, in Docker, to try backups with no store hired; it
+                                  adds it to an account. With --keep-open, holds it open to the servers until
+                                  Ctrl-C, which the nightly backup needs
+  tejente-fleet store stop [account]
+                                  stop the test store and keep its data
+  tejente-fleet store remove [account]
+                                  say how many backups it holds, ask, and remove it
   tejente-fleet list              the instances, with the version, health and last backup of each
   tejente-fleet ssh <name>        a session on its server
   tejente-fleet forget <name>     stop managing an instance; its server is not touched
@@ -6041,6 +6509,10 @@ main() {
     verify)
       need_tools
       command_verify "$@"
+      ;;
+    store)
+      need_tools
+      command_store "$@"
       ;;
     ssh)
       need_tools

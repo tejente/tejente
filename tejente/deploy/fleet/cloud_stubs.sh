@@ -371,6 +371,24 @@ for argument in "$@"; do
   case "$argument" in DEST:*) remote="${argument#DEST:}" ;; *) local_file="$argument" ;; esac
 done
 case "$action" in lsf | copyto) ;; *) echo "the stand-in only lists and copies" >&2; exit 2 ;; esac
+# a store on this computer is the container of the stand-in of docker: it answers while one runs on that port and
+# has its bucket, to the credential that reads of the file mounted in it
+case "${RCLONE_CONFIG_DEST_ENDPOINT:-}" in http://127.0.0.1:*)
+  serving=""
+  for one in "$cloud"/docker/containers/*; do
+    [ "$(cat "$one/port" 2>/dev/null)" != "${RCLONE_CONFIG_DEST_ENDPOINT##*:}" ] || [ "$(cat "$one/running")" != true ] || serving="$one"
+  done
+  [ -n "$serving" ] || { echo "dial tcp ${RCLONE_CONFIG_DEST_ENDPOINT#http://}: connect: connection refused" >&2; exit 1; }
+  reader="$(jq -r '.identities[] | select(.name == "reader") | .credentials[0].accessKey' "$(cat "$serving/config")")"
+  [ "${RCLONE_CONFIG_DEST_ACCESS_KEY_ID:-}" = "$reader" ] || { echo "api error InvalidAccessKeyId" >&2; exit 1; }
+  [ -f "$serving/bucket" ] || { echo "directory not found" >&2; exit 3; }
+  ;;
+esac
+case " $* " in *" -R "*)
+  [ ! -d "$cloud/store/$remote" ] || (cd "$cloud/store/$remote" && find . -type f)
+  exit 0
+  ;;
+esac
 # the check of a destination, which lists one level: what <cloud>/check_<bucket> says, or no answer
 case " $* " in *" --max-depth 1 "*)
   bucket="${remote%%/*}"
