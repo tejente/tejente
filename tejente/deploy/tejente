@@ -25,6 +25,7 @@ SERVER_FILES="docker-compose.yml Caddyfile env.example"
 COMPOSE_MINIMUM=2.24.0
 ENGINE_MINIMUM=25
 WAIT_SECONDS=600
+QUIET_UP=""
 # how long a second writer of .env waits for the first one
 LOCK_SECONDS="${TEJENTE_LOCK_SECONDS:-30}"
 # the nightly backups: their settings, outside .env and outside the backup, what the last run did, and their own
@@ -374,6 +375,9 @@ unfit() {
       { [ "${#2}" -ge 12 ] && [ "${#2}" -le 72 ]; } || say "it needs 12 to 72 characters"
       ;;
     TEJENTE_ADMIN_EMAIL) valid_email "$2" || say "it is not an e-mail address" ;;
+    OPENROUTER_API_KEY)
+      case "$2" in *[[:blank:]]*) say "it has a space, which no key of OpenRouter has: something else may have been pasted" ;; esac
+      ;;
     TEJENTE_MAIL_FROM) case "$2" in *@*) ;; *) say "it has no e-mail address" ;; esac ;;
     TEJENTE_SMTP_HOST)
       case "$2" in *[!A-Za-z0-9._-]*) say "it must be only the name of the server, with no port" ;; esac
@@ -603,7 +607,16 @@ validate() {
 
 # up [--force-recreate]
 up() {
-  compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" || {
+  # quiet: what compose writes, hundreds of lines when it pulls images, is shown only when it fails
+  if [ -n "$QUIET_UP" ]; then
+    u_status=0
+    u_said="$(compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" 2>&1)" || u_status=$?
+    [ "$u_status" -eq 0 ] || say "$u_said" >&2
+  else
+    u_status=0
+    compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" || u_status=$?
+  fi
+  [ "$u_status" -eq 0 ] || {
     compose ps --all || true
     die "the services did not get healthy: see 'tejente logs' (and 'tejente logs caddy' for the certificate)"
   }
@@ -1042,7 +1055,8 @@ volumes yourself (docker volume ls) and run this again."
     configure
   fi
   unlock
-  say "Starting Tejente (the first time it downloads the images)..."
+  say "Starting Tejente (the first time it downloads the images, which takes some minutes)..."
+  QUIET_UP=yes
   start
   get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
   say ""

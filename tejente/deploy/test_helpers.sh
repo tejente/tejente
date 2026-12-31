@@ -20,7 +20,7 @@ lacks() {
 tool_path() {
   local bin="$1" tool real
   mkdir -p "$bin"
-  for tool in awk base64 cat chmod cmp cp cut date dirname env find flock grep head id install ln ls mkdir mktemp mv od \
+  for tool in awk base64 cat chmod cmp cp cut date dd dirname env find flock grep head id install ln ls mkdir mktemp mv od \
     readlink rm rmdir sed sh sha256sum sleep sort stat stty tail tar tee touch tr uname wc df grep uniq; do
     # only the tools of the system: a wrapper found on the PATH of the test could call the shim back
     real="$(PATH="${TOOL_PATH_FROM:-/usr/bin:/bin}" command -v "$tool")" || continue
@@ -31,7 +31,7 @@ tool_path() {
 
 # A stand-in for `docker`, in <directory>/docker, that records each call and its environment.
 # Its behaviour comes from files of <state>: engine, compose_version, volumes, config_status, config_output,
-# up_status, db_status (of the database alone), psql_status, rpc_output, daemon_status, and for backup, restore and update: image (the one the application
+# up_status, up_output (what `up` writes), db_status (of the database alone), psql_status, rpc_output, daemon_status, and for backup, restore and update: image (the one the application
 # container runs), app_state (stopped when it is), vault/ (the files of the volume), dump_status, tar_status,
 # check_status, restore_status, vault_status and pull_status. A restore leaves what it was given in sql,
 # restored_dump and restored_vault.tar. While the file stall exists, `docker volume` writes its process id to
@@ -82,6 +82,8 @@ case "$1" in
         case " $* " in *" db ") exit "$(get db_status 0)" ;; esac
         [ ! -f "$state/stall_up" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
         status="$(get up_status 0)"
+        # the hundreds of lines that pulling images writes
+        get up_output ''
         [ "$status" != 0 ] || echo running >"$state/app_state"
         exit "$status"
         ;;

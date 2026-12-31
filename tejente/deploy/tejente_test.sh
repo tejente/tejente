@@ -29,7 +29,7 @@ wait_for() {
 }
 fresh() {
   rm -rf "${WORK:?}/opt"
-  rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,rpc_output,stall,holding}
+  rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,up_output,rpc_output,stall,holding}
   : >"$WORK/calls"
   mkdir -p "$HOME_DIR"
   cp "$WORK/release/docker-compose.yml" "$WORK/release/Caddyfile" "$WORK/release/env.example" "$HOME_DIR/"
@@ -57,7 +57,7 @@ run_stdin() {
 # shellcheck disable=SC2016  # literal characters that compose would alter
 PASSWORD='p4ss $word #x '\''q'\'' "d" \n ${HOME} $$ end'
 # shellcheck disable=SC2016
-KEY='sk-or-$abc #def'
+KEY='sk-or-$abc#def'
 URL=https://tejente.localhost
 unattended() {
   run TEJENTE_PUBLIC_URL="$URL" TEJENTE_ADMIN_EMAIL=owner@example.com \
@@ -75,6 +75,19 @@ secret_of() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$ENV_FILE" 2>/dev/null || true; }
 written() { if [ -e "$ENV_FILE" ]; then echo written; fi; }
 unchanged() { cmp -s "$WORK/first.env" "$ENV_FILE" && echo same || echo changed; }
 
+echo "== the pull of the images is quiet"
+fresh
+printf ' app Pulling \n 4f4fb700ef54 Downloading [==>  ]  1MB/9MB\n app Pulled \n' >"$WORK/up_output"
+unattended
+check "FL13 an install that goes well shows no line of the pull" "$STATUS:$(grep -c -e Pull -e Downloading <<<"$OUT")" 0:0
+contains "  and says what it is doing" "$OUT" "downloads the images"
+fresh
+printf ' app Pulling \n error: manifest unknown \n' >"$WORK/up_output"
+echo 1 >"$WORK/up_status"
+unattended
+check "  one that fails stops" "$STATUS" 1
+contains "  and shows why" "$OUT" "manifest unknown"
+rm -f "$WORK/up_output" "$WORK/up_status"
 echo "== install, unattended"
 fresh
 unattended
@@ -364,13 +377,19 @@ run -- config set "OPENROUTER_API_KEY=sk-argument-secret"
 check "name=value is refused" "$STATUS" 1
 lacks "without repeating it either" "$OUT" sk-argument-secret
 # shellcheck disable=SC2016
-NEW='n3w $key #1 it'\''s \d ${X}'
+NEW='n3w$key#1it'\''s\d${X}'
 run_stdin "$NEW" config set OPENROUTER_API_KEY --stdin
 check "from stdin it is set" "$STATUS" 0
 check "and arrives as typed" "$(compose_value OPENROUTER_API_KEY)" "$NEW"
 check "the other lines are kept" "$(grep -v '^OPENROUTER_API_KEY=' "$ENV_FILE")" \
   "$(grep -v '^OPENROUTER_API_KEY=' "$WORK/first.env")"
 check ".env stays private" "$(stat -c %a "$ENV_FILE")" 600
+# no key has a space: it is something else that was pasted
+run_stdin 'sudo tejente restart' config set OPENROUTER_API_KEY --stdin
+check "FL12 a key with a space inside is refused" "$STATUS:$(compose_value OPENROUTER_API_KEY)" "1:$NEW"
+contains "  saying why" "$OUT" "space"
+run_stdin "$(printf 'sk-or-a\tb')" config set OPENROUTER_API_KEY --stdin
+check "  a tab too" "$STATUS:$(compose_value OPENROUTER_API_KEY)" "1:$NEW"
 run_stdin "$(printf 'one\ntwo')" config set OPENROUTER_API_KEY --stdin
 check "a line break is refused" "$STATUS" 1
 run_stdin '' config set OPENROUTER_API_KEY --stdin
