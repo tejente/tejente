@@ -141,46 +141,60 @@ The server has no other way to your computer: while this command runs, you see `
 nightly backup arrives. Ctrl-C ends it. **A night without it, that backup fails.** It cannot ask for the passphrase of
 an SSH key: the key that `prepare` makes has none.
 
-**8. Destroy it, and rebuild it from its backup.**
+**8. Destroy it, and rebuild it from its backup.** If step 7 is still running, press Ctrl-C first. The test store has to
+be running: `tejente-fleet store start trial` if it is not.
 
 ```bash
 tejente-fleet destroy acme
 ```
 
-It makes a last backup, says that it `is in the store, opens and its checksums match`, and asks you to type `acme`.
-Now **turn the first server off** (two copies of one instance must never run at once). Install the second one, or the
-first one again from zero, then:
+It says `TEST STORE`, asks you to type `acme` (answer `y` first if it asks whether that is your server), then makes a
+last backup and says that it `is in the store, opens and its checksums match`. Now **turn the first server off** (two
+copies of one instance must never run at once). Install the second one, or the first one again from zero, then:
 
 ```bash
 tejente-fleet prepare user@192.168.1.51
 tejente-fleet create acme --from-backup latest
 ```
 
-Type `the old server is gone` when it asks, then the address and user of the new server and `localhost` as the domain.
+Type `the old server is gone` when it asks, then the address and user of the new server, and answer `y` to start.
 When it ends, `tejente-fleet open acme` shows what you made in step 5, with the same password.
 
-**9. Tidy up, or go on to a real store.**
+**9. Destroy the instance of the trial and remove the store.** When you do not want it any more (to keep it, see
+[From the test store to a real one](#from-the-test-store-to-a-real-one) instead):
 
 ```bash
-tejente-fleet store stop trial
-tejente-fleet store start trial
+tejente-fleet destroy acme
+```
+
+It asks you to type `acme`. Then, and only then:
+
+```bash
 tejente-fleet store remove trial
 ```
 
-`stop` keeps what the store holds and `start` takes it up again. `remove` says how many backups it holds, and which
-instances have no other copy, asks, and deletes the store. It touches nothing else of your Docker.
+It says how many backups the store holds and which instances have no other copy, asks, and deletes the store: **the
+backups in it are gone for good**. It touches nothing else of your Docker.
+
+To put the store aside without deleting anything, `tejente-fleet store stop trial` stops it and keeps what it holds,
+and `tejente-fleet store start trial` takes it up again.
 
 ### From the test store to a real one
 
-To keep an instance that you made while trying, give it a real [S3 destination](#s3-destinations) **before** removing
-the test one:
+To keep an instance that you made while trying, give it a real [S3 destination](#s3-destinations) and **see a backup
+of it there before you remove the test store**. In this order:
 
-1. `tejente-fleet init`, with the name of the account: answer `y` to add a destination, and give the real one.
-2. `tejente-fleet store remove trial`.
-3. `tejente-fleet create acme`, which schedules the nightly backups again, to the real one, and makes a first one.
-4. `tejente-fleet verify acme`.
+1. `tejente-fleet init`, with the name of the account: answer `y` to add a destination, and give the real one. Your
+   server does not send to it yet.
+2. `tejente-fleet create acme`, with the test store running: it schedules the nightly backups again, to both, and
+   makes a first one.
+3. `tejente-fleet verify acme`: the line of the real destination has to end with `every checksum matches`. **Do not go
+   on until it does.**
+4. `tejente-fleet store remove trial`: it says, for each instance, that the other destination holds its newest backup.
+   If it says that no other destination holds one, answer `n` and go back to step 2.
+5. `tejente-fleet create acme`: the server stops sending to the store that is gone.
 
-The backups made in the test store are not copied to the real one.
+The older backups of the test store are not copied to the real one.
 
 If something stops you: `the test store of the account trial is not running` means that step 2 has to be run again
 (after a restart of your computer, for example). `does not let the tunnel listen` means that the SSH of the server

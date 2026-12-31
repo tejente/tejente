@@ -262,6 +262,13 @@ that has one says `TEST STORE`.
   connection that makes the backup: nothing is left to close. The nightly backup needs `store start --keep-open`,
   which holds one to each server until it is stopped. No service is installed.
 
+- **Never a copy that is not there.** `store remove` asks each other destination, with the credential that reads,
+  what it holds of each instance that sends to the store; what none is known to hold is said to be lost. `create` of
+  such an instance schedules it again while a destination lacks its newest backup, as one added after, so that it is
+  held there before the store is removed. `backup` and `destroy` say `TEST STORE` too.
+- **Where the server listens** is read from it once the tunnel is open: an sshd with `GatewayPorts yes` takes every
+  address, and such a tunnel is closed.
+
 The check of `init` (a listing with the credential that reads) is for every destination, not only for this one.
 
 ## Rules that hold in every sprint
