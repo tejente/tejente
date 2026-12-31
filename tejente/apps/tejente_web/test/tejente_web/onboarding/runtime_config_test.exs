@@ -67,7 +67,7 @@ defmodule TejenteWeb.Onboarding.RuntimeConfigTest do
     if :ets.whereis(__MODULE__) == :undefined, do: :ets.new(__MODULE__, [:named_table, :public])
   end
 
-  test "FL7 a release at localhost takes the web from any port of localhost, and from no other host" do
+  test "FL14 a release at localhost takes the web from any port of localhost, and from no other host" do
     config = release(%{"TEJENTE_PUBLIC_URL" => "http://localhost"})
 
     assert takes?(config, :local_80, "http://localhost")
@@ -76,7 +76,7 @@ defmodule TejenteWeb.Onboarding.RuntimeConfigTest do
     refute takes?(config, :local_far, "http://localhost.example.com")
   end
 
-  test "FL7 a release with a domain refuses another port of it" do
+  test "FL14 a release with a domain refuses another port of it" do
     config = release(%{"TEJENTE_PUBLIC_URL" => "https://red.example.com"})
 
     assert takes?(config, :domain, "https://red.example.com")

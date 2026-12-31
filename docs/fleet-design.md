@@ -27,6 +27,9 @@ nothing from this command.
 | Command | What it does |
 |---|---|
 | `init` | Creates or opens a fleet folder and adds an account |
+| `prepare [--undo] [user@]host[:port]` | Gets a server of your own ready from its user and password; `--undo` takes the access back |
+| `open <name>` | Opens its web: the domain, or a tunnel when it is `localhost` |
+| `config <name> openrouter` | Changes its OpenRouter key, checked first, and restarts |
 | `create <name> [--from-backup latest\|<file>]` | Server, address, Tejente, nightly backups. Run again, it goes on from the step it reached |
 | `list` | Each instance with its address, version, health and last backup; after a failed one, the last good one too |
 | `ssh <name>` | Opens a session on its server |
@@ -90,9 +93,17 @@ before a server is touched. The installer says which version they are; a `tejent
 only its own.
 
 **SSH.** The configuration of the user and of the system is not read (`-F /dev/null`); their keys and agent are
-used, or only the key that `TEJENTE_FLEET_SSH_IDENTITY` names. A server is known by the name of its instance in
-`known_hosts`, whatever its address. There is no password login. What runs on a server is a script given on the
+used, or only the key that `TEJENTE_FLEET_SSH_IDENTITY` names, or the one that `prepare` remembered for that user
+and server. A server is known by the name of its instance in `known_hosts`, whatever its address. Only the one
+session of `prepare` (and of its `--undo`) may log in with a password, which `ssh` asks itself. What runs on a server is a script given on the
 input of `sh -s` (`sudo -n sh -s` for a user that is not root), secrets included.
+
+**Getting a server ready.** The host key is confirmed before anything is sent. One session with a terminal adds
+the key and, for a user that needs a password for `sudo`, the file of `sudoers` (checked with `visudo`, and taken
+back if the user cannot use `sudo` with it); `ssh` and `sudo` ask the passwords. The rest goes by the key: the
+checks of `install.sh`, the growth of `/` and the new host keys of a cloned server, each change after a yes. The key
+and which one a server takes belong to the computer (`~/.config/tejente-fleet/ssh`), not to the folder, which is
+shared. `create` offers the same when it cannot enter or has no `sudo`.
 
 **Whose server it is.** Before installing, `create` writes `/etc/tejente-fleet-instance` with the identifier of the
 fleet and the name of the instance. A server with Tejente and no such line, or with another, is not touched.
@@ -265,6 +276,9 @@ made by hand or by `update`.
 ## Known limits
 
 - The first SSH connection to a new droplet trusts the host key it is shown.
+- A server that `prepare` got ready lets the user run anything as root with no password, and the key has no
+  passphrase: whoever has the computer's key has the server, until `prepare --undo`.
+- `open` does not ask before it connects, like `list` and `ssh`.
 - A new fleet key would not open the states made with the old one: changing it needs the states encrypted again, which
   no command does yet.
 - A droplet made by hand with another name and no tag of the instance is not seen. A firewall is looked for by its

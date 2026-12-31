@@ -1,8 +1,20 @@
 # tejente-fleet: run several instances of Tejente
 
 `tejente-fleet` is a command for whoever runs more than one Tejente: a provider for its clients, or a company for
-itself. From your computer it creates a server, installs Tejente on it with nightly encrypted backups, lists your
-instances, and destroys or rebuilds one.
+itself. From your computer it creates a server, or gets one of yours ready, installs Tejente on it with nightly
+encrypted backups, lists your instances, and destroys or rebuilds one.
+
+With a server of your own just installed, after [installing the command](#install), this is all there is to type:
+
+```bash
+tejente-fleet init my-instances
+cd my-instances
+tejente-fleet prepare ubuntu@203.0.113.10
+tejente-fleet create acme
+tejente-fleet open acme
+```
+
+No command is typed on the server: [the first instance](#the-first-instance) says what each one does.
 
 To run a single instance you do not need it: see the [installation guide](../../docs/INSTALL.md). It is not a
 service that watches your instances, it has no web panel, it does not update Tejente for you and it does not
@@ -96,6 +108,48 @@ backups: nothing removes them from the store. **The only store tried is SeaweedF
 
 ## The first instance
 
+With an account of DigitalOcean, `create` makes the server: skip to it. With a server of your own, get it ready
+first.
+
+### prepare: a server of your own
+
+You need a Debian or Ubuntu server on amd64 or arm64, its address, and a user with its password that is root or
+may use `sudo`. In the fleet folder:
+
+```bash
+tejente-fleet prepare ubuntu@203.0.113.10
+```
+
+Without a user it is `root`; an SSH port other than 22 goes as `ubuntu@203.0.113.10:2222`. It:
+
+- shows the host key of the server and asks: compare it with the one on the server's console. Nothing is sent
+  before;
+- makes a key of SSH for your computer, once, in `~/.config/tejente-fleet/ssh` with mode 600 (or takes the one that
+  `TEJENTE_FLEET_SSH_IDENTITY` names), and adds its public half to `~/.ssh/authorized_keys` of that user;
+- for a user that is not root and needs a password for `sudo`, writes `/etc/sudoers.d/tejente-fleet`, checked with
+  `visudo` first, so that the user runs any command as root **with no password**. It says so and asks before.
+  **Whoever has the key of your computer then has the server.** The key has no passphrase, as each command opens
+  several connections; if you want one, name a key of your own and use an SSH agent;
+- checks what Tejente needs: the system, the architecture, 2 GB of memory, 10 GB of free disk, ports 80 and 443,
+  and systemd, and that no other Tejente is there;
+- with less than 10 GB free and space unassigned in the volume group of `/` (the installer of Ubuntu leaves half
+  of it), says how much and asks before growing `/`. Without LVM, or without free space, it only says so;
+- when the server has the host key of an instance of the folder, as a cloned virtual machine does, says so and
+  offers to make new host keys, which `create --from-backup` needs.
+
+The passwords of the server are typed to `ssh` and `sudo` themselves: `tejente-fleet` does not see them. Run it
+again after anything that stops it: it changes only what is missing. The choice of key is remembered by your
+computer, not by the folder: on another computer, run `prepare` there too.
+
+```bash
+tejente-fleet prepare --undo ubuntu@203.0.113.10
+```
+
+takes the key and the permission of `sudo` away from the server, and nothing else. It refuses while an instance of
+the folder uses that server.
+
+### create
+
 In the fleet folder:
 
 ```bash
@@ -103,7 +157,8 @@ tejente-fleet create acme
 ```
 
 It asks for the domain (by default `acme.` under the base domain of the account), the e-mail of the administrator,
-an [OpenRouter](https://openrouter.ai/keys) API key, and who runs each store (it warns when a store is of the same
+an [OpenRouter](https://openrouter.ai/keys) API key (its shape is checked, and OpenRouter is asked whether it
+works, which costs nothing: a key that does not is not taken), and who runs each store (it warns when a store is of the same
 provider as the server). For DigitalOcean it shows the price a month, read from the API, and what it will make, and
 asks before making it. Then it shows the host key of the server: compare it with the one in the console of the
 droplet (the first connection to a new droplet trusts what it is shown).
@@ -115,6 +170,17 @@ outside your computer and the server. The recovery key opens the backups of this
 Run the same command again after anything that stops it: it goes on from the step it reached. What may cost money
 is always said.
 
+### open: the web
+
+```bash
+tejente-fleet open acme
+```
+
+With a domain it says the address and opens it in your browser. With `localhost` as the domain (to try Tejente, or
+for a server with no public address) it opens a tunnel from a free port of `127.0.0.1` to the server, opens the
+browser there, says the address, and closes the tunnel at Ctrl-C. It needs no `sudo`. An instance installed by a
+release before this one only takes port 80: `open` says so and gives the command with `sudo`.
+
 ### A custom domain
 
 A domain under the base domain of the account gets its DNS record made. For any other, `create` shows the record to
@@ -123,14 +189,17 @@ the domain points to it. Certificate authorities limit how many certificates the
 
 ### A server of your own
 
-With an account of kind `server`, `create` asks for its address and user (root, or one that runs `sudo` without a
-password). A server that already has a Tejente that this folder did not install is not touched. It needs what
+With an account of kind `server`, `create` asks for its address and user (the ones given to `prepare`). When it
+cannot enter, or the user has no `sudo`, it offers to do what `prepare` does. A server that already has a Tejente
+that this folder did not install is not touched. It needs what
 [the installer needs](../README.md#install-on-a-server), and systemd for the nightly backups.
 
 ## Looking after instances
 
 ```bash
 tejente-fleet list
+tejente-fleet open acme
+tejente-fleet config acme openrouter
 tejente-fleet ssh acme
 tejente-fleet backup acme
 tejente-fleet backup acme --download ~/copies
@@ -140,6 +209,9 @@ tejente-fleet verify acme
 
 - `list` shows address, version, health and last backup of each instance; after a failed one, the last good one.
 - `ssh` opens a session on its server.
+- `config acme openrouter` changes the OpenRouter key: it asks for it hidden, checks it as `create` does, saves it
+  on the server with `tejente config set`, restarts Tejente (its web stops for some seconds) and says whether it is
+  healthy. A key that is not one, or that OpenRouter refuses, is not saved.
 - `backup` makes one now. `--download` brings it, still encrypted; with `--decrypt` the file holds the keys of the
   instance, gets mode 600 and is never written into the fleet folder or a Git work tree.
 - `verify` downloads the last backup of each destination, opens it and checks every part of it. It fails when a
@@ -270,6 +342,12 @@ offer Tejente to others. Read it before you run instances for clients.
 ## Known limits
 
 - The first SSH connection to a new droplet trusts the host key it is shown.
+- `prepare` leaves the user able to use `sudo` with no password while the instance is managed: `backup`, `destroy`
+  and a restore need it.
+- Like `list` and `ssh`, `open` does not ask before it connects: whoever can write the fleet folder can send it,
+  and the password you type there, somewhere else. Give write access only to who administers the instances.
+- `prepare` was tried with OpenSSH, `sudo` of Debian and stand-ins of LVM: not with `sudo-rs` of recent Ubuntu, nor
+  growing a real volume.
 - A change of an account (SSH addresses, size, SSH keys) does not reach instances already made: change it in the
   panel of DigitalOcean.
 - A new fleet key would not open the states made with the old one, and no command changes it.
