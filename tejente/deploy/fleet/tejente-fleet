@@ -67,7 +67,7 @@ GIT=""
 LOCKED=""
 LOCK_TOKEN=""
 RESCUE=""
-BILLING="" APP_STOPPED_THERE="" STILL_THERE=""
+BILLING="" CREATING="" APP_STOPPED_THERE="" STILL_THERE=""
 # of a backup: the identity that opens it; the file that is being written for the user; of a restore: whether the
 # record is one of a restore, what a failing run says of the instance, and the states copied from the archive
 IDENTITY="" PARTIAL="" RESTORING_INSTANCE="" UNUSABLE="" COPIED_STATES="" CLOUD_RECORD=""
@@ -88,12 +88,24 @@ die() {
   printf 'tejente-fleet: %s\n' "$*" >&2
   exit 1
 }
-# What a run that ends badly says once something of the instance BILLING may exist in the provider
+# What a run that ends badly says once something of the instance BILLING may exist in the provider. That of a
+# `create` (CREATING) says first how to go on; a restore that did not end goes on from its backup
 billing_advice() {
   [ -n "$BILLING" ] || return 0
-  warn "what was made in DigitalOcean for $BILLING may still be there, and costs money until it is removed: the
+  b_first="" b_go=" ('tejente-fleet create $BILLING' goes on where it can)"
+  if [ -n "$CREATING" ]; then
+    b_again="tejente-fleet create $BILLING"
+    [ -z "${FROM:-}" ] || [ "$(jq -r '.restore // ""' "instances/$BILLING/instance.json" 2>/dev/null)" = restored ] || {
+      squote "$FROM"
+      [ "$FROM" != latest ] || QUOTED=latest
+      b_again="$b_again --from-backup $QUOTED"
+    }
+    b_first="'$b_again' goes on from where this stopped, where it can.
+Until it is removed, " b_go=""
+  fi
+  warn "${b_first}what was made in DigitalOcean for $BILLING may still be there, and costs money until it is removed: the
 droplet $BILLING, its reserved IP (paid when it is on no droplet) and the firewall tejente-$BILLING.
-'tejente-fleet destroy $BILLING' removes them ('tejente-fleet create $BILLING' goes on where it can). Look in the
+'tejente-fleet destroy $BILLING' removes them$b_go. Look in the
 panel: Droplets, Networking > Reserved IPs, Networking > Firewalls"
 }
 # What a restore that did not end says
@@ -436,7 +448,7 @@ ask_valid() {
     [ -n "$REPLY" ] || [ -z "${4:-}" ] || return 0
     why="$("$3" "$REPLY")"
     [ -n "$why" ] || return 0
-    [ -t 0 ] || die "$1: $why: nothing was changed"
+    [ -t 0 ] || die "$1: $why$(kept ": nothing was changed")"
     warn "$why"
   done
 }
@@ -2303,6 +2315,12 @@ install_script() {
     set_line TEJENTE_ADMIN_PASSWORD "$PASSWORD"
     set_line OPENROUTER_API_KEY "$OPENROUTER"
     printf '%s\n' 'export TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD OPENROUTER_API_KEY'
+    # with a key, or not at all: `tejente install` writes them in the first .env
+    if [ -n "$RESEND" ]; then
+      set_line RESEND_API_KEY "$RESEND"
+      set_line TEJENTE_MAIL_FROM "$MAIL_FROM"
+      printf '%s\n' 'export RESEND_API_KEY TEJENTE_MAIL_FROM'
+    fi
   fi
   printf '%s\n' 'sh "$dir/install.sh" --unattended --from "$dir" </dev/null'
   script_end
@@ -2961,6 +2979,25 @@ wait_for_ssh() {
   done
 }
 
+# The key that `prepare` makes, when the account puts its public half in its droplets: it is the one used with
+# this server, and remembered for it. TEJENTE_FLEET_SSH_IDENTITY wins, and no key is made here
+use_own_key() { # <whether this run made the droplet>
+  [ -z "${TEJENTE_FLEET_SSH_IDENTITY:-}" ] || return 0
+  key_directory
+  MY_KEY="$KEY_DIR/id_ed25519"
+  [ -f "$MY_KEY" ] && [ -f "$MY_KEY.pub" ] || return 0
+  k_mine="$(awk 'NR == 1 { print $1 " " $2 }' "$MY_KEY.pub")"
+  account_value '.ssh_keys[]' | awk '{ print $1 " " $2 }' | grep -qxF -- "$k_mine" || return 0
+  # a droplet made before may have other keys than the account has now: kept only when it enters
+  if [ -z "$1" ]; then
+    FORCED_KEY="$MY_KEY"
+    probe_key
+    FORCED_KEY=""
+    [ -n "$ENTERS" ] || return 0
+  fi
+  remember_key
+}
+
 # The server of an instance of an account of DigitalOcean, from nothing to the step `host`: droplet, reserved
 # IP, firewall and DNS record, and the host key that the new server shows. False when the user says no
 droplet_instance() {
@@ -2987,7 +3024,7 @@ droplet_instance() {
   { [ -z "$(size_problem "$SIZE")" ] && [ -z "$(region_problem "$REGION")" ]; } ||
     die "the account $account does not hold a region and a size: set them with 'tejente-fleet init'"
   [ "$DOMAIN" != localhost ] || die "a droplet needs a domain: nothing was changed"
-  [ -n "$RESTORING_INSTANCE" ] || ask_openrouter
+  [ -n "$RESTORING_INSTANCE" ] || ask_keys
   same_provider_warning digitalocean
   missing_destination_credentials
   public_address
@@ -3032,6 +3069,7 @@ cut may have left one of them: see Networking > Reserved IPs"
 $name, on the account $account:
   address         $PUBLIC_URL
   administrator   $EMAIL
+  mail            $(if [ -n "$RESTORING_INSTANCE" ]; then say "that of the backup"; else mail_summary; fi)
   version         $RELEASE_VERSION
   backups         $DESTINATIONS destination(s), every night (with none, there are NO backups)
   SSH from        $(account_value 'if (.ssh_from // []) == [] then "any address, with a key only" else .ssh_from | join(" ") end')
@@ -3069,6 +3107,9 @@ $(plan_changes)"
   else
     reached server domain "$DOMAIN" admin_email "$EMAIL" size "$SIZE" region "$REGION" cloud_account "$CLOUD_ACCOUNT"
   fi
+  # before the plan of the DNS takes the place of this one
+  MADE=""
+  ! plan_does create digitalocean_droplet || MADE=yes
   if plan_does create || plan_does update; then
     BILLING="$name"
     register_keys
@@ -3085,6 +3126,7 @@ $(plan_changes)"
   SERVER_KEYS="$SCRATCH/known_hosts.$name"
   wait_for_ssh
   confirm_host_key "$SERVER_KEYS"
+  use_own_key "$MADE"
   look_at_server new
   new_file "instances/$name/known_hosts" <"$SERVER_KEYS"
   mv -f "instances/$name/known_hosts.new" "instances/$name/known_hosts"
@@ -4417,8 +4459,109 @@ openrouter_script() {
     '"$B/tejente" restart </dev/null || exit 4'
   script_end
 }
+# what the .env of a server says of mail, as `tejente config show` tells it, which hides the keys
+# shellcheck disable=SC2016  # the text of a script of the server
+mail_state_script() {
+  owned_script_start mail-state
+  printf '%s\n' \
+    'shown="$("$B/tejente" config show </dev/null)" || exit 3' \
+    'for pair in "smtp:TEJENTE_SMTP_[A-Z]*" resend:RESEND_API_KEY from:TEJENTE_MAIL_FROM; do' \
+    '  if printf "%s\n" "$shown" | grep -q "^${pair#*:}=."; then echo "${pair%%:*}=yes"; fi' \
+    'done' \
+    'echo end=yes'
+  script_end
+}
+# Both values or neither: with a copy of .env that goes back when the second is not taken. The order leaves at no
+# moment a key with no sender, with which the application would not start. Nothing ends it between the two, not a
+# lost connection either, and what `tejente` says is kept until then, so that no write to it does
+# shellcheck disable=SC2016  # the text of a script of the server
+mail_script() {
+  owned_script_start mail
+  if [ -n "$RESEND" ]; then
+    set_line key "$RESEND"
+    set_line from "$MAIL_FROM"
+    printf '%s\n' 'change() {' \
+      '  printf "%s\n" "$from" | "$B/tejente" config set TEJENTE_MAIL_FROM --stdin &&' \
+      '    printf "%s\n" "$key" | "$B/tejente" config set RESEND_API_KEY --stdin' '}'
+  else
+    printf '%s\n' 'change() {' \
+      '  "$B/tejente" config set RESEND_API_KEY --clear </dev/null &&' \
+      '    "$B/tejente" config set TEJENTE_MAIL_FROM --clear </dev/null' '}'
+  fi
+  printf '%s\n' \
+    'trap "" HUP INT TERM QUIT PIPE' \
+    'cp -p "$H/.env" "$H/.env.before-mail" || exit 3' \
+    'if said="$(change 2>&1)"; then' \
+    '  rm -f "$H/.env.before-mail"' \
+    'else' \
+    '  mv -f "$H/.env.before-mail" "$H/.env"' \
+    '  printf "%s\n" "$said" >&2' \
+    '  exit 3' \
+    'fi' \
+    'printf "%s\n" "$said" | grep "^Mail is configured" || :' \
+    '"$B/tejente" restart </dev/null || exit 4'
+  script_end
+}
+config_openrouter() {
+  ask_openrouter
+  say "Saving the key and restarting Tejente: its web stops for some seconds..."
+  c_status=0
+  remote_shown root openrouter_script </dev/null || c_status=$?
+  OPENROUTER=""
+  case "$c_status" in
+    0) say "$name has its new OpenRouter key, and is healthy." ;;
+    4) die "$name: the new key is saved and Tejente did not get healthy: see 'tejente-fleet ssh $name', and there
+'sudo tejente logs app'" ;;
+    *) config_failed ;;
+  esac
+}
+config_failed() {
+  if host_key_changed; then die "$name: $(changed_key_advice)"; fi
+  die "$name: that did not end: what it says is above. 'tejente-fleet list' says how it is"
+}
+config_resend() { # [--clear]
+  found="$(remote root mail_state_script </dev/null)" || config_failed
+  said "$found" end
+  [ "$SAID" = yes ] || config_failed
+  said "$found" smtp
+  [ "$SAID" != yes ] || die "$name sends its mail through an SMTP server, set on it: nothing was changed. To use
+Resend, clear first the TEJENTE_SMTP_ variables on it: 'tejente-fleet ssh $name', and there
+'sudo tejente config set NAME --clear'"
+  RESEND="" MAIL_FROM=""
+  if [ -n "${1:-}" ]; then
+    said "$found" resend
+    c_resend="$SAID"
+    said "$found" from
+    if [ "$c_resend$SAID" = "" ]; then
+      say "$name has no mail of Resend: nothing was changed."
+      return 0
+    fi
+    say "$NO_MAIL"
+    ask "Take the mail of $name away? (y/N)"
+    case "$REPLY" in y | Y | yes) ;; *) say "Nothing was changed." && return 0 ;; esac
+  else
+    while :; do
+      ask_valid "Resend API key of $name (https://resend.com/api-keys)" hidden required_resend_key_problem
+      RESEND="$REPLY"
+      ! resend_accepted || break
+    done
+    ask_sender
+  fi
+  say "Saving the mail and restarting Tejente: its web stops for some seconds..."
+  c_status=0
+  remote_shown root mail_script </dev/null || c_status=$?
+  case "$c_status:$RESEND" in
+    0:) say "$name has no mail now, and is healthy." ;;
+    0:*) say "$name has its mail by Resend, from $MAIL_FROM, and is healthy." ;;
+    4:*) die "$name: the change is saved and Tejente did not get healthy: see 'tejente-fleet ssh $name', and there
+'sudo tejente logs app'" ;;
+    *) config_failed ;;
+  esac
+  RESEND=""
+}
 command_config() {
-  { [ $# -eq 2 ] && [ "$2" = openrouter ]; } || die "usage: tejente-fleet config <name> openrouter"
+  c_usage="usage: tejente-fleet config <name> openrouter, or config <name> resend [--clear]"
+  case "$#:${2:-}:${3:-}" in 2:openrouter: | 2:resend: | 3:resend:--clear) ;; *) die "$c_usage" ;; esac
   name="$1"
   valid_name "$name" || die "$(name_problem "$name")"
   open_fleet
@@ -4431,20 +4574,7 @@ command_config() {
   server_of_record "$name" || die "$name has no server: 'tejente-fleet create $name'"
   confirm_server
   claim
-  ask_openrouter
-  say "Saving the key and restarting Tejente: its web stops for some seconds..."
-  c_status=0
-  remote_shown root openrouter_script </dev/null || c_status=$?
-  OPENROUTER=""
-  case "$c_status" in
-    0) say "$name has its new OpenRouter key, and is healthy." ;;
-    4) die "$name: the new key is saved and Tejente did not get healthy: see 'tejente-fleet ssh $name', and there
-'sudo tejente logs app'" ;;
-    *)
-      if host_key_changed; then die "$name: $(changed_key_advice)"; fi
-      die "$name: that did not end: what it says is above. 'tejente-fleet list' says how it is"
-      ;;
-  esac
+  if [ "$2" = openrouter ]; then config_openrouter; else config_resend "${3:-}"; fi
 }
 
 # ── create ──────────────────────────────────────────────────────────────────────────────────────
@@ -4581,6 +4711,139 @@ ask_openrouter() {
   done
 }
 
+ask_keys() {
+  ask_openrouter
+  ask_mail
+}
+
+# ── The mail of an instance, by Resend ──────────────────────────────────────────────────────────
+
+NO_MAIL="No mail: invitations show a link to copy, and a lost password cannot be recovered by e-mail."
+
+resend_key_problem() { # empty is no mail
+  case "$1" in
+    '') ;;
+    *[!A-Za-z0-9_-]*) say "it has a space or a character that no key has: something else may have been pasted" ;;
+    re_?*) ;;
+    *) say "it is not a key of Resend, which starts with re_" ;;
+  esac
+}
+required_resend_key_problem() {
+  if [ -z "$1" ]; then say "it is required"; else resend_key_problem "$1"; fi
+}
+# The rule of the application (TejenteWeb.Mail and `tejente`): an address, or a name and the address between <
+# and >. Nothing that would not stay in its line of .env
+sender_problem() {
+  s_address="$1" s_why="it is address@domain or Name <address@domain>"
+  case "$1" in
+    '') say "it is required: $s_why" && return 0 ;;
+    ' '* | *' ' | *[[:cntrl:]]* | *\\*) say "$s_why" && return 0 ;;
+    *'<'*'>') s_address="${1##*<}" && s_address="${s_address%>}" ;;
+  esac
+  case "$s_address" in *@*@* | @* | *@) say "$s_why" && return 0 ;; *@*) ;; *) say "$s_why" && return 0 ;; esac
+  if [ "${#s_address}" -gt 254 ] ||
+    [ -n "$(printf '%s' "${s_address%@*}" | LC_ALL=C tr -d "A-Za-z0-9.!#\$%&'*+/=?^_\`{|}~-")" ]; then
+    say "$s_why"
+  else
+    case "${s_address#*@}" in *[!A-Za-z0-9.-]*) say "$s_why" ;; esac
+  fi
+}
+# The address of Resend. Only the tests change it, to a port of this computer
+resend_address() { # sets RS_API and RS_PROTO
+  RS_API=https://api.resend.com RS_PROTO=https
+  case "${TEJENTE_FLEET_RESEND_API:-}" in
+    '') return 0 ;;
+    http://127.0.0.1:*)
+      case "${TEJENTE_FLEET_RESEND_API#http://127.0.0.1:}" in
+        '' | *[!0-9]*) ;;
+        *)
+          RS_API="$TEJENTE_FLEET_RESEND_API" RS_PROTO=http
+          return 0
+          ;;
+      esac
+      ;;
+  esac
+  die "TEJENTE_FLEET_RESEND_API is only for the tests, as http://127.0.0.1:<port>$(kept ": nothing was changed")"
+}
+# Asks Resend for the domains of the key, which sends nothing. Sets RS_ANSWER: ok, sending (a key that may only
+# send, which may not ask for them), refused or none; and RS_DOMAINS, the list. Only the codes that Resend
+# documents refuse a key (https://resend.com/docs/api-reference/errors). The key goes to curl by its input
+ask_about_resend() {
+  resend_address
+  a_said="$(printf 'url = "%s/domains?limit=100"\nheader = "Authorization: Bearer %s"\n' "$RS_API" "$RESEND" |
+    curl -q --config - --proto "=$RS_PROTO" -s -w '\n%{http_code}' --connect-timeout 10 --max-time 20 \
+      --max-filesize 262144)" || a_said="${NEWLINE}000"
+  a_code="${a_said##*"$NEWLINE"}"
+  RS_DOMAINS="${a_said%"$NEWLINE"*}"
+  a_error="$(printf '%s' "$RS_DOMAINS" |
+    jq -r '"\(.name // "") \(.message // "" | ascii_downcase)"' 2>/dev/null)" || a_error=""
+  RS_ANSWER=none
+  case "$a_code $a_error" in
+    "200 "*)
+      ! printf '%s' "$RS_DOMAINS" | jq -e '.data | type == "array"' >/dev/null 2>&1 || RS_ANSWER=ok
+      ;;
+    "401 restricted_api_key "*) RS_ANSWER=sending ;;
+    "403 restricted_api_key "* | "403 suspended_api_key "*) RS_ANSWER=refused ;;
+    "400 validation_error "*"api key is invalid"* | "401 validation_error "*"api key is invalid"*) RS_ANSWER=refused ;;
+  esac
+}
+# whether RESEND may be saved: false to ask for it again
+resend_accepted() {
+  ask_about_resend
+  case "$RS_ANSWER" in
+    ok) return 0 ;;
+    sending)
+      say "That key may only send: whether the domain of the sender is verified cannot be asked with it."
+      return 0
+      ;;
+    refused)
+      [ -t 0 ] || die "Resend refused that key: it is not saved$(kept ", and nothing was changed")"
+      warn "Resend refused that key"
+      return 1
+      ;;
+  esac
+  warn "Resend did not answer whether that key works (status $a_code)"
+  ask "Go on with it unchecked? (y/N)"
+  case "$REPLY" in y | Y | yes) return 0 ;; esac
+  die "the key was not checked, and is not saved$(kept ": nothing was changed")"
+}
+# whether Resend listed its domains and that of MAIL_FROM is not among the verified ones: sets DOMAIN_OF_SENDER
+sender_not_verified() {
+  [ "$RS_ANSWER" = ok ] || return 1
+  DOMAIN_OF_SENDER="${MAIL_FROM##*@}"
+  DOMAIN_OF_SENDER="$(printf '%s' "${DOMAIN_OF_SENDER%>}" | tr '[:upper:]' '[:lower:]')"
+  # with more domains than were listed, one that is not there is not told
+  d_status="$(printf '%s' "$RS_DOMAINS" | jq -r --arg domain "$DOMAIN_OF_SENDER" '. as $list
+    | [$list.data[] | select((.name // "" | ascii_downcase) == $domain) | .status]
+    | .[0] // (if $list.has_more then "unknown" else "absent" end)' 2>/dev/null)" || return 1
+  case "$d_status" in verified | partially_verified | unknown) return 1 ;; esac
+}
+ask_sender() { # sets MAIL_FROM
+  while :; do
+    ask_valid "Sender of its e-mails, of a domain verified in Resend (Tejente <red@your-domain>)" "" sender_problem
+    MAIL_FROM="$REPLY"
+    sender_not_verified || return 0
+    warn "Resend says that the domain $DOMAIN_OF_SENDER is not verified: nothing sent from it arrives until it is"
+    ask "Go on with it? (y/N)"
+    case "$REPLY" in y | Y | yes) return 0 ;; esac
+  done
+}
+# the optional mail of a new instance: sets RESEND and MAIL_FROM, both empty for none
+ask_mail() {
+  while :; do
+    ask_valid "Resend API key, for the mail of this instance (https://resend.com/api-keys; empty for none)" \
+      hidden resend_key_problem
+    RESEND="$REPLY"
+    if [ -z "$RESEND" ]; then
+      say "$NO_MAIL 'tejente-fleet config $name resend' sets it later."
+      return 0
+    fi
+    ! resend_accepted || break
+  done
+  ask_sender
+}
+mail_summary() { if [ -n "$RESEND" ]; then say "Resend, from $MAIL_FROM"; else say none; fi; }
+
 same_provider_warning() { # [provider of the server, when known]
   [ "$DESTINATIONS" -gt 0 ] || return 0
   # a test store is of this computer: there is nothing to compare it with
@@ -4643,7 +4906,7 @@ ask_new_instance() {
   ask_valid "User of SSH (empty for root)" "" user_problem
   SSH_USER="${REPLY:-root}"
   ask_domain_and_email
-  ask_openrouter
+  ask_keys
   same_provider_warning
   missing_destination_credentials
   public_address
@@ -4652,6 +4915,7 @@ $name, on the account $account:
   server          $SSH_USER@$ADDRESS
   address         $PUBLIC_URL
   administrator   $EMAIL
+  mail            $(mail_summary)
   version         $RELEASE_VERSION
   backups         $DESTINATIONS destination(s), every night (with none, there are NO backups)
 Its firewall must let in SSH, 80/tcp, 443/tcp and 443/udp. Docker is installed on it if it is missing."
@@ -4757,9 +5021,15 @@ Store these outside this computer and that server, such as in a password manager
 
 The recovery key opens the backups of $name: without it, or the fleet key and this folder, they are lost."
   password="" IDENTITY="" found=""
-  ask "Are they stored? (yes)"
-  [ "$REPLY" = yes ] ||
-    die "$name: not recorded as stored. 'tejente-fleet create $name' shows them again and goes on"
+  # any answer but `yes` asks again: only the end of the input, or Ctrl-C, leaves this with nothing recorded
+  while :; do
+    printf 'Are they stored? (yes): ' >&2
+    REPLY=""
+    IFS= read -r REPLY || [ -n "$REPLY" ] ||
+      die "$name: not recorded as stored. 'tejente-fleet create $name' shows them again and goes on"
+    [ "${REPLY%"$CR"}" != yes ] || return 0
+    say "Type yes once they are stored (Ctrl-C ends, and they are shown again by the next run)." >&2
+  done
 }
 
 command_create() {
@@ -4768,6 +5038,7 @@ command_create() {
   name="$1" FROM="${3:-}"
   valid_name "$name" || die "$(name_problem "$name")"
   case "$FROM" in '' | latest | /*) ;; *) FROM="$START/$FROM" ;; esac
+  CREATING=yes
   open_fleet
   check_states
   # what another computer did comes first. With records that a run left uncommitted, the lock says what to do
@@ -4801,7 +5072,7 @@ command_create() {
   else
     lock_instance "$name" create new
   fi
-  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE="" MOVED="" STEP_NAME="" ACCOUNT_TYPE=""
+  OPENROUTER="" RESEND="" MAIL_FROM="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE="" MOVED="" STEP_NAME="" ACCOUNT_TYPE=""
   RESTORE=""
   [ ! -f "instances/$name/instance.json" ] || RESTORE="$(jq -r '.restore // ""' "instances/$name/instance.json")"
   if [ -n "$FROM" ] || [ "$RESTORE" = restored ]; then
@@ -4885,7 +5156,7 @@ command_create() {
 
   if before_step install; then
     look_at_server
-    [ -n "$ENV_THERE" ] || [ -n "$OPENROUTER" ] || ask_openrouter
+    [ -n "$ENV_THERE" ] || [ -n "$OPENROUTER" ] || ask_keys
   fi
   if before_step domain; then
     [ "$DOMAIN" = localhost ] || wait_for_domain
@@ -4896,7 +5167,7 @@ command_create() {
     [ -n "$ENV_THERE" ] || PASSWORD="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
     [ -n "$ENV_THERE" ] || [ "${#PASSWORD}" -eq 32 ] || die "could not generate a password"
     remote_shown root install_script </dev/null || server_failed "the installation"
-    PASSWORD="" OPENROUTER=""
+    PASSWORD="" OPENROUTER="" RESEND=""
     reached install version "$RELEASE_VERSION"
   fi
   if before_step recovery; then
@@ -6839,6 +7110,8 @@ tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
   tejente-fleet open <name>       open its web in the browser; on localhost, through a tunnel until Ctrl-C
   tejente-fleet config <name> openrouter
                                   change the OpenRouter key of an instance, checked first
+  tejente-fleet config <name> resend [--clear]
+                                  set or change its mail by Resend, key and sender; --clear takes it away
   tejente-fleet store start|stop|remove [--keep-open] [account]
                                   a test store on this computer, in Docker, to try backups with no store hired.
                                   start makes it and adds it to an account, or starts it again; with --keep-open it

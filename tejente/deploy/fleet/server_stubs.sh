@@ -216,6 +216,8 @@ if [ ! -f "$TEJENTE_HOME/.env" ]; then
     printf "%s='%s'\n" TEJENTE_ADMIN_EMAIL "$TEJENTE_ADMIN_EMAIL"
     printf "%s='%s'\n" TEJENTE_ADMIN_PASSWORD "$TEJENTE_ADMIN_PASSWORD"
     printf "%s='%s'\n" OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
+    [ -z "${RESEND_API_KEY:-}" ] || printf "%s='%s'\n" RESEND_API_KEY "$RESEND_API_KEY"
+    [ -z "${TEJENTE_MAIL_FROM:-}" ] || printf "%s='%s'\n" TEJENTE_MAIL_FROM "$TEJENTE_MAIL_FROM"
     printf 'SECRET_KEY_BASE=%s\n' "$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
   } >"$TEJENTE_HOME/.env"
   cp "$TEJENTE_HOME/.env" "$SERVER/state/first_env"
@@ -320,6 +322,14 @@ case "$*" in
     mv "$TEJENTE_HOME/.env.new" "$TEJENTE_HOME/.env"
     echo "OPENROUTER_API_KEY is set."
     ;;
+  "config show" | "config set RESEND_API_KEY "* | "config set TEJENTE_MAIL_FROM "*)
+    if [ "$*" = "config set RESEND_API_KEY --stdin" ] && [ -f "$SERVER/state/fail_mail_key" ]; then
+      cat >/dev/null
+      echo "tejente: it fails here" >&2
+      exit 1
+    fi
+    exec sh "$SERVER/state/tejente.real" "$@"
+    ;;
   stop)
     [ ! -f "$SERVER/state/fail_stop" ] || { echo "tejente: cannot stop" >&2; exit 1; }
     touch "$SERVER/state/stopped"
@@ -343,6 +353,7 @@ new_server() {
   echo "$S" >"$HOSTS/${host}_$port"
   ssh-keygen -q -t ed25519 -N '' -C '' -f "$S/state/hostkey"
   echo "$WORK/age/age" >"$S/state/age"
+  cp "$FLEET_DIR/../tejente" "$S/state/tejente.real"
   echo "$host" >"$S/state/ips"
   : >"$S/argv"
   cat >"$S/bin/id" <<'STUB'

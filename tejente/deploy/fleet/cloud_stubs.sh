@@ -469,9 +469,9 @@ new_droplet_server() { # <name of the stand-in> <domain>: the server that the re
   echo "$IP" >"$S/state/dns4_$2"
   echo "$S" >"$CLOUD/store_of"
 }
-# the answers of a first `create`: domain, e-mail, key, who stores, create it, host key, stored
+# the answers of a first `create`: domain, e-mail, key, no mail, who stores, create it, host key, stored
 droplet_answers() { # <domain>
-  printf '%s\n' "$1" "$EMAIL" "$OR_KEY" backblaze y y yes
+  printf '%s\n' "$1" "$EMAIL" "$OR_KEY" '' backblaze y y yes
 }
 # many <directory of $CLOUD>: how many there are
 many() { find "$CLOUD/$1" -type f | wc -l | tr -d ' '; }

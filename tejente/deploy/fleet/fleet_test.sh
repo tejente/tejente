@@ -61,7 +61,7 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
     shell_names+=("$shell")
   done
   # store first: it waits more than it computes, and started last it would end the run by itself
-  for part in store safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore prepare open; do
+  for part in store safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore prepare open mail; do
     for i in "${!shells[@]}"; do
       while [ "$(jobs -rp | wc -l)" -ge "$jobs_at_once" ]; do sleep 0.2; done
       SHELL_UNDER_TEST="${shells[i]}" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
@@ -108,11 +108,30 @@ for tool in git jq ssh gzip unzip shasum od mkfifo; do shim "$BIN" "$tool"; done
 cat >"$WORK/openrouter" <<STUB
 #!/bin/sh
 config="\$(cat)"
+case "\$config" in *'/domains?limit='*) printf '%s\n' "\$config" | sh "$WORK/resend"; exit \$? ;; esac
 printf '%s\n' "\$config" | sed -n 's/^url = "\(.*\)"\$/\1/p' >>"$WORK/openrouter_asked"
 [ ! -f "$WORK/openrouter_down" ] || { printf 000; exit 7; }
 case "\$config" in *refused*) printf 401 ;; *forbidden*) printf 403 ;; *) printf 200 ;; esac
 STUB
 chmod +x "$WORK/openrouter"
+
+# Resend: the list of domains, as its documentation answers each key. What a key holds chooses the answer, and
+# <work>/resend_down is no answer. No test reaches the real one
+cat >"$WORK/resend" <<STUB
+config="\$(cat)"
+printf '%s\n' "\$config" | sed -n 's/^url = "\(.*\)"\$/\1/p' >>"$WORK/resend_asked"
+[ ! -f "$WORK/resend_down" ] || { printf '\n000'; exit 7; }
+error() { printf '{"statusCode":%s,"name":"%s","message":"%s"}\n%s' "\$1" "\$2" "\$3" "\$1"; }
+case "\$config" in
+  *re_refused*) error 400 validation_error 'API key is invalid' ;;
+  *re_inactive*) error 403 restricted_api_key 'API key is not active.' ;;
+  *re_suspended*) error 403 suspended_api_key 'API key is suspended.' ;;
+  *re_sendonly*) error 401 restricted_api_key 'This API key is restricted to only send emails.' ;;
+  *re_forbidden*) printf '<html>blocked</html>\n403' ;;
+  *re_limited*) error 429 rate_limit_exceeded 'Too many requests.' ;;
+  *) printf '%s\n200' '{"object":"list","has_more":false,"data":[{"name":"Example.org","status":"verified"},{"name":"pending.example.org","status":"pending"}]}' ;;
+esac
+STUB
 
 mkdir "$WORK/serve"
 cp "$FLEET_TEST_ARCHIVES/$HOST_ARCHIVE" "$WORK/serve/"
@@ -1597,7 +1616,7 @@ fi
 
 # ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
 
-case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | rebuild | droplet | real | prepare | open | store)
+case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | rebuild | droplet | real | prepare | open | store | mail)
 # shellcheck source-path=SCRIPTDIR source=server_stubs.sh
 . "$FLEET_DIR/server_stubs.sh"
 mkdir "$WORK/age"
@@ -1626,10 +1645,10 @@ new_fleet_of_servers() { # <computer>: F its folder and FB its remote
 answers() { # <address> <user> <domain> [more]...
   local address="$1" user="$2" domain="$3"
   shift 3
-  printf '%s\n' "$address" "$user" "$domain" "$EMAIL" "$OR_KEY" hetzner backblaze y y "$@"
+  printf '%s\n' "$address" "$user" "$domain" "$EMAIL" "$OR_KEY" '' hetzner backblaze y y "$@"
 }
 # of a later one: yes to the server shown, the key when nothing is installed yet, then whatever follows
-resume() { printf '%s\n' y "$OR_KEY" "$@"; }
+resume() { printf '%s\n' y "$OR_KEY" '' "$@"; }
 do_create() { # <name> <input>
   run c "$F" "$2
 ." create "$1"
@@ -1718,12 +1737,12 @@ do_create blog "$(answers 192.0.2.11:2222 '' acme.example.net)"
 check "cut at the domain: the host is recorded" "$STATUS:$(field_of blog step):$(field_of blog ssh_user)" 1:host:root
 rm "$S/state/cut_domain"
 echo half >"$S/state/cut_install"
-do_create blog "$(resume)"
+do_create blog "$(resume)"$'\n'
 check "cut while the files travel: nothing of them ran" \
   "$STATUS:$(field_of blog step):$([ -e "$S/opt/.env" ] || echo none):$(left_on_server "$S")" 1:domain:none:
 rm "$S/state/cut_install"
 touch "$S/state/fail_start"
-do_create blog "$(resume)"
+do_create blog "$(resume)"$'\n'
 check "the services do not get healthy: it stops at the installation" "$STATUS:$(field_of blog step)" 1:domain
 env_two="$(sha256sum "$S/opt/.env" | cut -c1-64)"
 rm "$S/state/fail_start"
@@ -1800,13 +1819,13 @@ do_create byhand "$(resume yes)"
 check "installed by hand after a create that failed: it is not taken as ours" \
   "$STATUS:$([ "$(server_snapshot "$S")" = "$before" ] && echo same)" 1:same
 new_server refused 192.0.2.17
-do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" hetzner backblaze y n)"
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" '' hetzner backblaze y n)"
 check "a host key that is not confirmed" "$STATUS:$([ -e "$F/instances/refused" ] || echo none):$([ -e "$S/state/phases" ] || echo none)" 1:none:none
-do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" hetzner backblaze n)"
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" '' hetzner backblaze n)"
 check "a no before starting" "$STATUS:$([ -e "$F/instances/refused" ] || echo none)" 0:none
-do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" hetzner '' n)"
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" '' hetzner '' n)"
 contains "not saying who stores the copies is warned" "$OUT" "warning"
-do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" Hetzner hetzner n)"
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" '' Hetzner hetzner n)"
 contains "and so is the same provider for both" "$OUT" "same provider"
 for bad in '-oProxyCommand=x' 'a b' 'h:notaport' 'h;x'; do
   do_create refused "$bad"
@@ -2027,7 +2046,7 @@ new_server alone 192.0.2.26
 ALONE="$S"
 touch "$S/state/systemd"
 echo 192.0.2.26 >"$S/state/dns4_alone.example.org"
-e_create alone "$(printf '%s\n' 192.0.2.26 root '' "$EMAIL" "$OR_KEY" y y yes)"
+e_create alone "$(printf '%s\n' 192.0.2.26 root '' "$EMAIL" "$OR_KEY" '' y y yes)"
 check "create ends without backups" "$STATUS:$(field_of alone step):$([ -e "$S/opt/backup.conf" ] || echo none)" \
   0:done:none
 contains "  saying so" "$OUT" "has NO backups"
@@ -2036,7 +2055,7 @@ new_server hand 192.0.2.27
 HAND="$S"
 touch "$S/state/systemd"
 echo 192.0.2.27 >"$S/state/dns4_hand.example.org"
-e_create hand "$(printf '%s\n' 192.0.2.27 root '' "$EMAIL" "$OR_KEY" y y yes)"
+e_create hand "$(printf '%s\n' 192.0.2.27 root '' "$EMAIL" "$OR_KEY" '' y y yes)"
 e_create alone ''
 contains "with still no destination there is nothing to do" "$OUT" "nothing to do"
 run e "$F" "$(printf '%s\n' own '' n y backups https://s3.example.org '' '' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" \
@@ -2111,7 +2130,7 @@ check "FL7 run again, it changes nothing" \
   "$STATUS:$(sha256sum "$ONE/.ssh/authorized_keys" "$ONE/etc/sudoers.d/tejente-fleet"):$(passwords "$ONE"):$(phase_count "$ONE" access)" "0:$first:ssh ops,sudo ops:1"
 
 echo 192.0.2.50 >"$ONE/state/dns4_shop.example.org"
-do_create shop "$(printf '%s\n' 192.0.2.50 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)"
+do_create shop "$(printf '%s\n' 192.0.2.50 ops '' "$EMAIL" "$OR_KEY" '' hetzner backblaze y y yes)"
 check "FL7 create takes that server with the remembered key" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
 contains "  which every command uses" "$(cat "$ARGV")" "-i $(my_key) -o IdentitiesOnly=yes -p 22 -l ops -- 192.0.2.50"
@@ -2264,7 +2283,7 @@ prepared ops@192.0.2.72 $'y\ny\ny\ny'
 not_ready "FL10 one whose host keys are already other"
 clone_installed i3 192.0.2.73
 echo 192.0.2.73 >"$S/state/dns4_other.example.org"
-do_create other "$(printf '%s\n' 192.0.2.73 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y y y yes)"
+do_create other "$(printf '%s\n' 192.0.2.73 ops '' "$EMAIL" "$OR_KEY" '' hetzner backblaze y y y y yes)"
 not_ready "FL10 create of a new instance on it"
 check "  and records nothing" "$([ -e "$F/instances/other" ] || echo none)" none
 
@@ -2349,12 +2368,12 @@ check "  nor the key of OpenRouter in an argument" "$(grep -cF "$OR_KEY" "$ARGV"
 echo "== create offers prepare"
 clean_ubuntu o1 192.0.2.80
 echo 192.0.2.80 >"$S/state/dns4_offered.example.org"
-do_create offered "$(printf '%s\n' 192.0.2.80 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y y y yes)"
+do_create offered "$(printf '%s\n' 192.0.2.80 ops '' "$EMAIL" "$OR_KEY" '' hetzner backblaze y y y y yes)"
 check "a server that does not take the key: create offers to prepare it, and goes on" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
 contains "  having said why" "$OUT" "does not enter it"
 new_server o2 192.0.2.81
-do_create refused "$(printf '%s\n' 192.0.2.81 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y n)"
+do_create refused "$(printf '%s\n' 192.0.2.81 ops '' "$EMAIL" "$OR_KEY" '' hetzner backblaze y y n)"
 check "without sudo it offers it too, and with a no it stops" "$STATUS" 1
 contains "  saying how" "$OUT" "tejente-fleet prepare ops@192.0.2.81"
 fi
@@ -2365,7 +2384,7 @@ new_fleet_of_servers c
 new_server w1 192.0.2.90
 W="$S"
 touch "$W/state/sudo" "$W/state/systemd"
-do_create shop "$(printf '%s\n' 192.0.2.90 root localhost "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)"
+do_create shop "$(printf '%s\n' 192.0.2.90 root localhost "$EMAIL" "$OR_KEY" '' hetzner backblaze y y yes)"
 check "create ends" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
 check "  and remembers no key: prepare was not used" "$([ -e "$WORK/c/home/.config/tejente-fleet/ssh" ] || echo none)" none
@@ -2489,7 +2508,7 @@ for bad in 'sudo tejente restart' 'sk-or-v1-refused'; do
 done
 fi
 
-case "$PART" in (cloud | destroy | billing | removal | backup | restore | rebuild | droplet | store) with_cloud=yes ;; (*) with_cloud="" ;; esac
+case "$PART" in (cloud | destroy | billing | removal | backup | restore | rebuild | droplet | store | mail) with_cloud=yes ;; (*) with_cloud="" ;; esac
 if [ -n "$with_cloud" ]; then
 # shellcheck source-path=SCRIPTDIR source=cloud_stubs.sh
 . "$FLEET_DIR/cloud_stubs.sh"
@@ -2586,7 +2605,7 @@ for stand_in in no_sizes no_price; do
   contains "  saying that the price cannot be read" "$OUT" "price"
   stand_in_off "$CLOUD/$stand_in"
 done
-cloud_run i "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" backblaze n)" create shop
+cloud_run i "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" '' backblaze n)" create shop
 check "a no creates nothing" "$STATUS:$([ -e "$F/instances/shop" ] || echo none):$(droplets):$(wc -l <"$CLOUD/keys" | tr -d ' ')" 0:none:0:0
 check "  and pushes no record" "$(git -C "$FB" ls-tree -r --name-only main | grep -c instances || true)" 0
 run i "$F" "$(printf '%s\n' cloud '' '' '' n n s-1vcpu-1gb '' '' ''; echo .)" init
@@ -2610,7 +2629,7 @@ contains "  warning before creating" "$OUT" "warning"
 contains "  saying that the server costs money and how to remove it" "$OUT" "destroy shop"
 check "  the server is recorded and its state pushed" "$(states shop)" server
 stand_in_off "$CLOUD/refuse_dns"
-cloud_run j "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+cloud_run j "$(printf '%s\n' "$OR_KEY" '' backblaze y yes)" create shop
 check "run again, it goes on without making another" \
   "$(field_of shop step):$(droplets):$(count "$CLOUD/applies" '^server$'):$(count "$CLOUD/applies" '^dns$')" done:1:1:1
 [ "$(field_of shop step)" = "done" ] || echo "$OUT"
@@ -2631,7 +2650,7 @@ touch "$CLOUD/cut_after_droplet"
 cloud_run l "$(droplet_answers '')" create shop
 check "it stops, with the droplet made" "$STATUS:$(droplets):$(field_of shop step)" 1:1:server
 stand_in_off "$CLOUD/cut_after_droplet"
-cloud_run l "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+cloud_run l "$(printf '%s\n' "$OR_KEY" '' backblaze y yes)" create shop
 check "run again, no second droplet" "$STATUS:$(droplets):$(wc -l <"$CLOUD/applies" | tr -d ' ')" 1:1:1
 contains "  naming the one the state does not know" "$OUT" "id $(ls "$CLOUD/droplets")"
 contains "  saying that it costs money and how to remove it" "$OUT" "costs money"
@@ -2661,7 +2680,7 @@ for actions in '["delete","create"]' '["create","delete"]' '["delete"]' '["forge
   jq -cn --argjson a "$actions" '{format_version: "1.2", errored: false, resource_changes: [
     {address: "digitalocean_droplet.server", mode: "managed", type: "digitalocean_droplet", change: {actions: $a}}]}' \
     >"$CLOUD/force_plan_server"
-  cloud_run n "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+  cloud_run n "$(printf '%s\n' "$OR_KEY" '' backblaze y yes)" create shop
   check "$actions of the droplet is refused" "$STATUS:$(wc -l <"$CLOUD/applies" | tr -d ' '):$(droplets)" 1:1:1
   contains "  saying so" "$OUT" "refused"
 done
@@ -2725,7 +2744,7 @@ check "  and the state is kept in the folder" \
   "$([ -s "$F/instances/shop/server.tfstate" ] && git -C "$F" cat-file -e HEAD:instances/shop/server.tfstate && echo kept)" kept
 stand_in_off "$FB/hooks/pre-receive"
 cloud_run o y unlock shop
-cloud_run o "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+cloud_run o "$(printf '%s\n' "$OR_KEY" '' backblaze y yes)" create shop
 check "  unlock sends it, and create goes on with the same droplet" \
   "$(field_of shop step):$(droplets):$(states shop)" "done:1:server dns"
 [ "$(field_of shop step)" = "done" ] || echo "$OUT"
@@ -2865,7 +2884,7 @@ MINE="$S"
 touch "$S/state/systemd"
 echo 192.0.2.60 >"$S/state/dns4_mine.example.org"
 echo "$S" >"$CLOUD/store_of"
-cloud_run u "$(printf '%s\n' 192.0.2.60 root '' "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)" create mine
+cloud_run u "$(printf '%s\n' 192.0.2.60 root '' "$EMAIL" "$OR_KEY" '' hetzner backblaze y y yes)" create mine
 check "create ends" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
 data="$(server_snapshot "$MINE")"
@@ -2935,7 +2954,7 @@ for signal in INT HUP TERM QUIT; do
   check "  after OpenTofu ended and its state was kept and pushed" \
     "$(droplets):$(many ips):$(many firewalls):$(states shop)" 1:1:1:server
   [ "$signal" = HUP ] || contains "  saying that it costs money" "$OUT" "costs money"
-  cloud_run "s$signal" "$(printf '%s\n' "$OR_KEY" backblaze y yes)" create shop
+  cloud_run "s$signal" "$(printf '%s\n' "$OR_KEY" '' backblaze y yes)" create shop
   check "  and the next run goes on with the same droplet" "$STATUS:$(droplets):$(field_of shop step)" 0:1:done
   [ "$STATUS" = 0 ] || echo "$OUT"
 done
@@ -2952,15 +2971,15 @@ cloud_run e1 n create shop
 contains "an empty state is said" "$OUT" "is empty or cannot be read"
 contains "  and that a run did not end" "$OUT" "did not end"
 billing "  and refused"
-cloud_run e1 "$(printf '%s\n' y "$OR_KEY" backblaze y y yes)" create shop
+cloud_run e1 "$(printf '%s\n' y "$OR_KEY" '' backblaze y y yes)" create shop
 check "  the last committed one is put back, and it goes on" "$STATUS:$(droplets):$(field_of shop step)" 0:1:done
 [ "$STATUS" = 0 ] || echo "$OUT"
 
 echo "== failing after the droplet was made"
 instance key a1 ra
-cloud_run a1 "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" backblaze y n)" create shop
+cloud_run a1 "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" '' backblaze y n)" create shop
 billing "a host key that is not confirmed"
-cloud_run a1 "$(printf '%s\n' "$OR_KEY" backblaze n)" create shop
+cloud_run a1 "$(printf '%s\n' "$OR_KEY" '' backblaze n)" create shop
 billing "  and again on the next run"
 jq '.droplet_backups = "no"' "$F/accounts/cloud.json" >"$WORK/nits.json"
 cp "$WORK/nits.json" "$F/accounts/cloud.json"
@@ -2968,7 +2987,7 @@ git -C "$F" commit -qam "no weekly backups" && git -C "$F" push -q
 jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_droplet.server",
   mode: "managed", type: "digitalocean_droplet", change: {actions: ["update"], before: {name: "shop"}, after: {name: "shop"}}}]}' \
   >"$CLOUD/force_plan_server"
-cloud_run a1 "$(printf '%s\n' "$OR_KEY" backblaze n)" create shop
+cloud_run a1 "$(printf '%s\n' "$OR_KEY" '' backblaze n)" create shop
 contains "a change of the droplet shows its price" "$OUT" "USD a month"
 lacks "  and a no on a later run does not say that nothing was created" "$OUT" "Nothing was created"
 contains "  but that it costs money" "$OUT" "costs money"
@@ -3040,7 +3059,7 @@ stand_in_off "$CLOUD/fail_after_droplet"
 jq -cn '{format_version: "1.2", errored: false, resource_changes: [{address: "digitalocean_droplet.server",
   mode: "managed", type: "digitalocean_droplet", action_reason: "replace_because_tainted",
   change: {actions: ["delete", "create"], before: {id: "1001", name: "shop"}, after: {name: "shop"}}}]}' >"$CLOUD/force_plan_server"
-cloud_run t1 "$(printf '%s\n' "$OR_KEY" backblaze y y yes)" create shop
+cloud_run t1 "$(printf '%s\n' "$OR_KEY" '' backblaze y y yes)" create shop
 billing "a droplet that was not made well"
 contains "  saying what it is" "$OUT" "not made well"
 check "  and nothing is replaced" "$(count "$CLOUD/applies" '^server$'):$(droplets)" 1:1
@@ -3303,7 +3322,7 @@ ONE="$S"
 touch "$S/state/systemd"
 echo "$CLOUD/store" >"$S/state/store"
 echo 192.0.2.10 >"$S/state/dns4_shop.example.org"
-run c "$F" "$(printf '%s\n' 192.0.2.10 root '' "$EMAIL" "$OR_KEY" hetzner backblaze backblaze y y yes)
+run c "$F" "$(printf '%s\n' 192.0.2.10 root '' "$EMAIL" "$OR_KEY" '' hetzner backblaze backblaze y y yes)
 ." create shop
 check "an instance with its backups" "$STATUS:$(field_of shop step)" 0:done
 [ "$STATUS" = 0 ] || echo "$OUT"
@@ -3668,6 +3687,8 @@ check "  recorded, at its new address" \
 check "  restored once" "$(restores)" 1
 check "  the data is that of the backup" "$(cat "$NEW/state/restored_data")" "PGDMP PLAINDATA of $ONE"
 check "  and .env too, byte for byte" "$(sum "$NEW/opt/.env")" "$(sum "$ONE/opt/.env")"
+check "  no question of mail, whose settings are those of the backup" \
+  "$(grep -c 'Resend API key' <<<"$OUT" || true):$(grep -c -e '^RESEND_API_KEY' "$NEW/state/first_env" || true)" 0:0
 contains "  installed with a provisional key" "$(cat "$NEW/state/first_env")" "OPENROUTER_API_KEY='provisional-until-restore'"
 lacks "  which .env does not hold any more" "$(cat "$NEW/opt/.env")" "provisional"
 provisional="$(sed -n "s/^TEJENTE_ADMIN_PASSWORD='\(.*\)'\$/\1/p" "$NEW/state/first_env")"
@@ -3949,7 +3970,7 @@ drop() {
 }
 NEW=""
 drop e1
-cloud_run e "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" backblaze backblaze y y yes)" create shop
+cloud_run e "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" '' backblaze backblaze y y yes)" create shop
 check "a droplet" "$STATUS:$(field_of shop step):$(droplets)" 0:done:1
 [ "$STATUS" = 0 ] || echo "$OUT"
 cloud_run e "$(printf '%s\n' y shop)" destroy shop
@@ -4174,7 +4195,7 @@ for signal in INT HUP; do
   check "$signal: OpenTofu ends and its state has all, pushed" \
     "$(many droplets):$(many ips):$(many firewalls):$(states shop)" 1:1:1:server
   [ "$signal" = HUP ] || contains "  saying that it costs money" "$OUT" "costs money"
-  run "s$signal" "$F" "$(printf '%s\n' "$OR_KEY" backblaze y yes)
+  run "s$signal" "$F" "$(printf '%s\n' "$OR_KEY" '' backblaze y yes)
 ." create shop
   check "  and the next run goes on with the same droplet" "$STATUS:$(many droplets):$(field_of shop step)" 0:1:done
   [ "$STATUS" = 0 ] || echo "$OUT"
@@ -4194,7 +4215,7 @@ run t "$F" "$(droplet_answers '')
 check "it fails with the droplet made" "$STATUS:$(many droplets)" 1:1
 contains "  saying that it costs money" "$OUT" "costs money"
 stand_in_off "$CLOUD/fail_droplet"
-run t "$F" "$(printf '%s\n' "$OR_KEY" backblaze y y yes)
+run t "$F" "$(printf '%s\n' "$OR_KEY" '' backblaze y y yes)
 ." create shop
 contains "the next run says that it was not made well" "$OUT" "not made well"
 check "  and replaces nothing" "$(many droplets):$([ "$STATUS" != 0 ] && echo refused)" 1:refused
@@ -4277,7 +4298,7 @@ droplet_test() { # <input> [arguments]: sets OUT and STATUS
 }
 DT_EXTRA=()
 # spend; domain, e-mail, key, who stores, create it, host key, stored; signed in
-all_answers() { printf '%s\n' spend '' "$EMAIL" "$OR_KEY" backblaze y y yes yes; }
+all_answers() { printf '%s\n' spend '' "$EMAIL" "$OR_KEY" '' backblaze y y yes yes; }
 report() { cat "$RUNS/$NAME/report.md" 2>/dev/null; }
 in_cloud() { printf '%s:%s:%s:%s:%s' "$(many droplets)" "$(many ips)" "$(many firewalls)" "$(many records)" "$(wc -l <"$CLOUD/keys" | tr -d ' ')"; }
 
@@ -4448,14 +4469,14 @@ check "the end of a run removes only what that run made" "$STATUS:$(droplets):$(
 contains "  and says what an earlier one left" "$OUT" "earlier run"
 
 new_test_cloud declined
-droplet_test "$(printf '%s\n' spend '' "$EMAIL" "$OR_KEY" backblaze n)"$'\n'
+droplet_test "$(printf '%s\n' spend '' "$EMAIL" "$OR_KEY" '' backblaze n)"$'\n'
 check "'n' at 'Create it?': it fails and makes nothing" "$STATUS:$(droplets):$(many ips)" 1:0:0
 lacks "  and the report does not say that it was created" "$(report)" "| create | ok |"
 contains "  but that it failed" "$(report)" "| create | FAILED |"
 
 # nothing to back up: `destroy --without-backup` asks only the name
 new_test_cloud bare
-droplet_test "$(printf '%s\n' spend '' "$EMAIL" "$OR_KEY" backblaze y n)"$'\n'
+droplet_test "$(printf '%s\n' spend '' "$EMAIL" "$OR_KEY" '' backblaze y n)"$'\n'
 check "'n' at the host key, with nothing installed: it fails and nothing is left" "$STATUS:$(droplets):$(many ips)" 1:0:0
 contains "  and tejente-fleet removes what its state has" "$(report)" "| removal with tejente-fleet | ok |"
 
@@ -4813,7 +4834,7 @@ tunnels_closed() { # <server>
 }
 opened_count() { { cat "$1/state/reverse" 2>/dev/null || true; } | wc -l | tr -d ' '; }
 server_calls() { cat "$1/state/calls" 2>/dev/null | grep -c "^tejente $2" || true; }
-fleet "$(printf '%s\n' 192.0.2.10 root shop.example.org "$EMAIL" "$OR_KEY" y y yes)" create shop
+fleet "$(printf '%s\n' 192.0.2.10 root shop.example.org "$EMAIL" "$OR_KEY" '' y y yes)" create shop
 check "create with the test store" "$STATUS:$(field_of shop step)" 0:done
 [ "$STATUS" = 0 ] || echo "$OUT"
 contains "FL17 create says what it is" "$OUT" "TEST STORE: it is on this computer"
@@ -4850,7 +4871,7 @@ check "verify fails, saying it of the store" "$STATUS" 1
 contains "  and how to start it" "$OUT" "tejente-fleet store start own"
 new_server two 192.0.2.11
 TWO="$S"
-fleet "$(printf '%s\n' 192.0.2.11 root other.example.org "$EMAIL" "$OR_KEY" y y yes)" create other
+fleet "$(printf '%s\n' 192.0.2.11 root other.example.org "$EMAIL" "$OR_KEY" '' y y yes)" create other
 check "and create, before its server is touched" "$STATUS:$([ -e "$TWO/opt/.env" ] || echo untouched)" 1:untouched
 fleet '' store start
 
@@ -4966,7 +4987,7 @@ run e "$F" "$(printf '%s\n' real server '' "$SSH_KEY" '' copies https://s3.examp
 new_server four 192.0.2.13
 FOUR="$S"
 ready_server "$FOUR" 192.0.2.13 old.example.org
-fleet "$(printf '%s\n' real 192.0.2.13 root old.example.org "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)" create old
+fleet "$(printf '%s\n' real 192.0.2.13 root old.example.org "$EMAIL" "$OR_KEY" '' hetzner backblaze y y yes)" create old
 check "an instance with a real destination" "$STATUS" 0
 [ "$STATUS" = 0 ] || echo "$OUT"
 fleet '' store start real
@@ -5004,7 +5025,7 @@ MOVE_STORE="$(entry move test_store)"
 MOVE_NAME="tejente-fleet-store-$MOVE_STORE"
 MOVE_DIR="$WORK/e/home/.config/tejente-fleet/store/$MOVE_STORE"
 for key in $(jq -r '.identities[].credentials[] | .accessKey, .secretKey' "$MOVE_DIR/s3.json"); do SECRETS+=("$key"); done
-fleet "$(printf '%s\n' move 192.0.2.14 root mv.example.org "$EMAIL" "$OR_KEY" y y yes)" create mv
+fleet "$(printf '%s\n' move 192.0.2.14 root mv.example.org "$EMAIL" "$OR_KEY" '' y y yes)" create mv
 check "an instance whose only destination is the test store" "$STATUS:$(field_of mv step)" 0:done
 [ "$STATUS" = 0 ] || echo "$OUT"
 fleet y backup mv
@@ -5121,6 +5142,260 @@ contains "  destroy too" "$OUT" "tejente-fleet create mv"
 lacks "  and not to destroy with no backup" "$OUT" "--without-backup"
 check "no credential of the store in the folders, their history, the arguments nor the output" "$(for key in "${SECRETS[@]}"; do
   grep -rqF -- "$key" "$WORK/c/fleet" "$WORK/e/fleet" "$ARGV" "$ALL_OUTPUT" 2>/dev/null && echo found; done | sort -u)" ""
+fi
+
+# ── The mail of an instance, and what the first real droplet found (SPRINT-178) ─────────────────
+if [ "$PART" = mail ]; then
+RS_KEY=re_abc123_Full-access
+RS_SEND=re_sendonly_0123456789
+FROM='Tejente <red@example.org>'
+SECRETS+=("$RS_KEY" "$RS_SEND")
+USE_SCRIPT="$SCRIPT" CACHE="" WITH_PATH="$SSH_BIN"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE")
+new_fleet_of_servers c
+# mailed <name> <address>: a clean server
+mailed() { new_server "$1" "$2"; touch "$S/state/sudo" "$S/state/systemd"; }
+# the answers of a create up to the mail, what is given of the mail, then who hosts, who stores, start, host key, stored
+asks() { local address="$1"; shift; printf '%s\n' "$address" root localhost "$EMAIL" "$OR_KEY" "$@"; }
+after=(hetzner backblaze y y yes)
+mail_of() { sed -n -e "s/^RESEND_API_KEY='\(.*\)'\$/\1/p" -e "s/^TEJENTE_MAIL_FROM='\(.*\)'\$/\1/p" "$1/opt/.env" | paste -sd'|' -; }
+# at a terminal, with one answer for each question: <arguments>, then the answers from standard input
+at_terminal() {
+  cat >"$WORK/typed"
+  environment c
+  STATUS=0
+  OUT="$(cd "$F" && timeout 120 env -i "${E[@]}" "${EXTRA[@]}" TERMINAL_ANSWERS="$WORK/typed" \
+    /usr/bin/python3 -I "$FLEET_DIR/terminal.py" "${SHELL_WORDS[@]}" "$SCRIPT" "$@" 2>&1)" || STATUS=$?
+  OUT="${OUT//$'\r'/}"
+  printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+}
+
+echo "== create with no mail, and with it"
+mailed m1 192.0.2.101
+do_create nomail "$(asks 192.0.2.101 '' "${after[@]}")"
+check "an empty answer: create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  and its .env has no variable of mail" "$(grep -c -e '^RESEND_API_KEY' -e '^TEJENTE_MAIL_FROM' "$S/opt/.env" || true)" 0
+contains "  saying what is lost without it" "$OUT" "No mail: invitations show a link to copy"
+contains "  and how to set it later" "$OUT" "tejente-fleet config nomail resend"
+check "  Resend was not asked anything" "$([ -e "$WORK/resend_asked" ] || echo none)" none
+
+mailed m2 192.0.2.102
+M="$S"
+do_create shop "$(asks 192.0.2.102 "$RS_KEY" "$FROM" "${after[@]}")"
+check "a key and a sender: create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  its first .env has both" "$(sed -n -e "s/^RESEND_API_KEY='\(.*\)'\$/\1/p" -e "s/^TEJENTE_MAIL_FROM='\(.*\)'\$/\1/p" "$M/state/first_env" | paste -sd'|' -)" "$RS_KEY|$FROM"
+check "  and it was installed, and started, once" "$(grep -c . "$M/state/installs"):$(grep -c '^install ' "$M/state/calls")" 1:1
+check "  Resend was asked for its domains, which sends nothing" "$(tail -n 1 "$WORK/resend_asked")" "https://api.resend.com/domains?limit=100"
+contains "  the summary says the sender" "$OUT" "Resend, from $FROM"
+
+asked="$(grep -c . "$WORK/resend_asked")"
+do_create shop ''
+check "a finished instance is not asked for mail" "$STATUS:$(grep -c . "$WORK/resend_asked"):$(grep -c 'Resend API key' <<<"$OUT" || true)" "0:$asked:0"
+mailed m3 192.0.2.103
+echo after >"$S/state/cut_install"
+do_create later "$(asks 192.0.2.103 '' "${after[@]}")"
+rm "$S/state/cut_install"
+do_create later "$(printf '%s\n' y yes)"
+check "one whose .env was written goes on with no question of mail" \
+  "$STATUS:$(grep -c 'Resend API key' <<<"$OUT" || true):$(mail_of "$S")" "0:0:"
+mailed m4 192.0.2.104
+echo before >"$S/state/cut_install"
+do_create half "$(asks 192.0.2.104 '' "${after[@]}")"
+rm "$S/state/cut_install"
+do_create half "$(printf '%s\n' y "$OR_KEY" "$RS_KEY" "$FROM" yes)"
+check "one whose .env was not written yet is asked, as for the OpenRouter key" "$STATUS:$(mail_of "$S")" "0:$RS_KEY|$FROM"
+
+echo "== a key or a sender that is not taken"
+mailed m5 192.0.2.105
+for bad in 'sudo tejente restart' sk-or-v1-other re_refused_1 re_inactive_1 re_suspended_1; do
+  do_create bad "$(asks 192.0.2.105 "$bad" "$FROM" "${after[@]}")"
+  check "with no terminal, the key '$bad' stops it" "$STATUS:$([ -e "$S/opt/.env" ] || echo none):$([ -e "$F/instances/bad" ] || echo none)" 1:none:none
+  lacks "  not repeated" "$OUT" "$bad"
+done
+for bad in 'red' 'red@' 'Tejente <red>' 'Tejente <a@b.org> TEJENTE_X=1' "a@example.org\\" $'a@example\t.org' ''; do
+  do_create bad "$(asks 192.0.2.105 "$RS_KEY" "$bad" "${after[@]}")"
+  check "with no terminal, the sender '$bad' stops it" "$STATUS:$([ -e "$S/opt/.env" ] || echo none)" 1:none
+done
+at_terminal create asked <<<"$(asks 192.0.2.105 'not a key' re_refused_1 "$RS_KEY" 'red@' "$FROM" "${after[@]}")"
+check "at a terminal, each is asked again, and create ends" "$STATUS:$(mail_of "$S")" "0:$RS_KEY|$FROM"
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  saying that Resend refused it" "$OUT" "Resend refused that key"
+contains "  and what a sender is" "$OUT" "address@domain or Name <address@domain>"
+
+mailed m6 192.0.2.106
+do_create sends "$(asks 192.0.2.106 "$RS_SEND" 'red@other.example.net' "${after[@]}")"
+check "a key that may only send is good, and nothing is said of its domain" \
+  "$STATUS:$(mail_of "$S"):$(grep -c 'not verified' <<<"$OUT" || true)" "0:$RS_SEND|red@other.example.net:0"
+contains "  but that the domain cannot be asked" "$OUT" "may only send"
+
+n=106
+for unsure in re_forbidden_1 re_limited_1 down; do
+  n=$((n + 1))
+  mailed "u$n" "192.0.2.$n"
+  key="$unsure"
+  [ "$unsure" != down ] || { key=re_unchecked_1; touch "$WORK/resend_down"; }
+  do_create "u$n" "$(asks "192.0.2.$n" "$key" n)"
+  check "$unsure: no refusal: it asks, and a no saves nothing" "$STATUS:$([ -e "$S/opt/.env" ] || echo none)" 1:none
+  contains "  asking whether to go on" "$OUT" "Go on with it unchecked?"
+  do_create "u$n" "$(asks "192.0.2.$n" "$key" y "$FROM" "${after[@]}")"
+  check "  and a yes takes it" "$STATUS:$(mail_of "$S")" "0:$key|$FROM"
+  rm -f "$WORK/resend_down"
+done
+
+for domain in pending.example.org absent.example.net; do
+  n=$((n + 1))
+  mailed "d$n" "192.0.2.$n"
+  do_create "d$n" "$(asks "192.0.2.$n" "$RS_KEY" "red@$domain" n)"
+  check "$domain: said not to be verified, and it can be left" "$STATUS:$([ -e "$S/opt/.env" ] || echo none)" 1:none
+  contains "  said" "$OUT" "Resend says that the domain $domain is not verified"
+  do_create "d$n" "$(asks "192.0.2.$n" "$RS_KEY" "red@$domain" y "${after[@]}")"
+  check "  or one goes on" "$STATUS:$(mail_of "$S")" "0:$RS_KEY|red@$domain"
+done
+
+EXTRA+=(TEJENTE_FLEET_RESEND_API=https://api.example.org)
+mailed m7 192.0.2.120
+do_create over "$(asks 192.0.2.120 "$RS_KEY" "$FROM" "${after[@]}")"
+check "another address of Resend is refused, and nothing is asked there" "$STATUS:$(grep -c example.org/domains "$WORK/resend_asked" || true)" 1:0
+contains "  as only for the tests" "$OUT" "TEJENTE_FLEET_RESEND_API"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_RESEND_API=http://127.0.0.1:9)
+do_create over "$(asks 192.0.2.120 "$RS_KEY" "$FROM" "${after[@]}")"
+check "  and one of this computer is taken" "$STATUS:$(tail -n 1 "$WORK/resend_asked")" "0:http://127.0.0.1:9/domains?limit=100"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE")
+
+echo "== Are they stored?"
+mailed m8 192.0.2.121
+do_create stored "$(asks 192.0.2.121 '' hetzner backblaze y y '' no)"
+check "an empty answer and a no ask again, and the end of the input stops it" \
+  "$STATUS:$(field_of stored step):$(times_in "$OUT" 'Are they stored? (yes)')" 1:recovery:3
+contains "  with the step not recorded" "$OUT" "not recorded as stored"
+lacks "  and nothing said of money, on a server of one's own" "$OUT" "costs money"
+do_create stored "$(printf '%s\n' y '' '' yes)"
+check "  and yes, after others, goes on" "$STATUS:$(field_of stored step):$(times_in "$OUT" 'Are they stored? (yes)')" 0:done:3
+
+echo "== config resend"
+: >"$M/state/calls"
+env_now() { sum "$M/opt/.env"; }
+config() { run c "$F" "$1
+." config shop resend "${@:2}"; }
+kept_env="$(env_now)"
+config "$(printf 'y\n%s\n%s' re_refused_2 "$FROM")"
+check "a refused key is not saved" "$STATUS:$(env_now)" "1:$kept_env"
+config "$(printf 'y\n%s\n%s' re_new_1 'red@')"
+check "  nor is a key without a sender" "$STATUS:$(env_now)" "1:$kept_env"
+config "$(printf 'y\n\n')"
+check "  nor an empty one" "$STATUS:$(env_now)" "1:$kept_env"
+touch "$M/state/fail_mail_key"
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "when the second value cannot be set, neither is" "$STATUS:$(env_now)" "1:$kept_env"
+check "  with no restart, and no copy of .env left" \
+  "$(grep -c '^tejente restart' "$M/state/calls" || true):$(find "$M/opt" -name '*before-mail*' | wc -l | tr -d ' ')" 0:0
+rm "$M/state/fail_mail_key"
+: >"$M/state/calls"
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "both are changed" "$STATUS:$(mail_of "$M")" "0:re_new_1|other@example.org"
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  the sender first, so that no moment has a key with none, and one restart" \
+  "$(grep -v 'config show' "$M/state/calls" | paste -sd'|' -)" \
+  "tejente config set TEJENTE_MAIL_FROM --stdin|tejente config set RESEND_API_KEY --stdin|tejente restart"
+contains "  saying the web stops" "$OUT" "stops for some seconds"
+contains "  and that it is healthy" "$OUT" "healthy"
+touch "$M/state/fail_restart"
+config "$(printf 'y\n%s\n%s' re_new_2 "$FROM")"
+check "  one that does not get healthy is said" "$STATUS:$(mail_of "$M")" "1:re_new_2|$FROM"
+contains "  as such" "$OUT" "did not get healthy"
+rm "$M/state/fail_restart"
+
+: >"$M/state/calls"
+kept_env="$(env_now)"
+config "$(printf 'y\nn')" --clear
+check "--clear asks, and a no keeps it" "$STATUS:$(env_now)" "0:$kept_env"
+config "$(printf 'y\ny')" --clear
+check "--clear takes both away" "$STATUS:$(grep -c -e "^RESEND_API_KEY=''\$" -e "^TEJENTE_MAIL_FROM=''\$" "$M/opt/.env")" 0:2
+check "  the key first, so that no moment has one with no sender, and one restart" \
+  "$(grep -v 'config show' "$M/state/calls" | paste -sd'|' -)" \
+  "tejente config set RESEND_API_KEY --clear|tejente config set TEJENTE_MAIL_FROM --clear|tejente restart"
+: >"$M/state/calls"
+config y --clear
+check "  again: there is nothing to take away" "$STATUS:$(grep -c -e restart -e 'config set' "$M/state/calls" || true)" 0:0
+config "$(printf 'y\n%s\n%s' re_new_3 "$FROM")"
+check "  and it is set again" "$STATUS:$(mail_of "$M")" "0:re_new_3|$FROM"
+
+printf "TEJENTE_SMTP_HOST='smtp.example.org'\n" >>"$M/opt/.env"
+: >"$M/state/calls"
+kept_env="$(env_now)"
+for arguments in '' --clear; do
+  config "$(printf 'y\ny')" $arguments
+  check "with an SMTP server, config resend $arguments changes nothing" "$STATUS:$(env_now):$(grep -c -e restart -e 'config set' "$M/state/calls" || true)" "1:$kept_env:0"
+  contains "  saying so" "$OUT" "SMTP"
+done
+check "  with no lock left" "$([ -e "$F/instances/shop/lock.json" ] || echo free)" free
+run c "$F" '' config shop resend --other
+check "another option is not taken" "$STATUS" 1
+contains "  help names it" "$(run c "$F" '' help; printf '%s' "$OUT")" "config <name> resend [--clear]"
+check "no key of Resend in an argument, output or the folder" \
+  "$(grep -rlF -e re_new_ -e "$RS_KEY" -e "$RS_SEND" "$ARGV" "$WORK"/servers/*/argv "$ALL_OUTPUT" "$F" 2>/dev/null)" ""
+
+echo "== the key of this computer in a new droplet"
+new_cloud keyed
+new_fleet_of_droplets h
+USE_SCRIPT="$CLOUD_CMD/tejente-fleet" CACHE="$CLOUD_CACHE" WITH_PATH="$CLOUD_BIN/path:$SSH_BIN"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_DIGITALOCEAN_API="$CLOUD_API" TEJENTE_FLEET_SSH_WAIT_SECONDS=0)
+cloud_run() { local who="$1" input="$2"; shift 2; run "$who" "$WORK/$who/fleet" "$input
+." "$@"; }
+KEYS_DIR="$WORK/h/home/.config/tejente-fleet/ssh"
+mkdir -p "$KEYS_DIR"
+chmod 700 "$KEYS_DIR"
+ssh-keygen -q -t ed25519 -N '' -C tejente-fleet -f "$KEYS_DIR/id_ed25519"
+jq --arg key "$(cut -d' ' -f1,2 "$KEYS_DIR/id_ed25519.pub") me@laptop" '.ssh_keys += [$key]' "$F/accounts/cloud.json" >"$WORK/account"
+cp "$WORK/account" "$F/accounts/cloud.json"
+git -C "$F" commit -qam "the key of this computer" && git -C "$F" push -q
+new_droplet_server k1 shop.example.org
+touch "$S/state/keys"
+mkdir -p "$S/.ssh"
+cp "$KEYS_DIR/id_ed25519.pub" "$S/.ssh/authorized_keys"
+# stopped at "Are they stored?", which is an interruption after the droplet was made
+cloud_run h "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" '' backblaze y y '')" create shop
+check "the droplet is entered with the key of this computer" "$STATUS:$(field_of shop step)" 1:recovery
+[ "$(field_of shop step)" = recovery ] || echo "$OUT"
+lacks "  with no offer of prepare" "$OUT" "Prepare the server now"
+check "  and it is remembered" "$(cat "$KEYS_DIR"/servers/root@"$IP"_22 2>/dev/null)" "$KEYS_DIR/id_ed25519"
+warned="$(sed -n '/^warning: .*tejente-fleet create shop/,$p' <<<"$OUT")"
+contains "the warning of an interrupted create begins with how to go on" "$(head -n 1 <<<"$warned")" "warning: 'tejente-fleet create shop' goes on"
+contains "  then what may cost money" "$warned" "costs money"
+contains "  and how to remove it" "$warned" "tejente-fleet destroy shop"
+check "  said once" "$(times_in "$OUT" 'costs money until')" 1
+cloud_run h "$(printf '%s\n' y yes)" create shop
+check "  and running it again goes on" "$STATUS:$(field_of shop step)" 0:done
+
+new_cloud unkeyed
+new_fleet_of_droplets i
+new_droplet_server k2 shop.example.org
+cloud_run i "$(printf '%s\n' '' "$EMAIL" "$OR_KEY" '' backblaze)" create shop
+check "an interruption before anything is made" "$STATUS:$(droplets)" 1:0
+lacks "  says nothing of money" "$OUT" "costs money until"
+mkdir -p "$WORK/i/home/.config/tejente-fleet/ssh"
+ssh-keygen -q -t ed25519 -N '' -C tejente-fleet -f "$WORK/i/home/.config/tejente-fleet/ssh/id_ed25519"
+touch "$S/state/keys"
+cloud_run i "$(droplet_answers '')" create shop
+check "a key that the account does not have is not used: as before" "$STATUS" 1
+contains "  offering prepare" "$OUT" "Prepare the server now"
+check "  and not remembered" "$([ -e "$WORK/i/home/.config/tejente-fleet/ssh/servers" ] || echo none)" none
+
+new_cloud forced
+new_fleet_of_droplets j
+new_droplet_server k3 shop.example.org
+mkdir -p "$WORK/j/home/.config/tejente-fleet/ssh"
+ssh-keygen -q -t ed25519 -N '' -C tejente-fleet -f "$WORK/j/home/.config/tejente-fleet/ssh/id_ed25519"
+ssh-keygen -q -t ed25519 -N '' -C other -f "$WORK/forced_key"
+jq --arg key "$(cut -d' ' -f1,2 "$WORK/j/home/.config/tejente-fleet/ssh/id_ed25519.pub")" '.ssh_keys += [$key]' "$F/accounts/cloud.json" >"$WORK/account"
+cp "$WORK/account" "$F/accounts/cloud.json"
+git -C "$F" commit -qam key && git -C "$F" push -q
+EXTRA+=(TEJENTE_FLEET_SSH_IDENTITY="$WORK/forced_key")
+cloud_run j "$(droplet_answers '')" create shop
+check "TEJENTE_FLEET_SSH_IDENTITY wins: it is the one used" \
+  "$STATUS:$(grep '^ssh ' "$ARGV" | tail -n 1 | grep -c -- "-i $WORK/forced_key"):$([ -e "$WORK/j/home/.config/tejente-fleet/ssh/servers" ] || echo none)" 0:1:none
 fi
 
 echo "== no secret anywhere it should not be"

@@ -4,7 +4,8 @@
     terminal.py <command...>
 
 Answers "y" to every "(y/N)" and the password of TERMINAL_PASSWORD to every question that names one, so that it is
-never in an argument. Prints what the terminal showed and ends with the status of the command.
+never in an argument. With TERMINAL_ANSWERS, each question takes the next line of that file instead, and the end of
+the input when there is none left. Prints what the terminal showed and ends with the status of the command.
 """
 import os
 import pty
@@ -13,7 +14,11 @@ import select
 import sys
 import time
 
-password = os.environ.pop("TERMINAL_PASSWORD")
+password = os.environ.pop("TERMINAL_PASSWORD", "")
+answers = None
+if "TERMINAL_ANSWERS" in os.environ:
+    with open(os.environ.pop("TERMINAL_ANSWERS"), "rb") as file:
+        answers = file.read().splitlines(keepends=True)
 pid, terminal = pty.fork()
 if pid == 0:
     os.execvp(sys.argv[1], sys.argv[1:])
@@ -32,7 +37,11 @@ while time.monotonic() < deadline:
     sys.stdout.buffer.write(piece)
     sys.stdout.flush()
     asked = shown[answered:]
-    if re.search(rb"\(y/N\):? $", asked):
+    if answers is not None:
+        if not re.search(rb": $", asked):
+            continue
+        os.write(terminal, answers.pop(0) if answers else b"\x04")
+    elif re.search(rb"\(y/N\):? $", asked):
         os.write(terminal, b"y\n")
     elif re.search(rb"[Pp]assword[^\n]*: ?$", asked):
         os.write(terminal, password.encode() + b"\n")
