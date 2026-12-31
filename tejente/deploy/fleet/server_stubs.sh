@@ -16,11 +16,12 @@ mkdir -p "$SSH_BIN" "$HOSTS"
 printf '#!/bin/sh\nhosts="%s"\nargv="%s"\ngnu="%s"\n' "$HOSTS" "$ARGV" "${FLEET_TEST_SERVER_PATH:-}" >"$SSH_BIN/ssh"
 cat >>"$SSH_BIN/ssh" <<'STUB'
 printf 'ssh %s\n' "$*" >>"$argv"
-port=22 login="" known="" strict="" identity="" forward="" batch="" auth=""
+port=22 login="" known="" strict="" identity="" forward="" batch="" auth="" reverse="" exit_on=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -i) identity="$2"; shift 2 ;;
     -L) forward="$2"; shift 2 ;;
+    -R) reverse="$2"; shift 2 ;;
     -F) shift 2 ;;
     -p) port="$2"; shift 2 ;;
     -l) login="$2"; shift 2 ;;
@@ -30,6 +31,7 @@ while [ $# -gt 0 ]; do
         StrictHostKeyChecking=*) strict="${2#*=}" ;;
         BatchMode=*) batch="${2#*=}" ;;
         PreferredAuthentications=*) auth="${2#*=}" ;;
+        ExitOnForwardFailure=*) exit_on="${2#*=}" ;;
       esac
       shift 2
       ;;
@@ -91,7 +93,25 @@ if [ -n "$forward" ]; then
   echo "$forward $identity" >>"$server/state/tunnels"
   exec "$(cat "$hosts/web")" "${local_port%%:*}" "$server/state"
 fi
+# a port of the server listened to for the computer, for as long as this connection lasts
+if [ -n "$reverse" ]; then
+  tunnel_port="${reverse#127.0.0.1:}" tunnel_port="${tunnel_port%%:*}"
+  [ "$exit_on" = yes ] || { echo "the stand-in: -R with no ExitOnForwardFailure=yes" >&2; exit 255; }
+  held="$(cat "$server/state/held" 2>/dev/null || true)"
+  if [ -f "$server/state/no_forwarding" ] || [ -f "$server/state/port_taken" ] ||
+    { [ -n "$held" ] && kill -0 "$held" 2>/dev/null; }; then
+    echo "Error: remote port forwarding failed for listen port $tunnel_port" >&2
+    exit 255
+  fi
+  echo "$reverse $command" >>"$server/state/reverse"
+  echo $$ >>"$server/state/tunnel_pids"
+fi
 [ -n "$command" ] || { echo "SESSION $login@$host"; exit 0; }
+if [ "$command" = 'echo ready; exec cat >/dev/null' ]; then
+  echo $$ >"$server/state/held"
+  echo ready
+  exec cat >/dev/null
+fi
 granted() {
   [ -f "$server/state/sudo" ] ||
     grep -qxF "$login ALL=(ALL) NOPASSWD: ALL" "$server/etc/sudoers.d/tejente-fleet" 2>/dev/null
@@ -130,7 +150,7 @@ in_server() {
   env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" LOGIN="$login" \
     TEJENTE_PROC="$server/proc" TEJENTE_RUN="$server/run" \
     TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
-    TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" "$@"
+    TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" TUNNEL="$reverse" "$@"
 }
 if [ -z "${run:-}" ]; then
   in_server sh -s <"$server/script" || status=$?
@@ -214,6 +234,16 @@ case "$*" in
   backup-run)
     [ ! -f "$SERVER/state/stopped" ] || echo "backup with the application stopped" >>"$SERVER/state/calls"
     [ ! -f "$SERVER/state/fail_backup" ] || { echo "tejente: the backup was not sent everywhere" >&2; exit 1; }
+    if [ -f "$SERVER/state/slow_backup" ]; then
+      : >"$SERVER/state/in_backup"
+      sleep 20
+    fi
+    # a store at 127.0.0.1 is on the computer: reached only through a tunnel of this connection or one held open
+    for port in $(sed -n "s#^BACKUP_[0-9]_ENDPOINT='http://127.0.0.1:\([0-9]*\)'\$#\1#p" "$TEJENTE_HOME/backup.conf"); do
+      held="$(cat "$SERVER/state/held" 2>/dev/null || true)"
+      [ "${TUNNEL:-}" = "127.0.0.1:$port:127.0.0.1:$port" ] || { [ -n "$held" ] && kill -0 "$held" 2>/dev/null; } ||
+        { echo "tejente: 127.0.0.1:$port: connection refused" >&2; exit 1; }
+    done
     recipient="$(sed -n "s/^BACKUP_AGE_RECIPIENT='\(.*\)'\$/\1/p" "$TEJENTE_HOME/backup.conf")"
     # a real backup: what `tejente` puts in one, encrypted with the real age
     work="$(mktemp -d)"

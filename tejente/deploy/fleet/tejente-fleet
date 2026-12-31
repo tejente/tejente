@@ -72,8 +72,9 @@ BILLING="" APP_STOPPED_THERE="" STILL_THERE=""
 IDENTITY="" PARTIAL="" RESTORING_INSTANCE="" UNUSABLE="" COPIED_STATES="" CLOUD_RECORD=""
 # of a destroy: whether it began to remove, what its plan removes, and what it found that may stay
 REMOVING="" removes_droplet="" droplet_id="" UNKNOWN="" DOUBTS=""
-# a test store being made, not yet in its account
-NEW_STORE=""
+# a test store being made, not yet in its account; the tunnel to it that a connection carries and the one it needs;
+# and, of `store start --keep-open`, where its tunnels are written down
+NEW_STORE="" SSH_REVERSE="" STORE_REVERSE="" KEEPING=""
 # of prepare: the key of this computer and the line that gives it access; of open: the tunnel
 MY_KEY="" MY_LINE="" FORCED_KEY="" SSH_SESSION="" SESSION_AUTH="" SSH_TTY="" SSH_FORWARD="" TUNNEL_PID=""
 START="$(pwd)"
@@ -116,8 +117,11 @@ cleanup() {
   set +e
   [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
   [ -z "$TUNNEL_PID" ] || kill "$TUNNEL_PID" 2>/dev/null
+  # what connects from here on, such as starting Tejente again, has no tunnel
+  SSH_REVERSE=""
+  close_tunnels
   # a test store that was not finished goes
-  [ -z "$NEW_STORE" ] || drop_store "$NEW_STORE"
+  [ -z "$NEW_STORE" ] || drop_store "$NEW_STORE" || :
   [ -z "$REMOVING" ] || [ "$status" -eq 0 ] || after_removal
   # Tejente was stopped for a last backup and its server was not removed: it is started again
   [ -z "$APP_STOPPED_THERE" ] || start_again
@@ -624,8 +628,8 @@ allowed_content() {
     instance.json)
       record_is "$2" '["account", "name"]' \
         '["address", "admin_email", "backups", "cloud_account", "domain", "from_account", "old_address",
-          "old_host_key", "region", "restore", "restore_made", "restore_sha", "size", "ssh_user", "step", "version",
-          "was"]'
+          "old_host_key", "region", "restore", "restore_made", "restore_sha", "size", "ssh_user", "step", "test_store",
+          "version", "was"]'
       ;;
     lock.json) record_is "$2" '["by", "host", "operation", "since", "token"]' '[]' ;;
     known_hosts) none_match -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2" ;;
@@ -1307,7 +1311,12 @@ ask_account() { # sets account, and writes nothing
   fi
   replace=yes
   if [ -e "accounts/$account.json" ]; then
-    ask "Replace the $(current '[.backups[] | select((.test_store // "") == "")] | length') backup destinations? (y/N)"
+    a_count="$(current '[.backups[] | select((.test_store // "") == "")] | length')"
+    if [ "$a_count" -eq 0 ]; then
+      ask "Add a backup destination? (y/N)"
+    else
+      ask "Replace the $a_count backup destinations? (y/N)"
+    fi
     case "$REPLY" in y | Y | yes) ;; *) replace="" ;; esac
   fi
   if [ -n "$replace" ]; then
@@ -1625,7 +1634,7 @@ record_step() {
     die "instances/$r_name/instance.json cannot be read"
   while [ $# -ge 2 ]; do
     case "$1" in account | address | admin_email | backups | cloud_account | domain | from_account | old_address | \
-      old_host_key | region | restore | restore_made | restore_sha | ssh_user | size | version | was) ;; *) die "an instance has no field $1" ;; esac
+      old_host_key | region | restore | restore_made | restore_sha | ssh_user | size | test_store | version | was) ;; *) die "an instance has no field $1" ;; esac
     r_record="$(printf '%s\n' "$r_record" | jq --arg field "$1" --arg value "$2" '.[$field] = $value')"
     shift 2
   done
@@ -1673,6 +1682,7 @@ command_list() {
     ! valid_name "${entry%.json}" || accounts="$accounts ${entry%.json}"
   done
   say "Accounts:${accounts:- none}"
+  for entry in $accounts; do test_store_warning "$entry"; done
   ask_servers
   count=0
   for entry in instances/*; do
@@ -1956,6 +1966,7 @@ ssh_to() {
   [ -z "$s_identity" ] || set -- -i "$s_identity" -o IdentitiesOnly=yes "$@"
   [ -z "$SSH_TTY" ] || set -- "$SSH_TTY" "$@"
   [ -z "$SSH_FORWARD" ] || set -- -N -o ExitOnForwardFailure=yes -L "$SSH_FORWARD" "$@"
+  [ -z "$SSH_REVERSE" ] || set -- -o ExitOnForwardFailure=yes -R "$SSH_REVERSE" "$@"
   s_auth=publickey
   [ -z "$SSH_SESSION" ] || s_auth="${SESSION_AUTH:-publickey,keyboard-interactive,password}"
   # under `limited`, ssh takes the place of its shell, so that ending it ends the connection
@@ -2325,8 +2336,16 @@ conf_value() {
 backups_script() {
   owned_script_start backups
   # an instance that was finished without them may have got them by hand since: those are not replaced
-  [ -z "$LATE" ] || printf '%s\n' '[ ! -f "$H/backup.conf" ] ||' \
-    '  { echo "this server has nightly backups of its own: they are left as they are"; exit 0; }'
+  if [ -n "$LATE" ]; then
+    # those that send to a test store that the account no longer has are replaced
+    if [ -n "$MOVED" ]; then
+      set_line old "ENDPOINT='$MOVED'"
+      printf '%s\n' '[ ! -f "$H/backup.conf" ] || grep -qF -- "$old" "$H/backup.conf" ||'
+    else
+      printf '%s\n' '[ ! -f "$H/backup.conf" ] ||'
+    fi
+    printf '%s\n' '  { echo "this server has nightly backups of its own: they are left as they are"; exit 0; }'
+  fi
   # printf is of the shell: no value is an argument of a program
   printf '%s \\\n' "printf '%s\\n'"
   conf_value BACKUP_AGE_RECIPIENT "$RECIPIENT"
@@ -3202,6 +3221,10 @@ restored"
     die "$name was not restored to the end, so there is no backup of its own to make: $(no_backup_advice)"
   [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ] && [ "$DESTINATIONS" -gt 0 ] ||
     die "$name has no backups: $(no_backup_advice)"
+  ! old_test_store "$account" "instances/$name/instance.json" || die "$name: its server sends to a test store that the
+account $account does not have any more: 'tejente-fleet create $name' schedules its backups to the destinations of now,
+and then 'destroy' makes a last backup. Nothing was removed"
+  [ -z "$TEST_USED" ] || need_store "$account"
   server_of_record "$name" || die "$name: its record has no server to reach: $(no_backup_advice)"
   recovery_opens || die "$name: there is no recovery key in the folder that opens with the fleet key, so its backups
 could not be read: $(no_backup_advice)"
@@ -3211,6 +3234,8 @@ could not be read: $(no_backup_advice)"
   there="$(remote root recipient_script </dev/null)" || die "$name: its server cannot be reached: $(no_backup_advice)"
   [ "$there" = "$RECIPIENT" ] || die "$name: its server does not encrypt the backups for the recovery key of
 the folder, which would not open them: $(no_backup_advice)"
+  STORE_REVERSE=""
+  [ -z "$TEST_USED" ] || store_tunnel
   ensure_tool rclone
   ensure_tool age
 }
@@ -3251,7 +3276,7 @@ last_backup() {
   APP_STOPPED_THERE=yes
   remote_shown root stop_script </dev/null || die "$name: Tejente could not be stopped: $(no_backup_advice)"
   say "Making the last backup of $name..."
-  remote_shown root last_backup_script </dev/null ||
+  with_tunnel remote_shown root last_backup_script </dev/null ||
     die "$name: the last backup could not be made: $(no_backup_advice)"
   found="$(remote root backup_status_script </dev/null)" ||
     die "$name: the last backup cannot be read: $(no_backup_advice)"
@@ -3582,7 +3607,7 @@ command_destroy() {
   SSH_USER="$(jq -r '.ssh_user // ""' "instances/$name/instance.json")"
   STEP_NAME="$(jq -r '.step // ""' "instances/$name/instance.json")"
   [ "$STEP_NAME" = destroying ] || step_number "$STEP_NAME"
-  DESTINATIONS="$(account_value '.backups | length')"
+  instance_destinations "$account" "instances/$name/instance.json"
   if [ "$ACCOUNT_TYPE" = digitalocean ] && { [ -n "$STEP_NAME" ] || [ -f "instances/$name/server.tfstate" ]; }; then
     BILLING="$name"
   fi
@@ -4549,6 +4574,8 @@ ask_openrouter() {
 
 same_provider_warning() { # [provider of the server, when known]
   [ "$DESTINATIONS" -gt 0 ] || return 0
+  # a test store is of this computer: there is nothing to compare it with
+  [ "$(jq '[.backups[] | select((.test_store // "") == "")] | length' "accounts/$account.json")" -gt 0 ] || return 0
   h_server="${1:-}"
   if [ -z "$h_server" ]; then
     ask "Who hosts this server (such as hetzner; empty if you do not know)"
@@ -4557,6 +4584,7 @@ same_provider_warning() { # [provider of the server, when known]
   n=0
   while [ "$n" -lt "$DESTINATIONS" ]; do
     n=$((n + 1))
+    [ -z "$(account_field "$n" test_store)" ] || continue
     ask "Who runs the store of the bucket $(account_field "$n" bucket) (empty if you do not know)"
     h_store="$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')"
     if [ -z "$h_server" ] || [ -z "$h_store" ]; then
@@ -4569,10 +4597,11 @@ same_provider_warning() { # [provider of the server, when known]
 
 # whether a finished instance has no backups because its account had no destination, and has one now
 backups_missing() { # <name>
-  [ "$(jq -r '.backups // ""' "instances/$1/instance.json")" = none ] || return 1
   b_account="$(jq -r .account "instances/$1/instance.json")"
   valid_name "$b_account" && [ -f "accounts/$b_account.json" ] &&
-    [ "$(jq '.backups | length' "accounts/$b_account.json")" -gt 0 ]
+    [ "$(jq '.backups | length' "accounts/$b_account.json")" -gt 0 ] || return 1
+  [ "$(jq -r '.backups // ""' "instances/$1/instance.json")" = none ] ||
+    old_test_store "$b_account" "instances/$1/instance.json"
 }
 no_backups_warning() {
   warn "$name has NO backups, and none will be made: the account $account has no destination. Add one with
@@ -4740,6 +4769,7 @@ command_create() {
   if [ -z "$FROM" ] && [ -f "instances/$name/instance.json" ] &&
     [ "$(jq -r '.step // ""' "instances/$name/instance.json")" = "done" ] && ! backups_missing "$name"; then
     say "$name is created: there is nothing to do."
+    test_store_warning "$(jq -r .account "instances/$name/instance.json")"
     if [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" = none ]; then
       account="$(jq -r .account "instances/$name/instance.json")"
       no_backups_warning
@@ -4758,7 +4788,7 @@ command_create() {
   else
     lock_instance "$name" create new
   fi
-  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE="" STEP_NAME="" ACCOUNT_TYPE=""
+  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE="" MOVED="" STEP_NAME="" ACCOUNT_TYPE=""
   RESTORE=""
   [ ! -f "instances/$name/instance.json" ] || RESTORE="$(jq -r '.restore // ""' "instances/$name/instance.json")"
   if [ -n "$FROM" ] || [ "$RESTORE" = restored ]; then
@@ -4780,6 +4810,8 @@ command_create() {
     keep_instance
     return 0
   fi
+  test_store_warning "$account"
+  need_store "$account"
 
   if [ "$ACCOUNT_TYPE" = digitalocean ] && { [ -z "$STEP_NAME" ] || [ "$STEP_NAME" = server ]; }; then
     REACHED=0
@@ -4828,6 +4860,7 @@ command_create() {
     confirm_server
     if [ "$REACHED" -eq 6 ] && backups_missing "$name"; then
       LATE=yes
+      ! old_test_store "$account" "instances/$name/instance.json" || MOVED="$OLD_STORE"
       step_number shown
       REACHED="$STEP"
     fi
@@ -4862,10 +4895,8 @@ command_create() {
   fi
   if before_step "done"; then
     if [ "$DESTINATIONS" -gt 0 ]; then
-      recipient_of
-      say "Scheduling the nightly backups and making the first one..."
-      remote_shown root backups_script </dev/null || server_failed "setting up the backups"
-      reached "done" backups ""
+      schedule_backups
+      reached "done" backups "" test_store "$SCHEDULED"
     else
       no_backups_warning
       reached "done" backups none
@@ -5064,7 +5095,7 @@ check_destination() { # <bucket> <prefix>, with K_ENDPOINT, K_REGION, K_ID and K
 }
 # a value typed in this run and not yet kept, else what this computer has: sets SECRET
 typed_or_kept() { # <name> <environment variable>
-  t_n=0
+  t_n=0 t_name=""
   while [ "$t_n" -lt "$PENDING" ]; do
     t_n=$((t_n + 1))
     eval "t_name=\$PENDING_${t_n}_NAME"
@@ -5401,7 +5432,7 @@ drop_store() { # <id>
   done
   if [ -n "$d_left" ]; then
     warn "Docker could not remove:$d_left"
-    return 0
+    return 1
   fi
   for d_field in $STORE_FIELDS; do forget_secret "$FLEET_ID.store-$1.$d_field"; done
   store_directory "$1"
@@ -5486,6 +5517,7 @@ reaches it only while 'tejente-fleet store start --keep-open' runs: without it, 
       s_older="$s_older ${entry#instances/}"
   done
   [ -z "$s_older" ] || say "These instances already have nightly backups, which do not go to the test store:$s_older"
+  [ -z "$KEEP_OPEN" ] || store_keep_open
 }
 
 store_stop() { # <account or empty>
@@ -5576,7 +5608,8 @@ store_remove() { # <account or empty>
       ;;
   esac
   unlist_store
-  drop_store "$T_ID"
+  drop_store "$T_ID" || die "the account $account does not have the test store any more, but Docker could not remove what is
+named above: remove it by hand ('docker rm -f <container>', 'docker volume rm <volume>')"
   say "The test store of $account is removed."
   [ -z "$s_only$s_also" ] || say "The servers of$s_only$s_also go on trying to reach it every night, and that fails, until
 'tejente-fleet create <name>' schedules their backups to the destinations of the account: add a real one with
@@ -5604,6 +5637,186 @@ command_store() {
   read_fleet
   [ -t 0 ] || BATCH=yes
   "store_$s_action" "$s_asked"
+}
+
+# ── The tunnel to the test store ────────────────────────────────────────────────────────────────
+
+# The store is on this computer, on 127.0.0.1. A server sends to it through `ssh -R`: a port of its own 127.0.0.1,
+# the same, that lasts as long as the connection. A command adds it to the very connection that makes the backup, so
+# that there is nothing to close: it ends with the connection, however the command ends.
+
+# Which destinations of an account a server sends to: a test store only when the record of its instance says so, so
+# that an instance from before it is left as it was. Sets DESTINATIONS and TEST_USED
+instance_destinations() { # <account> <record>
+  DESTINATIONS="$(jq '.backups | length' "accounts/$1.json")"
+  TEST_USED=""
+  test_entry "$1"
+  [ -n "$T_ID" ] || return 0
+  if [ "$(jq -r '.test_store // ""' "$2" 2>/dev/null)" = "$T_ENDPOINT" ]; then
+    TEST_USED=yes
+  elif [ "$T_N" -eq "$DESTINATIONS" ]; then
+    DESTINATIONS=$((DESTINATIONS - 1))
+  fi
+}
+# whether the server sends to a test store that the account does not have now: sets OLD_STORE
+old_test_store() { # <account> <record>
+  OLD_STORE="$(jq -r '.test_store // ""' "$2" 2>/dev/null)" || OLD_STORE=""
+  case "$OLD_STORE" in http://127.0.0.1:*) ;; *) return 1 ;; esac
+  case "${OLD_STORE#http://127.0.0.1:}" in '' | *[!0-9]*) return 1 ;; esac
+  test_entry "$1"
+  [ "$OLD_STORE" != "$T_ENDPOINT" ]
+}
+# whether `store start --keep-open` of this computer holds the tunnel to the server of server_of
+held_open() { # <instance>, with STORE_DIR and STORE_PORT
+  [ -f "$STORE_DIR/tunnels/$1" ] || return 1
+  IFS=' ' read -r h_pid h_target <"$STORE_DIR/tunnels/$1" || return 1
+  case "$h_pid" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$h_target" = "$SERVER_USER@$SERVER_HOST:$SERVER_PORT:$STORE_PORT" ] && kill -0 "$h_pid" 2>/dev/null
+}
+# whether something listens on that port of the server
+# shellcheck disable=SC2016  # the text of a script of the server
+port_script() {
+  script_start port
+  set_line end ":$(printf '%04X' "$STORE_PORT")"
+  printf '%s\n' 'P="${TEJENTE_PROC:-/proc}"' \
+    'cat "$P/net/tcp" "$P/net/tcp6" 2>/dev/null |' \
+    '  awk -v end="$end" '\''$4 == "0A" && substr($2, length($2) - 4) == end { n = 1 } END { if (n) print "taken=yes" }'\'''
+  script_end
+}
+# before a server is asked to send to the test store of the account: sets STORE_REVERSE, the -R that the connection
+# needs, or empty when it needs none; a tunnel that cannot be opened stops here, before anything is done
+store_tunnel() { # with the server of server_of
+  STORE_REVERSE=""
+  test_entry "$account"
+  [ -n "$T_ID" ] || return 0
+  store_here "$T_ID" || return 0
+  if held_open "$SERVER_NAME"; then return 0; fi
+  u_spec="127.0.0.1:$STORE_PORT:127.0.0.1:$STORE_PORT"
+  scratch
+  u_code=0
+  SSH_REVERSE="$u_spec"
+  ssh_to true </dev/null >"$SCRATCH/probe" 2>&1 || u_code=$?
+  SSH_REVERSE=""
+  if [ "$u_code" -eq 0 ]; then
+    STORE_REVERSE="$u_spec"
+    return 0
+  fi
+  case "$(head -c 4096 "$SCRATCH/probe")" in
+    *"remote port forwarding failed"*) ;;
+    *)
+      head -c 4096 "$SCRATCH/probe" | plain >&2
+      if host_key_changed; then die "$SERVER_NAME: $(changed_key_advice)"; fi
+      die "$SERVER_NAME: its server cannot be reached"
+      ;;
+  esac
+  u_found="$(remote user port_script </dev/null)" || u_found=""
+  [ "$u_found" != taken=yes ] || die "$SERVER_NAME: something else on the server listens on 127.0.0.1:$STORE_PORT, the port of
+the test store: free it, or make a test store with another port ('tejente-fleet store remove', then 'store start')"
+  die "$SERVER_NAME: its server does not let the tunnel to the test store listen: see AllowTcpForwarding in its
+sshd_config"
+}
+# with_tunnel <command...>: its connections carry the tunnel that store_tunnel found it needs
+with_tunnel() {
+  SSH_REVERSE="$STORE_REVERSE"
+  u_code=0
+  "$@" || u_code=$?
+  SSH_REVERSE=""
+  return "$u_code"
+}
+# the nightly backups of an instance, to the destinations of the account, and the first one: sets SCHEDULED, the
+# address of the test store among them, or empty
+schedule_backups() {
+  store_tunnel
+  recipient_of
+  say "Scheduling the nightly backups and making the first one..."
+  with_tunnel remote_shown root backups_script </dev/null || server_failed "setting up the backups"
+  test_entry "$account"
+  SCHEDULED="$T_ENDPOINT"
+  [ -z "$T_ID" ] || say "The nightly backups reach the TEST STORE only while 'tejente-fleet store start --keep-open' runs on this
+computer: a night without it, that backup fails."
+}
+
+# ── store start --keep-open ─────────────────────────────────────────────────────────────────────
+
+# One tunnel to the server of each instance that sends to the store, opened again when it drops, until it is stopped.
+# What runs on the server only waits for its input to end, which is a FIFO that this shell holds: the tunnels close
+# when it dies, however it dies. A file for each one tells the other commands of this computer that the port is taken
+# by it
+keep_tunnel() { # <instance>
+  k_file="$SCRATCH/keep/$1"
+  if [ -f "$k_file.pid" ]; then
+    IFS= read -r k_pid <"$k_file.pid"
+    if kill -0 "$k_pid" 2>/dev/null; then
+      if [ ! -f "$k_file.open" ] && grep -qx ready "$k_file.out" 2>/dev/null; then
+        printf '%s %s\n' "$$" "$(cat "$k_file.target")" >"$STORE_DIR/tunnels/$1"
+        : >"$k_file.open"
+        rm -f "$k_file.said"
+        say "The tunnel is open to $1."
+      fi
+      return 0
+    fi
+    wait "$k_pid" 2>/dev/null || true
+    rm -f "$STORE_DIR/tunnels/$1" "$k_file.pid"
+    if [ -f "$k_file.open" ]; then
+      rm -f "$k_file.open"
+      say "The tunnel to $1 closed: it is opened again."
+    else
+      [ -f "$k_file.said" ] || warn "the tunnel could not be opened to $1, and is tried again every 30 seconds:
+$(head -c 1024 "$k_file.err" | plain)"
+      : >"$k_file.said"
+      echo 30 >"$k_file.wait"
+    fi
+    return 0
+  fi
+  if [ -f "$k_file.wait" ]; then
+    IFS= read -r k_left <"$k_file.wait"
+    if [ "$k_left" -gt 0 ]; then echo $((k_left - 1)) >"$k_file.wait"; else rm -f "$k_file.wait"; fi
+    return 0
+  fi
+  server_of_record "$1" || return 0
+  printf '%s\n' "$SERVER_USER@$SERVER_HOST:$SERVER_PORT:$STORE_PORT" >"$k_file.target"
+  : >"$k_file.out"
+  SSH_REVERSE="127.0.0.1:$STORE_PORT:127.0.0.1:$STORE_PORT"
+  { SSH_EXEC="exec"; ssh_to 'echo ready; exec cat >/dev/null'; } <"$SCRATCH/hold" >"$k_file.out" 2>"$k_file.err" 8>&- &
+  echo $! >"$k_file.pid"
+  SSH_REVERSE=""
+}
+store_keep_open() { # with account, T_ENDPOINT, STORE_DIR and STORE_PORT
+  k_endpoint="$T_ENDPOINT"
+  scratch
+  mkdir -p "$SCRATCH/keep" "$STORE_DIR/tunnels"
+  mkfifo "$SCRATCH/hold" || die "cannot make a FIFO in $SCRATCH"
+  exec 8<>"$SCRATCH/hold"
+  KEEPING="$STORE_DIR"
+  BATCH=yes
+  # closing it is how this ends
+  trap 'exit 0' INT TERM HUP QUIT
+  say "
+Holding the tunnels of the test store open, for the nightly backups. Ctrl-C closes them."
+  while [ -f "$STORE_DIR/port" ]; do
+    for entry in instances/*; do
+      k_name="${entry#instances/}"
+      { valid_name "$k_name" && [ -f "$entry/instance.json" ]; } || continue
+      [ "$(jq -r '"\(.account) \(.test_store // "")"' "$entry/instance.json" 2>/dev/null)" = "$account $k_endpoint" ] ||
+        continue
+      keep_tunnel "$k_name"
+    done
+    sleep 1
+  done
+}
+# ends the tunnels that store_keep_open holds. It does not die: it runs while the command is ending
+close_tunnels() {
+  [ -n "$KEEPING" ] || return 0
+  for k_path in "$SCRATCH"/keep/*.pid; do
+    [ -f "$k_path" ] || continue
+    IFS= read -r k_pid <"$k_path" || continue
+    kill "$k_pid" 2>/dev/null
+  done
+  for k_path in "$KEEPING"/tunnels/*; do
+    [ -f "$k_path" ] || continue
+    IFS=' ' read -r k_pid _ <"$k_path" || continue
+    [ "$k_pid" != "$$" ] || rm -f "${k_path:?}"
+  done
 }
 
 # ── A backup, opened ────────────────────────────────────────────────────────────────────────────
@@ -5741,6 +5954,16 @@ age_problem() {
 verify_destination() { # <destination>
   v_bucket="$(store_field "$1" bucket)" v_endpoint="$(store_field "$1" endpoint)" v_prefix="$(store_field "$1" prefix)"
   v_where="destination $1 (${v_endpoint:-Amazon S3}, $v_bucket/${v_prefix:+$v_prefix/}$name)"
+  test_entry "$STORE_ACCOUNT"
+  if [ "$1" = "$T_N" ]; then
+    store_here "$T_ID" || { say "$v_where: FAILED: the test store is on another computer, $T_COMPUTER" && return 1; }
+    ensure_rclone
+    ask_store
+    [ "$CHECK" = ok ] || {
+      say "$v_where: FAILED: the test store is not running: start it with 'tejente-fleet store start $STORE_ACCOUNT'"
+      return 1
+    }
+  fi
   v_list="$(list_backups "$1" "$name")" || {
     say "$v_where: FAILED: it cannot be listed: see the credential that reads and the store"
     return 1
@@ -5775,7 +5998,9 @@ command_verify() {
   account="$(jq -r 'if (.restore // "") != "" then .from_account // .account else .account end' "$v_record/instance.json")"
   { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
   STORE_ACCOUNT="$account"
-  DESTINATIONS="$(account_value '.backups | length')"
+  test_store_warning "$account"
+  instance_destinations "$account" "$v_record/instance.json"
+  [ -z "$T_ID" ] || [ -n "$TEST_USED" ] || say "$name does not send its backups to the test store."
   [ "$DESTINATIONS" -gt 0 ] || die "the account $account has no destination: $name has no backups to verify"
   [ -f "$v_record/recovery.age" ] || die "$name has no recovery key in the folder: its backups cannot be opened"
   scratch
@@ -5794,7 +6019,7 @@ command_verify() {
 # makes a backup on the server, finds it in the stores; sets MADE and MADE_SIZE
 backup_now() {
   say "Making a backup of $name..."
-  remote_shown root last_backup_script </dev/null || die "$name: the backup could not be made"
+  with_tunnel remote_shown root last_backup_script </dev/null || die "$name: the backup could not be made"
   found="$(remote root backup_status_script </dev/null)" || die "$name: the backup cannot be read"
   said "$found" result
   result="$SAID"
@@ -5899,9 +6124,12 @@ command_backup() {
     die "$name is not finished: 'tejente-fleet create $name'"
   account="$(jq -r .account "instances/$name/instance.json")"
   { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
-  DESTINATIONS="$(account_value '.backups | length')"
+  instance_destinations "$account" "instances/$name/instance.json"
   { [ "$DESTINATIONS" -gt 0 ] && [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ]; } ||
     die "$name has no backups: add a destination with 'tejente-fleet init', and 'tejente-fleet create $name'"
+  ! old_test_store "$account" "instances/$name/instance.json" || die "$name: its server sends to a test store that the account
+$account does not have any more: 'tejente-fleet create $name' schedules its backups to the destinations of now"
+  [ -z "$TEST_USED" ] || need_store "$account"
   ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
   SSH_USER="$(jq -r '.ssh_user // ""' "instances/$name/instance.json")"
   SSH_USER="${SSH_USER:-root}"
@@ -5914,6 +6142,8 @@ command_backup() {
   [ "$there" = "$RECIPIENT" ] ||
     die "$name: its server does not encrypt the backups for the recovery key of the folder, which would not open them:
 no backup was made"
+  STORE_REVERSE=""
+  [ -z "$TEST_USED" ] || store_tunnel
   backup_now
   [ -z "$b_to" ] || download_backup "$b_to" "$b_decrypt"
 }
@@ -5936,7 +6166,7 @@ prepare_backup() {
   scratch
   open_recovery "$SOURCE/recovery.age"
   if [ "$FROM" = latest ]; then
-    p_count="$(jq '.backups | length' "accounts/$STORE_ACCOUNT.json")"
+    p_count="$DESTINATIONS"
     [ "$p_count" -gt 0 ] || die "the account $STORE_ACCOUNT has no destination: give the file of a backup"
     ensure_rclone
     : >"$SCRATCH/candidates"
@@ -6131,6 +6361,10 @@ restore_instance() {
   fi
   { valid_name "$STORE_ACCOUNT" && [ -f "accounts/$STORE_ACCOUNT.json" ]; } || die "there is no account $STORE_ACCOUNT"
   OLD_SIZE="$(record_of_source size)" OLD_REGION="$(record_of_source region)"
+  if [ "$RESTORE" != restored ] && [ "$FROM" = latest ]; then
+    instance_destinations "$STORE_ACCOUNT" "$SOURCE/instance.json"
+    [ -z "$TEST_USED" ] || need_store "$STORE_ACCOUNT"
+  fi
   [ "$RESTORE" = restored ] || prepare_backup
 
   if [ -z "$r_resume" ]; then
@@ -6149,6 +6383,8 @@ that it left"
   else
     ACCOUNT_TYPE="$(account_value .type)"
     ADDRESS="$(record_of_source address)"
+    test_store_warning "$account"
+    need_store "$account"
     [ "$ACCOUNT_TYPE" != digitalocean ] || BILLING="$name"
     # the old one, when it has another address: it may be back
     if [ "$RESTORE" = pending ] && [ -n "$OLD_ADDRESS" ] && [ "$OLD_ADDRESS" != "$ADDRESS" ] &&
@@ -6168,6 +6404,8 @@ that it left"
 
 # the new server, up to the step `host`. False when the user says no
 restore_on_new_server() {
+  test_store_warning "$account"
+  need_store "$account"
   NEW_DOMAIN="$(record_of_source domain)" NEW_EMAIL="$(record_of_source admin_email)"
   [ -n "$NEW_EMAIL" ] || NEW_EMAIL="$BK_EMAIL"
   r_base="$(account_value '.base_domain // ""')"
@@ -6222,7 +6460,7 @@ Its firewall must let in SSH, 80/tcp, 443/tcp and 443/udp. Docker is installed o
   mv -f "instances/$name/known_hosts.new" "instances/$name/known_hosts"
   UNUSABLE="$name"
   reached host account "$account" address "$ADDRESS" ssh_user "$SSH_USER" domain "$DOMAIN" admin_email "$EMAIL" \
-    restore pending from_account "$STORE_ACCOUNT" old_address "$OLD_ADDRESS" old_host_key "$OLD_KEY"
+    test_store "$(record_of_source test_store)" restore pending from_account "$STORE_ACCOUNT" old_address "$OLD_ADDRESS" old_host_key "$OLD_KEY"
 }
 
 # from a server that is recorded to the end; every step may have been done before
@@ -6269,13 +6507,11 @@ finish_restore() {
   say "Applying the address and checking the services..."
   remote_shown root domain_set_script </dev/null || server_failed "applying the address"
   if [ "$DESTINATIONS" -gt 0 ]; then
-    recipient_of
-    say "Scheduling the nightly backups and making the first one..."
-    remote_shown root backups_script </dev/null || server_failed "setting up the backups"
+    schedule_backups
     r_backups=""
   else
     no_backups_warning
-    r_backups=none
+    r_backups=none SCHEDULED=""
   fi
   [ "$account" = "$(record_of_instance from_account)" ] ||
     say "The nightly backups go to the destinations of the account $account now: the old ones stay where they were."
@@ -6288,7 +6524,7 @@ finish_restore() {
       rmdir "archived/$name" 2>/dev/null || warn "files that are not of a fleet folder stay in archived/$name"
     fi
   fi
-  reached "done" backups "$r_backups" restore "" restore_made "" restore_sha "" from_account "" old_address "" \
+  reached "done" backups "$r_backups" test_store "$SCHEDULED" restore "" restore_made "" restore_sha "" from_account "" old_address "" \
     old_host_key ""
   UNUSABLE="" BILLING=""
   say "
@@ -6442,14 +6678,11 @@ tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
   tejente-fleet open <name>       open its web in the browser; on localhost, through a tunnel until Ctrl-C
   tejente-fleet config <name> openrouter
                                   change the OpenRouter key of an instance, checked first
-  tejente-fleet store start [account]
-                                  a test store on this computer, in Docker, to try backups with no store hired; it
-                                  adds it to an account. With --keep-open, holds it open to the servers until
-                                  Ctrl-C, which the nightly backup needs
-  tejente-fleet store stop [account]
-                                  stop the test store and keep its data
-  tejente-fleet store remove [account]
-                                  say how many backups it holds, ask, and remove it
+  tejente-fleet store start|stop|remove [--keep-open] [account]
+                                  a test store on this computer, in Docker, to try backups with no store hired.
+                                  start makes it and adds it to an account, or starts it again; with --keep-open it
+                                  holds it open to the servers until Ctrl-C, which the nightly backup needs. stop
+                                  keeps its data. remove says how many backups it holds, asks, and removes it
   tejente-fleet list              the instances, with the version, health and last backup of each
   tejente-fleet ssh <name>        a session on its server
   tejente-fleet forget <name>     stop managing an instance; its server is not touched

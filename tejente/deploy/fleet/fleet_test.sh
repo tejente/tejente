@@ -100,7 +100,7 @@ shim() { # <directory> <tool>: records its arguments and runs the one of the sys
   printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\nexec "%s" "$@"\n' "$2" "$ARGV" "$real" >"$1/$2"
   chmod +x "$1/$2"
 }
-for tool in git jq ssh gzip unzip shasum od; do shim "$BIN" "$tool"; done
+for tool in git jq ssh gzip unzip shasum od mkfifo; do shim "$BIN" "$tool"; done
 
 # OpenRouter: says whether a key works. A key with `refused` in it does not, and <work>/openrouter_down is no answer.
 # No test reaches the real one
@@ -4503,7 +4503,7 @@ add() {
 echo "== init asks each destination"
 : >"$CLOUD/store_requests"
 add good ''
-check "a destination that answers is saved, asking nothing more" "$STATUS:$(destinations good)" 0:1
+check "FL18 a destination that answers is saved, asking nothing more" "$STATUS:$(destinations good)" 0:1
 [ "$STATUS" = 0 ] || echo "$OUT"
 contains "  saying that it lists" "$OUT" "the credential that reads lists it"
 contains "  and what proves the other" "$OUT" "proved by the first backup"
@@ -4594,7 +4594,8 @@ case "$1 ${2:-}" in
     ;;
   "start "*) echo true >"$state/containers/$2/running" ;;
   "stop "*) echo false >"$state/containers/$2/running" ;;
-  "rm -f") [ -d "$state/containers/$3" ] && gone "$state/containers/$3" ;;
+  "rm -f") [ ! -f "$state/fail_rm" ] || exit 1
+    [ -d "$state/containers/$3" ] && gone "$state/containers/$3" ;;
   "exec "*) case "$*" in *s3.bucket.create*) : >"$state/containers/$2/bucket" ;; *) exit 2 ;; esac ;;
   *) echo "the stand-in does not take: $*" >&2; exit 2 ;;
 esac
@@ -4609,8 +4610,13 @@ echo true >"$DOCKER/containers/tejente-prueba-s3/running"
 echo "" >"$DOCKER/volumes/tejente-prueba-s3-data/label"
 foreign() { (cd "$DOCKER" && find containers/tejente-prueba-s3 volumes/tejente-prueba-s3-data -type f -exec sha256sum {} + | sort); }
 FOREIGN="$(foreign)"
-containers() { ls "$DOCKER/containers" | grep -v '^tejente-prueba-s3$' || true; }
-volumes() { ls "$DOCKER/volumes" | grep -v '^tejente-prueba-s3-data$' || true; }
+# the names of the directories of <kind>, but for the one that was there before
+made() { # <containers|volumes> <the other one>
+  local one
+  for one in "$DOCKER/$1"/*; do [ ! -e "$one" ] || [ "${one##*/}" = "$2" ] || echo "${one##*/}"; done
+}
+containers() { made containers tejente-prueba-s3; }
+volumes() { made volumes tejente-prueba-s3-data; }
 store_dirs() { ls "$WORK/c/home/.config/tejente-fleet/store" 2>/dev/null || true; }
 store_secrets() { find "$WORK/c/home/.config/tejente-fleet/secrets" -name '*.store-*' | wc -l | tr -d ' '; }
 entry() { jq -r "[.backups[] | select(.test_store)] | .[0].$2 // \"\"" "$F/accounts/$1.json"; }
@@ -4620,7 +4626,7 @@ run c "$F" "$(printf '%s\n' own server '' "$SSH_KEY" '' ''; echo .)" init
 
 touch "$DOCKER/down"
 store '' start own
-check "store start with Docker not answering says so" "$STATUS:$([ -z "$(containers)" ] && echo none)" 1:none
+check "FL15 store start with Docker not answering says so" "$STATUS:$([ -z "$(containers)" ] && echo none)" 1:none
 contains "  that it needs Docker" "$OUT" "Docker"
 rm "$DOCKER/down"
 WITH_PATH="$SSH_BIN" run c "$F" '' store start own
@@ -4707,6 +4713,8 @@ check "init that replaces the destinations keeps the test store, last" \
   "$STATUS:$(jq -r '[.backups[] | .bucket] | join(" ")' "$F/accounts/mixed.json")" "0:second backups"
 contains "FL17 and says it" "$OUT" "TEST STORE: it is on this computer"
 contains "  not counting it among those to replace" "$OUT" "Replace the 1 backup destinations?"
+run c "$F" "$(printf '%s\n' own '' '' '' ''; echo .)" init
+contains "with the test store only, init asks whether to add one" "$OUT" "Add a backup destination?"
 run c "$F" "$(printf '%s\n' mixed '' '' '' ''; echo .)" init
 check "and one that keeps them asks nothing of it" "$STATUS:$(destinations mixed)" 0:2
 
@@ -4716,7 +4724,7 @@ echo one >"$CLOUD/store/backups/shop/a"
 echo two >"$CLOUD/store/backups/shop/b"
 mixed_name="tejente-fleet-store-$MIXED"
 store n remove mixed
-check "without a yes nothing is removed" \
+check "FL15 without a yes nothing is removed" \
   "$STATUS:$([ -d "$DOCKER/containers/$mixed_name" ] && echo there):$(destinations mixed)" 0:there:2
 contains "  it says how many backups it holds" "$OUT" "2 backups"
 echo someoneelse >"$DOCKER/containers/$mixed_name/label"
@@ -4742,6 +4750,16 @@ check "  the other destination stays" "$(jq -r '[.backups[] | .bucket] | join(" 
 check "  its credentials and record are gone" "$(store_secrets):$(store_dirs)" "4:$ID"
 check "  the store of the other account and what was never its own stay" \
   "$(containers):$(volumes):$([ "$(foreign)" = "$FOREIGN" ] && echo same)" "$NAME:$NAME-data:same"
+store '' start mixed
+touch "$DOCKER/fail_rm"
+store y remove mixed
+check "what Docker cannot remove is said, not called removed" "$STATUS:$(grep -c 'is removed' <<<"$OUT" || true)" 1:0
+contains "  by its name" "$OUT" "Docker could not remove: tejente-fleet-store-"
+rm "$DOCKER/fail_rm"
+for left in "$DOCKER"/containers/tejente-fleet-store-* "$DOCKER"/volumes/tejente-fleet-store-*; do
+  [ "${left##*/}" = "$NAME" ] || [ "${left##*/}" = "$NAME-data" ] || mv "$left" "$DOCKER/gone/byhand.${left##*/}.$RANDOM"
+done
+for left in "$WORK/c/home/.config/tejente-fleet/store"/*; do [ "${left##*/}" = "$ID" ] || rm -rf "$left"; done
 jq '.backups[0].test_store = "../../../../x"' "$F/accounts/own.json" >"$WORK/own" && cp "$F/accounts/own.json" "$WORK/own.kept"
 cp "$WORK/own" "$F/accounts/own.json"
 : >"$DOCKER/calls"
@@ -4749,6 +4767,226 @@ store y remove own
 check "an identifier of the folder that is not one is not taken for a path" \
   "$STATUS:$(grep -cv '^docker version' "$DOCKER/calls" || true):$(store_dirs)" "1:0:$ID"
 cp "$WORK/own.kept" "$F/accounts/own.json"
+
+echo "== through the tunnel"
+new_server one 192.0.2.10
+ONE="$S"
+# <server>: what an instance needs to end
+ready_server() {
+  touch "$1/state/systemd"
+  echo "$CLOUD/store" >"$1/state/store"
+  echo "$2" >"$1/state/dns4_${3:-shop.example.org}"
+}
+ready_server "$ONE" 192.0.2.10
+computer e
+F="$WORK/e/fleet" FB="$WORK/e.git"
+git init -q --bare "$FB"
+git clone -q "$FB" "$F" 2>/dev/null
+rm -rf "${CLOUD:?}/store" && mkdir "$CLOUD/store"
+fleet() { run e "$F" "$1
+." "${@:2}"; }
+run e "$F" "$(printf '%s\n' own server '' "$SSH_KEY" '' ''; echo .)" init
+fleet '' store start
+check "an account with only the test store" "$STATUS:$(destinations own)" 0:1
+ENDPOINT="$(entry own endpoint)"
+PORT_STORE="${ENDPOINT##*:}"
+NAME="tejente-fleet-store-$(entry own test_store)"
+for key in $(jq -r '.identities[].credentials[] | .accessKey, .secretKey' "$(cat "$DOCKER/containers/$NAME/config")"); do
+  SECRETS+=("$key")
+done
+# no tunnel stays: every connection that had one is over
+tunnels_closed() { # <server>
+  local pid left=""
+  while read -r pid; do
+    ! kill -0 "$pid" 2>/dev/null || left="$left $pid"
+  done < <(cat "$1/state/tunnel_pids" 2>/dev/null)
+  [ -z "$left" ] && echo closed || echo "open:$left"
+}
+opened_count() { { cat "$1/state/reverse" 2>/dev/null || true; } | wc -l | tr -d ' '; }
+server_calls() { cat "$1/state/calls" 2>/dev/null | grep -c "^tejente $2" || true; }
+fleet "$(printf '%s\n' 192.0.2.10 root shop.example.org "$EMAIL" "$OR_KEY" y y yes)" create shop
+check "create with the test store" "$STATUS:$(field_of shop step)" 0:done
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "FL17 create says what it is" "$OUT" "TEST STORE: it is on this computer"
+contains "  and that a night without the tunnel fails" "$OUT" "store start --keep-open"
+lacks "  nothing asks who runs it" "$OUT" "Who runs the store"
+check "  the first backup is in it" "$(find "$CLOUD/store/backups/shop" -type f | wc -l | tr -d ' ')" 1
+check "  through a tunnel of the server to this computer alone" "$(head -n 1 "$ONE/state/reverse" | cut -d' ' -f1)" \
+  "127.0.0.1:$PORT_STORE:127.0.0.1:$PORT_STORE"
+contains "  pinned to the host key, as every connection" "$(grep '^ssh .* -R ' "$ARGV" | tail -n 1)" "StrictHostKeyChecking=yes"
+check "FL16 the tunnel is closed when the command ends" "$(tunnels_closed "$ONE")" closed
+check "  the record says where its server sends" "$(field_of shop test_store)" "$ENDPOINT"
+fleet '' verify shop
+check "FL17 verify" "$STATUS" 0
+contains "  says what it is" "$OUT" "TEST STORE: it is on this computer"
+contains "  and opens the backup" "$OUT" "ok: tejente-backup-"
+fleet '' list
+contains "FL17 list says what it is" "$OUT" "TEST STORE: it is on this computer"
+fleet y backup shop
+check "backup" "$STATUS:$(tunnels_closed "$ONE")" 0:closed
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+echo "== a store that is stopped"
+fleet '' store stop
+made="$(server_calls "$ONE" backup-run)"
+fleet y backup shop
+check "backup with the store stopped says so" "$STATUS:$(server_calls "$ONE" backup-run)" "1:$made"
+contains "  and how to start it" "$OUT" "tejente-fleet store start own"
+fleet "$(printf '%s\n' y shop)" destroy shop
+check "destroy too, before the application is stopped" \
+  "$STATUS:$(server_calls "$ONE" stop):$([ -f "$F/instances/shop/instance.json" ] && echo kept)" 1:0:kept
+contains "  saying how to start it" "$OUT" "tejente-fleet store start own"
+fleet '' verify shop
+check "verify fails, saying it of the store" "$STATUS" 1
+contains "  and how to start it" "$OUT" "tejente-fleet store start own"
+new_server two 192.0.2.11
+TWO="$S"
+fleet "$(printf '%s\n' 192.0.2.11 root other.example.org "$EMAIL" "$OR_KEY" y y yes)" create other
+check "and create, before its server is touched" "$STATUS:$([ -e "$TWO/opt/.env" ] || echo untouched)" 1:untouched
+fleet '' store start
+
+echo "== a tunnel that cannot be opened"
+touch "$ONE/state/no_forwarding"
+fleet y backup shop
+check "a server that forbids it" "$STATUS" 1
+contains "  says so" "$OUT" "AllowTcpForwarding"
+rm "$ONE/state/no_forwarding"
+touch "$ONE/state/port_taken"
+printf 'header\n   0: 0100007F:%04X 00000000:0000 0A\n' "$PORT_STORE" >"$ONE/proc/net/tcp"
+made="$(server_calls "$ONE" backup-run)"
+fleet y backup shop
+check "a port that something else has" "$STATUS:$(server_calls "$ONE" backup-run)" "1:$made"
+contains "  says so" "$OUT" "something else on the server listens on"
+rm "$ONE/state/port_taken"
+echo header >"$ONE/proc/net/tcp"
+
+echo "== closed also when it fails or is stopped"
+touch "$ONE/state/fail_backup"
+fleet y backup shop
+check "FL16 a backup that fails leaves no tunnel" "$STATUS:$(tunnels_closed "$ONE")" 1:closed
+rm "$ONE/state/fail_backup"
+touch "$ONE/state/slow_backup"
+for signal in INT TERM HUP; do
+  rm -f "$ONE/state/in_backup"
+  environment e
+  before="$(opened_count "$ONE")"
+  OUT="$(cd "$F" && printf 'y\n' | timeout 90 python3 -I "$FLEET_DIR/interrupt.py" "$signal" "$ONE/state/in_backup" \
+    env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" backup shop 2>&1)"
+  printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+  for _ in $(seq 50); do [ "$(tunnels_closed "$ONE")" != closed ] || break; sleep 0.1; done
+  check "FL16 $signal during a backup: the tunnel is closed" \
+    "$([ "$(opened_count "$ONE")" -gt "$before" ] && echo opened):$(tunnels_closed "$ONE"):$([ -e "$F/instances/shop/lock.json" ] || echo free)" \
+    opened:closed:free
+  rm -f "$ONE/state/in_backup.output"
+done
+rm "$ONE/state/slow_backup"
+
+echo "== store start --keep-open"
+night() { env -i PATH="$ONE/bin:/usr/bin:/bin" SERVER="$ONE" TEJENTE_HOME="$ONE/opt" sh "$ONE/usr/tejente" backup-run >/dev/null 2>&1; }
+check "with nothing held, the nightly backup fails" "$(night && echo sent || echo failed)" failed
+keep() {
+  environment e
+  : >"$WORK/keep.log"
+  : >"$ONE/state/held"
+  (cd "$F" && exec env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" store start --keep-open \
+    </dev/null >"$WORK/keep.log" 2>&1) &
+  KEEP=$!
+  for _ in $(seq 100); do
+    ! grep -q "open to shop" "$WORK/keep.log" || break
+    sleep 0.1
+  done
+}
+held_is() { kill -0 "$(cat "$ONE/state/held")" 2>/dev/null && echo open || echo closed; }
+marker() {
+  local one
+  for one in "$WORK/e/home/.config/tejente-fleet/store"/*/tunnels/*; do [ ! -e "$one" ] || echo "${one##*/}"; done | paste -sd' '
+}
+keep
+check "it holds a tunnel to the server of the instance" "$(held_is):$(marker)" open:shop
+check "  and the nightly backup reaches the store" "$(night && echo sent || echo failed)" sent
+before="$(opened_count "$ONE")"
+fleet y backup shop
+check "a command finds the port held by it, and uses that tunnel" "$STATUS:$(opened_count "$ONE"):$(held_is)" "0:$before:open"
+[ "$STATUS" = 0 ] || echo "$OUT"
+kill "$(cat "$ONE/state/held")"
+for _ in $(seq 100); do [ "$(grep -c "open to shop" "$WORK/keep.log")" -lt 2 ] || break; sleep 0.1; done
+check "a tunnel that drops is opened again" "$(held_is)" open
+kill -TERM "$KEEP"
+STATUS=0
+wait "$KEEP" || STATUS=$?
+check "FL16 stopped, it closes its tunnels and ends well" "$STATUS:$(held_is):$(marker)" 0:closed:
+cat "$WORK/keep.log" >>"$ALL_OUTPUT"
+keep
+kill -KILL "$KEEP"
+wait "$KEEP" 2>/dev/null || true
+for _ in $(seq 50); do [ "$(held_is)" != closed ] || break; sleep 0.1; done
+check "FL16 even killed, no tunnel is left" "$(held_is)" closed
+fleet y backup shop
+check "  and what it left is not taken for a tunnel" "$STATUS" 0
+touch "$ONE/state/no_forwarding"
+environment e
+(cd "$F" && exec env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" store start --keep-open \
+  </dev/null >"$WORK/keep.log" 2>&1) &
+KEEP=$!
+for _ in $(seq 100); do ! grep -q "could not be opened" "$WORK/keep.log" || break; sleep 0.1; done
+kill -TERM "$KEEP"
+wait "$KEEP" || true
+keep_said="$(cat "$WORK/keep.log")"
+contains "a server that it cannot hold one to is said" "$keep_said" "could not be opened to shop"
+rm "$ONE/state/no_forwarding"
+
+echo "== destroy, and a rebuild from the test store"
+fleet "$(printf '%s\n' y shop)" destroy shop
+check "destroy: a last backup through the tunnel, checked" "$STATUS:$(tunnels_closed "$ONE")" 0:closed
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  in the store" "$OUT" "is in the store, opens and its checksums match"
+fleet '' verify shop
+contains "  verify of the archived one" "$OUT" "ok: tejente-backup-"
+new_server three 192.0.2.12
+THREE="$S"
+ready_server "$THREE" 192.0.2.12
+touch "$ONE/state/down"
+fleet "$(printf '%s\n' 'the old server is gone' 192.0.2.12 root shop.example.org y y)" create shop --from-backup latest
+check "rebuilt from the test store, and the first backup through the tunnel" \
+  "$STATUS:$(field_of shop step):$(field_of shop test_store):$(tunnels_closed "$THREE")" "0:done:$ENDPOINT:closed"
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+echo "== an instance from before the test store, and the move to a real one"
+run e "$F" "$(printf '%s\n' real server '' "$SSH_KEY" '' copies https://s3.example.org '' '' \
+  "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''; echo .)" init
+new_server four 192.0.2.13
+FOUR="$S"
+ready_server "$FOUR" 192.0.2.13 old.example.org
+fleet "$(printf '%s\n' real 192.0.2.13 root old.example.org "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)" create old
+check "an instance with a real destination" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+fleet '' store start real
+contains "  the store says that it does not reach it" "$OUT" "which do not go to the test store: old"
+fleet '' store stop real
+made="$(opened_count "$FOUR")"
+fleet y backup old
+check "  its backup is as before, the store stopped or not" "$STATUS:$(opened_count "$FOUR")" "0:$made"
+[ "$STATUS" = 0 ] || echo "$OUT"
+fleet '' verify old
+check "  and verify" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+fleet n store remove own
+contains "it says first whose only backups are there" "$OUT" "ONLY destination of the backups of: shop"
+check "  and a no removes nothing" "$STATUS:$(destinations own)" 0:1
+fleet y store remove own
+check "removed" "$STATUS:$(destinations own)" 0:0
+contains "  saying that its server goes on trying" "$OUT" "tejente-fleet create <name>"
+run e "$F" "$(printf '%s\n' own '' '' y copies https://s3.example.org '' '' \
+  "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''; echo .)" init
+fleet y create shop
+check "create then moves its nightly backups to the real destination" \
+  "$STATUS:$(field_of shop test_store):$(grep -c '127.0.0.1' "$THREE/opt/backup.conf" || true):$(grep -c 'copies' "$THREE/opt/backup.conf" || true)" \
+  0::0:1
+[ "$STATUS" = 0 ] || echo "$OUT"
+fleet y backup shop
+check "  and its backup goes there" "$STATUS" 0
+check "no credential of the store in the folders, their history, the arguments nor the output" "$(for key in "${SECRETS[@]}"; do
+  grep -rqF -- "$key" "$WORK/c/fleet" "$WORK/e/fleet" "$ARGV" "$ALL_OUTPUT" 2>/dev/null && echo found; done | sort -u)" ""
 fi
 
 echo "== no secret anywhere it should not be"
