@@ -69,7 +69,7 @@ Tests first in each step.
 - [x] `store start`, `create`, `backup` and `verify` end well with the server unable to reach the computer but by the tunnel — `deploy/fleet/fleet_e2e.sh`.
   - From `tejente/`, `E2E_IMAGE=<built from this branch> deploy/fleet/fleet_e2e.sh`, exit 0, `== All checks passed`. The store is on `127.0.0.1` of the computer and the server is a container with no other way to it: `ok   with nothing held, the backup of the night fails`; `ok   made by hand with backup-run (no timer) through the tunnel held, opened with the same recovery key`; `destination 1 (http://127.0.0.1:24332, backups/acme): ok: tejente-backup-20261231T045153Z.tar.age`; `ok   verify, list and backup; no tunnel is left`; `ok   restored and finished`.
 - [x] The store answers on 127.0.0.1 and on no other address, and without credentials gives nothing — e2e.
-  - e2e: `ok   on 127.0.0.1 and no other address, only its S3 port, and nothing without a credential` (`docker port`, the other addresses of the computer, seven ports of the container, and GET, PUT and DELETE with no credential: 403).
+  - e2e (the address is checked to answer on the loopback first): `ok   on 127.0.0.1 and no other address, only its S3 port, and nothing without a credential` (`docker port`, the other addresses of the computer, seven ports of the container, and GET, PUT and DELETE with no credential: 403).
 - [x] The credential of the server cannot list, read or delete — e2e.
   - e2e: `ok   the credential of the server writes, and cannot list, read nor delete` (with `rclone`; the object is read back afterwards).
 - [x] `store remove` asks, removes what it made, and leaves another container, volume and destination as they were — tests.
@@ -119,14 +119,30 @@ deploy/fleet/fleet_e2e.sh
 - **`init` of an account with no real destination** asks "Add a backup destination?" instead of "Replace the 0 backup destinations?".
 - **The real test** runs with an image built from this branch: `v0.6.1` is older than `tejente-fleet open`.
 
+## Fix round 1
+
+- **No copy is claimed that is not known.** `store remove` asks each other destination, with the credential that reads, what it holds of every instance that sends to the store, archived ones included: `No other destination holds a backup of: <name>`, `holds its newest backup too`, or `its newest backup is ONLY in the test store`.
+- **Decision taken while executing:** `create <name>` of an instance that sends to the test store is no longer "nothing to do" while another destination that can be listed lacks its newest backup: it schedules the nightly backups again, to all, and makes one. Without it there was no command to put a backup in a real destination before removing the test store.
+- `destroy` (also `--without-backup`) and `backup` say `TEST STORE`; `destroy` says before it asks that the only backups are on this computer.
+- A tunnel that the server does not keep to its loopback (`GatewayPorts`) is closed, in the commands and in `--keep-open`.
+- After a removed store, `backup` and `destroy` say to run `create` before anything about having no backups. A Docker that stops while `store remove` asks removes and forgets nothing. `store remove` refuses an address that is not the one of this computer. `--keep-open` follows a server whose record changes. The port-taken advice says that `store remove` deletes the backups. `verify` of an instance made before the store says what is true.
+- Tests first: 17 failures seen before the code.
+
+Left as they are:
+
+- A second administrator of a folder shared by two computers cannot send to the test store of the other.
+- A computer that lost its record of the store is told that the store is on another computer.
+- An older `tejente-fleet` on a shared folder would take the test destination for an ordinary one; no release had it.
+- `destroy` lists, under what stays, every destination of the account, also one that was added after and never scheduled (as before this sprint). With the last backup, it then stops because that destination does not have it.
+
 ## Verification results
 
 - `shellcheck -x deploy/*.sh deploy/tejente deploy/fleet/tejente-fleet deploy/fleet/*.sh`: exit 0.
-- `deploy/fleet/fleet_test.sh`: exit 0; `with dash: 1461 ok, 0 FAIL`, `with bash: 1461 ok, 0 FAIL`.
-- `deploy/fleet/fleet_e2e.sh`: exit 0, `== All checks passed`, on the server without systemd (the timer was not tried).
-- `deploy/release_assets_test.sh`: exit 0, 262 ok.
-- Time of the suite on 2 processors: 853 s, against 770 s for `f88b965` measured the same day in the same way: +10.8 %, a little over the 10 % asked for (746 s was the earlier measure).
-- Not tried: "Try it first" by hand, a server behind a real NAT, the timer of systemd with `--keep-open`, Docker Desktop (macOS, WSL), a real server that forbids the tunnel or has the port taken (stand-ins only).
+- `deploy/fleet/fleet_test.sh`: exit 0; `with dash: 1493 ok, 0 FAIL`, `with bash: 1493 ok, 0 FAIL`.
+- `deploy/fleet/fleet_e2e.sh`: exit 0, 466 s, `== All checks passed`, on the server without systemd (the timer was not tried); with `ok   init accepts it: the real rclone and SeaweedFS list it as empty` for a prefix that does not exist yet.
+- `deploy/release_assets_test.sh`: exit 0, 262 ok (before fix round 1; no file of the package was added).
+- Time of the suite on 2 processors: 835 s, against 770 s for `f88b965`: +8.4 %. The part `store` starts first: started last, it ended the run by itself (965 s).
+- Not tried: "Try it first" by hand, a server behind a real NAT, the timer of systemd with `--keep-open`, Docker Desktop (macOS, WSL), a real server that forbids the tunnel, has the port taken or has `GatewayPorts yes` (stand-ins only), and the move to a real store against a real one.
 
 ## Registro de ejecución
 
