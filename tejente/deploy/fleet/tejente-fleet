@@ -21,7 +21,7 @@ set +a
 # every name of this script that holds a secret at some time: one that the user exported would stay so, and
 # hand what it is given to every program. A new variable that may hold one goes in this list
 unset SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest PASSWORD OPENROUTER password \
-  IDENTITY identity made found SAID QUOTED q_rest c_rest c_done h_said PASSPHRASE K_ID K_SECRET
+  IDENTITY identity made found SAID QUOTED q_rest c_rest c_done h_said PASSPHRASE K_ID K_SECRET K_ENDPOINT K_REGION
 h_name=0
 while [ "$h_name" -lt 64 ]; do
   h_name=$((h_name + 1))
@@ -1215,6 +1215,7 @@ ask_backups() { # sets BACKUPS, the destinations as JSON
     d_bucket="$REPLY"
     [ -n "$d_bucket" ] || break
     number=$((number + 1))
+    d_pending="$PENDING"
     ask_valid "Endpoint (empty for Amazon S3)" "" endpoint_problem
     d_endpoint="$REPLY"
     ask_valid "Region (empty for none)" "" store_region_problem
@@ -1222,12 +1223,17 @@ ask_backups() { # sets BACKUPS, the destinations as JSON
     ask_valid "Prefix (empty for none)" "" prefix_problem
     d_prefix="${REPLY#/}"
     d_prefix="${d_prefix%/}"
+    destination_secrets "$number" ""
+    destination_accepted "$number" "$d_endpoint" "$d_region" "$d_bucket" "$d_prefix" || {
+      # what was typed for it is not kept
+      PENDING="$d_pending" number=$((number - 1))
+      continue
+    }
     # through the input: what was typed here is not yet known to be no secret
     # shellcheck disable=SC2016  # variables of jq
     BACKUPS="$(printf '%s\n' "$BACKUPS" "$d_bucket" "$d_endpoint" "$d_region" "$d_prefix" |
       jq -Rnc '[inputs] as $in | ($in[0] | fromjson) +
         [{bucket: $in[1], endpoint: $in[2], region: $in[3], prefix: $in[4]}]')"
-    destination_secrets "$number" ""
   done
   [ "$number" -gt 0 ] || warn "with no destination, the backups of its instances stay only on their servers"
 }
@@ -4994,26 +5000,105 @@ store_run() {
   get_secret "$FLEET_ID.$STORE_ACCOUNT.dest$s_n.read-secret" "$ENV_NAME"
   K_SECRET="$SECRET" SECRET=""
   { [ -n "$K_ID" ] && [ -n "$K_SECRET" ]; } || return 97
+  K_ENDPOINT="$(store_field "$s_n" endpoint)" K_REGION="$(store_field "$s_n" region)"
   s_code=0
   (
-    endpoint="$(store_field "$s_n" endpoint)"
-    case "$endpoint" in
-      ('') provider=AWS ;;
-      (*storage.googleapis.com*) provider=GCS ;;
-      (*) provider=Other ;;
-    esac
-    RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER="$provider" \
-      RCLONE_CONFIG_DEST_ENDPOINT="$endpoint" RCLONE_CONFIG_DEST_REGION="$(store_field "$s_n" region)" \
-      RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$K_ID" RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY="$K_SECRET"
-    export RCLONE_CONFIG RCLONE_CONFIG_DEST_TYPE RCLONE_CONFIG_DEST_PROVIDER RCLONE_CONFIG_DEST_ENDPOINT \
-      RCLONE_CONFIG_DEST_REGION RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
     action="$1"
     shift
     # shellcheck disable=SC2086  # the flags are words
-    "$RCLONE" "$action" $RCLONE_FLAGS "$@" 2>/dev/null </dev/null
+    rclone_exec "$action" $RCLONE_FLAGS "$@" 2>/dev/null </dev/null
   ) || s_code=$?
   K_ID="" K_SECRET=""
   return "$s_code"
+}
+# rclone, with the store of K_ENDPOINT and K_REGION as its remote DEST and the credential of K_ID and K_SECRET, in
+# the environment of that one program. It does not return: run it in a shell of its own
+rclone_exec() { # <arguments of rclone>
+  case "$K_ENDPOINT" in
+    ('') provider=AWS ;;
+    (*storage.googleapis.com*) provider=GCS ;;
+    (*) provider=Other ;;
+  esac
+  RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER="$provider" \
+    RCLONE_CONFIG_DEST_ENDPOINT="$K_ENDPOINT" RCLONE_CONFIG_DEST_REGION="$K_REGION" \
+    RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$K_ID" RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY="$K_SECRET"
+  export RCLONE_CONFIG RCLONE_CONFIG_DEST_TYPE RCLONE_CONFIG_DEST_PROVIDER RCLONE_CONFIG_DEST_ENDPOINT \
+    RCLONE_CONFIG_DEST_REGION RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+  exec "$RCLONE" "$@"
+}
+
+# ── Whether a destination answers ───────────────────────────────────────────────────────────────
+
+# a check that does not wait long: one try, short limits of rclone, and one of the whole of it
+CHECK_FLAGS="--s3-no-check-bucket --retries 1 --low-level-retries 1 --contimeout 10s --timeout 20s"
+# lists one level of the bucket, under its prefix, with the credential of K_ID and K_SECRET. Sets CHECK: ok,
+# credentials, refused, bucket, silent or other. Needs RCLONE
+check_destination() { # <bucket> <prefix>, with K_ENDPOINT, K_REGION, K_ID and K_SECRET
+  scratch
+  c_status=0
+  # shellcheck disable=SC2086  # the flags are words
+  limited "${TEJENTE_FLEET_CHECK_SECONDS:-40}" rclone_exec lsf --max-depth 1 $CHECK_FLAGS "DEST:$1/${2:+$2/}" \
+    </dev/null >/dev/null 2>"$SCRATCH/check.error" || c_status=$?
+  if [ "$c_status" -eq 0 ]; then
+    CHECK=ok
+    return 0
+  fi
+  c_said="$(head -c 8192 "$SCRATCH/check.error")"
+  # ended by the limit of time, with a signal
+  [ "$c_status" -le 128 ] || c_said=""
+  case "$c_said" in
+    *SignatureDoesNotMatch* | *InvalidAccessKeyId* | *InvalidClientTokenId*) CHECK=credentials ;;
+    *AccessDenied* | *Forbidden*) CHECK=refused ;;
+    *NoSuchBucket* | *"directory not found"*) CHECK=bucket ;;
+    *"dial tcp"* | *"no such host"* | *"connection refused"* | *"request send failed"* | *[Tt]imeout* | '') CHECK=silent ;;
+    *) CHECK=other ;;
+  esac
+}
+# a value typed in this run and not yet kept, else what this computer has: sets SECRET
+typed_or_kept() { # <name> <environment variable>
+  t_n=0
+  while [ "$t_n" -lt "$PENDING" ]; do
+    t_n=$((t_n + 1))
+    eval "t_name=\$PENDING_${t_n}_NAME"
+    [ "$t_name" != "$1" ] || { eval "SECRET=\$PENDING_${t_n}_VALUE" && return 0; }
+  done
+  get_secret "$1" "$2"
+}
+# the destination that was just typed: false when it failed and the user does not save it
+destination_accepted() { # <number> <endpoint> <region> <bucket> <prefix>
+  # a computer that cannot get rclone cannot ask: said, and saved as it was typed
+  if ! (
+    trap '[ -z "$TEMP_DIR" ] || rm -rf "${TEMP_DIR:?}"' EXIT
+    ensure_tool rclone
+  ); then
+    warn "destination $1 was not checked: this computer could not get rclone"
+    return 0
+  fi
+  ensure_rclone
+  env_name "$account" "DEST${1}_READ_KEY_ID"
+  typed_or_kept "$FLEET_ID.$account.dest$1.read-id" "$ENV_NAME"
+  K_ID="$SECRET"
+  env_name "$account" "DEST${1}_READ_SECRET"
+  typed_or_kept "$FLEET_ID.$account.dest$1.read-secret" "$ENV_NAME"
+  K_SECRET="$SECRET" SECRET="" K_ENDPOINT="$2" K_REGION="$3"
+  check_destination "$4" "$5"
+  K_ID="" K_SECRET=""
+  case "$CHECK" in
+    ok)
+      say "  destination $1 answers, and the credential that reads lists it."
+      say "  The one that writes is proved by the first backup."
+      return 0
+      ;;
+    credentials) warn "destination $1: wrong credentials: the store does not take the credential that reads" ;;
+    refused) warn "destination $1: the store refuses that credential to list the bucket: it is wrong, or it may not list it" ;;
+    bucket) warn "destination $1: there is no bucket $4 in that store" ;;
+    silent) warn "destination $1: no answer from ${2:-Amazon S3}: see the address and that the store is running" ;;
+    *) warn "destination $1: the bucket could not be listed with the credential that reads" ;;
+  esac
+  ask "Save this destination all the same? (y/N)"
+  case "$REPLY" in y | Y | yes) return 0 ;; esac
+  say "  destination $1 is not saved."
+  return 1
 }
 
 # a name of a backup, which the store gives and is not trusted: sets STAMP and NUMBER

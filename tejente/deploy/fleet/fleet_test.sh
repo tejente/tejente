@@ -60,7 +60,7 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
     shell="${shell##*/}"
     shell_names+=("$shell")
   done
-  for part in safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore prepare open; do
+  for part in safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore prepare open store; do
     for i in "${!shells[@]}"; do
       while [ "$(jobs -rp | wc -l)" -ge "$jobs_at_once" ]; do sleep 0.2; done
       SHELL_UNDER_TEST="${shells[i]}" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
@@ -1596,7 +1596,7 @@ fi
 
 # ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
 
-case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | rebuild | droplet | real | prepare | open)
+case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | rebuild | droplet | real | prepare | open | store)
 # shellcheck source-path=SCRIPTDIR source=server_stubs.sh
 . "$FLEET_DIR/server_stubs.sh"
 mkdir "$WORK/age"
@@ -2487,7 +2487,7 @@ for bad in 'sudo tejente restart' 'sk-or-v1-refused'; do
 done
 fi
 
-case "$PART" in (cloud | destroy | billing | removal | backup | restore | rebuild | droplet) with_cloud=yes ;; (*) with_cloud="" ;; esac
+case "$PART" in (cloud | destroy | billing | removal | backup | restore | rebuild | droplet | store) with_cloud=yes ;; (*) with_cloud="" ;; esac
 if [ -n "$with_cloud" ]; then
 # shellcheck source-path=SCRIPTDIR source=cloud_stubs.sh
 . "$FLEET_DIR/cloud_stubs.sh"
@@ -4475,6 +4475,74 @@ cat "$WORK/signal.log" >>"$ALL_OUTPUT"
 check "a signal: it fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
 check "  after removing what was made" "$(in_cloud)" 0:0:0:0:0
 [ "$(in_cloud)" = 0:0:0:0:0 ] || cat "$WORK/signal.log"
+fi
+
+# ── The check of a destination, and the test store (SPRINT-177) ─────────────────────────────────
+
+if [ "$PART" = store ]; then
+USE_SCRIPT="$CLOUD_CMD/tejente-fleet" CACHE="$CLOUD_CACHE" WITH_PATH="$SSH_BIN"
+CT="$WORK/computer_tmp"
+mkdir "$CT"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_CHECK_SECONDS=3 TMPDIR="$CT")
+new_cloud vault
+mkdir "$CLOUD/store"
+computer c
+F="$WORK/c/fleet" FB="$WORK/c.git"
+git init -q --bare "$FB"
+git clone -q "$FB" "$F" 2>/dev/null
+secrets_of() { find "$WORK/c/home/.config/tejente-fleet/secrets" -name "*.$1.dest*" 2>/dev/null | wc -l | tr -d ' '; }
+destinations() { jq '.backups | length' "$F/accounts/$1.json"; }
+# <account> [answers after the destination]
+add() {
+  local account="$1"
+  shift
+  run c "$F" "$(printf '%s\n' "$account" server '' "$SSH_KEY" '' copies https://s3.example.org '' '' \
+    "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" "$@"; echo .)" init
+}
+
+echo "== init asks each destination"
+: >"$CLOUD/store_requests"
+add good ''
+check "a destination that answers is saved, asking nothing more" "$STATUS:$(destinations good)" 0:1
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  saying that it lists" "$OUT" "the credential that reads lists it"
+contains "  and what proves the other" "$OUT" "proved by the first backup"
+check "  asked with the credential that reads, and only with it" \
+  "$(grep -c "key=$READ_ID " "$CLOUD/store_requests"):$(grep -c "key=$WRITE_ID" "$CLOUD/store_requests" || true)" 1:0
+n=0
+for refusal in "SignatureDoesNotMatch|wrong credentials" "InvalidAccessKeyId|wrong credentials" \
+  "AccessDenied|refuses that credential" "NoSuchBucket|there is no bucket copies" \
+  "directory not found|there is no bucket copies" "dial tcp: connection refused|no answer from https://s3.example.org" \
+  "something odd|could not be listed"; do
+  n=$((n + 1))
+  echo "api error ${refusal%|*}" >"$CLOUD/check_copies"
+  add "no$n" n ''
+  check "${refusal%|*}: without a yes it is not saved" "$STATUS:$(destinations "no$n"):$(secrets_of "no$n")" 0:0:0
+  contains "  saying ${refusal#*|}" "$OUT" "${refusal#*|}"
+done
+add yes y ''
+check "with a yes it is saved all the same" "$STATUS:$(destinations yes):$(secrets_of yes)" 0:1:4
+rm "$CLOUD/check_copies"
+touch "$CLOUD/hang_copies"
+started=$SECONDS
+add silent n ''
+check "a store that never answers: the check ends by itself" \
+  "$STATUS:$(destinations silent):$([ $((SECONDS - started)) -lt 40 ] && echo bounded)" 0:0:bounded
+contains "  saying that there was no answer" "$OUT" "no answer from https://s3.example.org"
+rm "$CLOUD/hang_copies"
+# refused, then typed again
+echo "api error AccessDenied" >"$CLOUD/check_copies"
+add again n second https://s3.example.org '' '' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''
+check "after a no, the destination is asked again" "$STATUS:$(jq -r '[.backups[].bucket] | join(" ")' "$F/accounts/again.json")" \
+  0:second
+rm "$CLOUD/check_copies"
+# a computer that cannot get rclone: said, and saved as before
+mv "$CLOUD_CACHE/tejente-fleet/bin/rclone-$(pin_of RCLONE_VERSION)-$HOST_OS-$HOST_ARCH" "$WORK/rclone.kept"
+add offline ''
+check "without rclone it is saved" "$STATUS:$(destinations offline)" 0:1
+contains "  saying that it was not checked" "$OUT" "was not checked"
+mv "$WORK/rclone.kept" "$CLOUD_CACHE/tejente-fleet/bin/rclone-$(pin_of RCLONE_VERSION)-$HOST_OS-$HOST_ARCH"
+check "  nothing is left of the download" "$(find "$CLOUD_CACHE/tejente-fleet/bin" -name '.download.*' | wc -l | tr -d ' ')" 0
 fi
 
 echo "== no secret anywhere it should not be"

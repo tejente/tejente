@@ -371,6 +371,14 @@ for argument in "$@"; do
   case "$argument" in DEST:*) remote="${argument#DEST:}" ;; *) local_file="$argument" ;; esac
 done
 case "$action" in lsf | copyto) ;; *) echo "the stand-in only lists and copies" >&2; exit 2 ;; esac
+# the check of a destination, which lists one level: what <cloud>/check_<bucket> says, or no answer
+case " $* " in *" --max-depth 1 "*)
+  bucket="${remote%%/*}"
+  [ ! -f "$cloud/hang_$bucket" ] || exec sleep 100
+  [ ! -f "$cloud/check_$bucket" ] || { cat "$cloud/check_$bucket" >&2; exit 1; }
+  exit 0
+  ;;
+esac
 [ ! -f "$cloud/store_down" ] || { echo "AccessDenied" >&2; exit 1; }
 # the code of rclone for a file that is not there
 [ ! -f "$cloud/not_found" ] || { echo "object not found" >&2; exit 4; }
