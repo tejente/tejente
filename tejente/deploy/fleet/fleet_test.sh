@@ -60,7 +60,8 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
     shell="${shell##*/}"
     shell_names+=("$shell")
   done
-  for part in safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore prepare open store; do
+  # store first: it waits more than it computes, and started last it would end the run by itself
+  for part in store safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore prepare open; do
     for i in "${!shells[@]}"; do
       while [ "$(jobs -rp | wc -l)" -ge "$jobs_at_once" ]; do sleep 0.2; done
       SHELL_UNDER_TEST="${shells[i]}" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
