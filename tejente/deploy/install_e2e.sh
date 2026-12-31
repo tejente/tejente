@@ -69,7 +69,12 @@ grep -q "No account with that e-mail" "$WORK/nobody.log" || { cat "$WORK/nobody.
 ok "promotes an account that exists, and no other"
 
 step "tejente config"
-NEW="sk-or-new-\$x 'y' #$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+# no space: no key of OpenRouter has one, and it is refused
+if printf 'sk-or with a space' | docker exec -i "$RUN-server" tejente config set OPENROUTER_API_KEY --stdin \
+  >"$WORK/space.log" 2>&1; then fail "a key with a space was accepted"; fi
+grep -q "it has a space" "$WORK/space.log" || { cat "$WORK/space.log"; fail "without the reason"; }
+ok "a key with a space is refused"
+NEW="sk-or-new-\$x'y'#$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 printf '%s' "$NEW" | docker exec -i "$RUN-server" tejente config set OPENROUTER_API_KEY --stdin >"$WORK/set.log"
 server tejente config validate >>"$WORK/set.log"
 server tejente restart >>"$WORK/set.log" 2>&1 || { cat "$WORK/set.log"; fail "restart"; }
