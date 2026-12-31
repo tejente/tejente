@@ -2,7 +2,7 @@
 id: SPRINT-176
 title: tejente-fleet prepares the server, opens the web and checks the OpenRouter key
 slug: fleet-guided-setup
-status: running
+status: done
 priority: 40
 created_at: 2026-12-31
 depends_on: [SPRINT-174]
@@ -183,11 +183,12 @@ MIX_ENV=test mix test --stale
 - Branch:
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
+- PR: none, not pushed
+- CI: not run
+- Review: 1 blocker (a clone that carries Tejente was called ready) and 10 suggestions; 1 round of fixes, whose diff the orchestrator read. S8 (open does not ask before connecting) stays as designed
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: the orchestrator ran runtime_config_test.exs and member_tool_test.exs with the database: 15 passed. `mix test --stale` is run at the end of the chain. To do by hand with Ricardo: a real virtual machine, from `prepare` to signing in
 - Start: 2026-12-31T02:13:25+01:00
 - Branch: feat/tejente-fleet
+- End: 2026-12-31T04:35:10+01:00
