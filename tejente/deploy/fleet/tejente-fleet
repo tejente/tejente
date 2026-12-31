@@ -4471,33 +4471,60 @@ mail_state_script() {
     'echo end=yes'
   script_end
 }
-# Both values or neither: with a copy of .env that goes back when the second is not taken. The order leaves at no
-# moment a key with no sender, with which the application would not start. Nothing ends it between the two, not a
-# lost connection either, and what `tejente` says is kept until then, so that no write to it does
+# Both values or neither, and every write is of `tejente config set`, which holds the lock of its .env: the file
+# is never copied nor put back, so that what another run of `tejente` wrote meanwhile stays. The order leaves at
+# no moment a key with no sender, with which the application would not start. When the key is not taken, the
+# sender of before is put back. Nothing ends it between the two, not a lost connection either, and what `tejente`
+# says is kept until then, so that no write to it does. It ends with 3 when the mail is as it was, 5 or 6 when the
+# new sender stays (6: with no key), and 7 when only the key is gone
 # shellcheck disable=SC2016  # the text of a script of the server
 mail_script() {
   owned_script_start mail
   if [ -n "$RESEND" ]; then
     set_line key "$RESEND"
     set_line from "$MAIL_FROM"
-    printf '%s\n' 'change() {' \
-      '  printf "%s\n" "$from" | "$B/tejente" config set TEJENTE_MAIL_FROM --stdin &&' \
-      '    printf "%s\n" "$key" | "$B/tejente" config set RESEND_API_KEY --stdin' '}'
+    cat <<'SCRIPT'
+trap "" HUP INT TERM QUIT PIPE
+now() { "$B/tejente" config show </dev/null; }
+put() { printf "%s\n" "$2" | "$B/tejente" config set "$1" --stdin 2>&1; }
+shown="$(now)" || exit 3
+old="$(printf "%s\n" "$shown" | sed -n "s/^TEJENTE_MAIL_FROM=//p")"
+line="$(grep -E "^[[:blank:]]*(export[[:blank:]]+)?TEJENTE_MAIL_FROM[[:blank:]]*[=:]" "$H/.env" | tail -n 1)" || :
+value="${line#*[=:]}"
+value="${value#"${value%%[![:blank:]]*}"}"
+exact=yes
+# what `config show` hides, what `config set` does not take back, and what compose reads otherwise than it shows
+case "$old" in "(set, hidden)" | " "* | *" " | *\\ | *\\\'* | *[[:cntrl:]]*) exact= ;; esac
+case "$value" in \'*) ;; *\$* | *\\*) exact= ;; esac
+if [ -z "$exact" ]; then
+  echo "TEJENTE_MAIL_FROM on the server cannot be read exactly, so it could not be put back: set it by hand" >&2
+  exit 3
+fi
+if ! said="$(put TEJENTE_MAIL_FROM "$from")"; then printf "%s\n" "$said" >&2; exit 3; fi
+if ! said="$(put RESEND_API_KEY "$key")"; then
+  printf "%s\n" "$said" >&2
+  if [ -n "$old" ]; then
+    said="$(put TEJENTE_MAIL_FROM "$old")" && exit 3
   else
-    printf '%s\n' 'change() {' \
-      '  "$B/tejente" config set RESEND_API_KEY --clear </dev/null &&' \
-      '    "$B/tejente" config set TEJENTE_MAIL_FROM --clear </dev/null' '}'
+    # not cleared when the key is there after all
+    shown="$(now)" || exit 6
+    ! printf "%s\n" "$shown" | grep -q "^RESEND_API_KEY=." || exit 6
+    said="$("$B/tejente" config set TEJENTE_MAIL_FROM --clear </dev/null 2>&1)" && exit 3
+  fi
+  printf "%s\n" "$said" >&2
+  [ -n "$old" ] && exit 5
+  exit 6
+fi
+SCRIPT
+  else
+    cat <<'SCRIPT'
+trap "" HUP INT TERM QUIT PIPE
+clear_value() { "$B/tejente" config set "$1" --clear </dev/null 2>&1; }
+if ! said="$(clear_value RESEND_API_KEY)"; then printf "%s\n" "$said" >&2; exit 3; fi
+if ! said="$(clear_value TEJENTE_MAIL_FROM)"; then printf "%s\n" "$said" >&2; exit 7; fi
+SCRIPT
   fi
   printf '%s\n' \
-    'trap "" HUP INT TERM QUIT PIPE' \
-    'cp -p "$H/.env" "$H/.env.before-mail" || exit 3' \
-    'if said="$(change 2>&1)"; then' \
-    '  rm -f "$H/.env.before-mail"' \
-    'else' \
-    '  mv -f "$H/.env.before-mail" "$H/.env"' \
-    '  printf "%s\n" "$said" >&2' \
-    '  exit 3' \
-    'fi' \
     'printf "%s\n" "$said" | grep "^Mail is configured" || :' \
     '"$B/tejente" restart </dev/null || exit 4'
   script_end
@@ -4555,6 +4582,14 @@ Resend, clear first the TEJENTE_SMTP_ variables on it: 'tejente-fleet ssh $name'
     0:*) say "$name has its mail by Resend, from $MAIL_FROM, and is healthy." ;;
     4:*) die "$name: the change is saved and Tejente did not get healthy: see 'tejente-fleet ssh $name', and there
 'sudo tejente logs app'" ;;
+    3:*) die "$name: the mail was not changed: what the server says is above" ;;
+    5:*) die "$name: the key was not saved and the sender of before could not be put back: the new sender,
+$MAIL_FROM, is on the server. Run 'tejente-fleet config $name resend' again to set both" ;;
+    6:*) die "$name: the key was not saved and the sender could not be taken back: the server has a sender and no
+key, with which 'tejente restart' refuses it. Run 'tejente-fleet config $name resend --clear', or set the mail
+with 'tejente-fleet config $name resend' again" ;;
+    7:) die "$name: the key is gone, and the sender remains on the server, with which 'tejente restart' refuses it.
+Run 'tejente-fleet config $name resend --clear' again to finish" ;;
     *) config_failed ;;
   esac
   RESEND=""
@@ -4718,7 +4753,8 @@ ask_keys() {
 
 # ── The mail of an instance, by Resend ──────────────────────────────────────────────────────────
 
-NO_MAIL="No mail: invitations show a link to copy, and a lost password cannot be recovered by e-mail."
+NO_MAIL="No mail: invitations show a link to copy, a lost password cannot be recovered by e-mail, and no PIN is
+sent to connect Claude or ChatGPT."
 
 resend_key_problem() { # empty is no mail
   case "$1" in
@@ -4783,7 +4819,7 @@ ask_about_resend() {
       ! printf '%s' "$RS_DOMAINS" | jq -e '.data | type == "array"' >/dev/null 2>&1 || RS_ANSWER=ok
       ;;
     "401 restricted_api_key "*) RS_ANSWER=sending ;;
-    "403 restricted_api_key "* | "403 suspended_api_key "*) RS_ANSWER=refused ;;
+    "403 restricted_api_key "* | "403 suspended_api_key "* | "403 invalid_api_key "*) RS_ANSWER=refused ;;
     "400 validation_error "*"api key is invalid"* | "401 validation_error "*"api key is invalid"*) RS_ANSWER=refused ;;
   esac
 }
@@ -4802,7 +4838,11 @@ resend_accepted() {
       return 1
       ;;
   esac
-  warn "Resend did not answer whether that key works (status $a_code)"
+  if [ "$a_code" = 000 ]; then
+    warn "Resend did not answer, so it is not known whether the key works"
+  else
+    warn "Resend answered $a_code, and it is not known whether the key works"
+  fi
   ask "Go on with it unchecked? (y/N)"
   case "$REPLY" in y | Y | yes) return 0 ;; esac
   die "the key was not checked, and is not saved$(kept ": nothing was changed")"

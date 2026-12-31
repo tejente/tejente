@@ -323,12 +323,35 @@ case "$*" in
     echo "OPENROUTER_API_KEY is set."
     ;;
   "config show" | "config set RESEND_API_KEY "* | "config set TEJENTE_MAIL_FROM "*)
-    if [ "$*" = "config set RESEND_API_KEY --stdin" ] && [ -f "$SERVER/state/fail_mail_key" ]; then
+    if { [ "$*" = "config set RESEND_API_KEY --stdin" ] && [ -f "$SERVER/state/fail_mail_key" ]; } ||
+      { [ "${3:-}" = TEJENTE_MAIL_FROM ] && [ -f "$SERVER/state/fail_mail_from" ]; }; then
       cat >/dev/null
+      # what fails after it fails too: the undo of the sender
+      [ ! -f "$SERVER/state/fail_undo" ] || touch "$SERVER/state/fail_mail_from"
       echo "tejente: it fails here" >&2
       exit 1
     fi
-    exec sh "$SERVER/state/tejente.real" "$@"
+    # another tejente, which holds the lock as this one comes and writes .env meanwhile
+    if [ -f "$SERVER/state/locked_at" ] && [ "${3:-}" = "$(cat "$SERVER/state/locked_at")" ]; then
+      rm "$SERVER/state/locked_at"
+      exec 8>>"$TEJENTE_HOME/.lock"
+      flock 8
+      sed 's/^TEJENTE_TAG=.*/TEJENTE_TAG=v9.9.9-other/' "$TEJENTE_HOME/.env" >"$TEJENTE_HOME/.env.other"
+      cat "$TEJENTE_HOME/.env.other" >"$TEJENTE_HOME/.env"
+      rm "$TEJENTE_HOME/.env.other"
+      TEJENTE_LOCK_SECONDS=1 sh "$SERVER/state/tejente.real" "$@" 8>&-
+      exit
+    fi
+    r_status=0
+    sh "$SERVER/state/tejente.real" "$@" || r_status=$?
+    # the connection, or a person, ends the script that runs this
+    if [ "$2" = set ] && [ -f "$SERVER/state/signal_mail" ]; then
+      rm "$SERVER/state/signal_mail"
+      kill -HUP "$PPID" 2>/dev/null
+      kill -TERM "$PPID" 2>/dev/null
+      sleep 1
+    fi
+    exit "$r_status"
     ;;
   stop)
     [ ! -f "$SERVER/state/fail_stop" ] || { echo "tejente: cannot stop" >&2; exit 1; }

@@ -126,6 +126,7 @@ case "\$config" in
   *re_refused*) error 400 validation_error 'API key is invalid' ;;
   *re_inactive*) error 403 restricted_api_key 'API key is not active.' ;;
   *re_suspended*) error 403 suspended_api_key 'API key is suspended.' ;;
+  *re_invalid*) error 403 invalid_api_key 'API key is invalid.' ;;
   *re_sendonly*) error 401 restricted_api_key 'This API key is restricted to only send emails.' ;;
   *re_forbidden*) printf '<html>blocked</html>\n403' ;;
   *re_limited*) error 429 rate_limit_exceeded 'Too many requests.' ;;
@@ -5209,7 +5210,7 @@ check "one whose .env was not written yet is asked, as for the OpenRouter key" "
 
 echo "== a key or a sender that is not taken"
 mailed m5 192.0.2.105
-for bad in 'sudo tejente restart' sk-or-v1-other re_refused_1 re_inactive_1 re_suspended_1; do
+for bad in 'sudo tejente restart' sk-or-v1-other re_refused_1 re_inactive_1 re_suspended_1 re_invalid_1; do
   do_create bad "$(asks 192.0.2.105 "$bad" "$FROM" "${after[@]}")"
   check "with no terminal, the key '$bad' stops it" "$STATUS:$([ -e "$S/opt/.env" ] || echo none):$([ -e "$F/instances/bad" ] || echo none)" 1:none:none
   lacks "  not repeated" "$OUT" "$bad"
@@ -5239,6 +5240,11 @@ for unsure in re_forbidden_1 re_limited_1 down; do
   do_create "u$n" "$(asks "192.0.2.$n" "$key" n)"
   check "$unsure: no refusal: it asks, and a no saves nothing" "$STATUS:$([ -e "$S/opt/.env" ] || echo none)" 1:none
   contains "  asking whether to go on" "$OUT" "Go on with it unchecked?"
+  case "$unsure" in
+    re_forbidden_1) contains "  saying what it answered" "$OUT" "Resend answered 403, and it is not known whether the key works" ;;
+    re_limited_1) contains "  saying what it answered" "$OUT" "Resend answered 429, and it is not known whether the key works" ;;
+    *) contains "  saying that it did not answer" "$OUT" "Resend did not answer" ;;
+  esac
   do_create "u$n" "$(asks "192.0.2.$n" "$key" y "$FROM" "${after[@]}")"
   check "  and a yes takes it" "$STATUS:$(mail_of "$S")" "0:$key|$FROM"
   rm -f "$WORK/resend_down"
@@ -5274,9 +5280,16 @@ lacks "  and nothing said of money, on a server of one's own" "$OUT" "costs mone
 do_create stored "$(printf '%s\n' y '' '' yes)"
 check "  and yes, after others, goes on" "$STATUS:$(field_of stored step):$(times_in "$OUT" 'Are they stored? (yes)')" 0:done:3
 
+mailed m9 192.0.2.122
+at_terminal create ctrlc <<<"$(asks 192.0.2.122 '' hetzner backblaze y y $'\003')"
+check "Ctrl-C at the question records nothing" \
+  "$([ "$STATUS" != 0 ] && echo stopped):$(field_of ctrlc step):$(times_in "$OUT" 'Are they stored? (yes)')" stopped:recovery:1
+[ "$(field_of ctrlc step)" = recovery ] || echo "$OUT"
+
 echo "== config resend"
 : >"$M/state/calls"
-env_now() { sum "$M/opt/.env"; }
+# but for the line of OAuth that `tejente config set` adds when the mail is configured
+env_now() { grep -v '^TEJENTE_OAUTH_NETWORKS=' "$M/opt/.env" | sha256sum; }
 config() { run c "$F" "$1
 ." config shop resend "${@:2}"; }
 kept_env="$(env_now)"
@@ -5289,9 +5302,91 @@ check "  nor an empty one" "$STATUS:$(env_now)" "1:$kept_env"
 touch "$M/state/fail_mail_key"
 config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
 check "when the second value cannot be set, neither is" "$STATUS:$(env_now)" "1:$kept_env"
-check "  with no restart, and no copy of .env left" \
-  "$(grep -c '^tejente restart' "$M/state/calls" || true):$(find "$M/opt" -name '*before-mail*' | wc -l | tr -d ' ')" 0:0
+check "  with no restart" "$(grep -c '^tejente restart' "$M/state/calls" || true)" 0
+check "  and the sender put back by tejente, with no copy of .env" \
+  "$(grep -c '^tejente config set TEJENTE_MAIL_FROM' "$M/state/calls"):$(find "$M/opt" -name '*before-mail*' | wc -l | tr -d ' ')" 2:0
+contains "  saying that the mail did not change" "$OUT" "the mail was not changed"
+
+# a sender with what a shell and .env treat apart
+odd='Téjente '"'"'la red'"'"' "x" $HOME `id` # 1 <red@example.org>'
+printf '%s\n' "$odd" | TEJENTE_HOME="$M/opt" "${SHELL_WORDS[@]}" "$FLEET_DIR/../tejente" config set TEJENTE_MAIL_FROM --stdin >/dev/null 2>&1
+odd_env="$(env_now)"
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "  a sender with quotes, \$, # and accents is put back as it was" "$STATUS:$(env_now)" "1:$odd_env"
+for bad in 'TEJENTE_MAIL_FROM="Red $NAME <red@example.org>"' "TEJENTE_MAIL_FROM='smtp://a@example.org'"; do
+  cp "$M/opt/.env" "$WORK/env_before"
+  { grep -v '^TEJENTE_MAIL_FROM=' "$WORK/env_before"; printf '%s\n' "$bad"; } >"$M/opt/.env"
+  bad_env="$(env_now)"
+  : >"$M/state/calls"
+  config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+  check "  one that cannot be read exactly: nothing is set" \
+    "$STATUS:$(env_now):$(grep -c 'config set' "$M/state/calls" || true)" "1:$bad_env:0"
+  contains "    saying so" "$OUT" "cannot be read exactly"
+  cp "$WORK/env_before" "$M/opt/.env"
+done
+config "$(printf 'y\ny')" --clear
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "  with no sender before, none is left" "$STATUS:$(mail_of "$M")" "1:|"
 rm "$M/state/fail_mail_key"
+config "$(printf 'y\n%s\n%s' re_new_0 "$FROM")"
+
+touch "$M/state/fail_mail_key" "$M/state/fail_undo"
+: >"$M/state/calls"
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "an undo that fails too: said, with no restart" \
+  "$STATUS:$(mail_of "$M"):$(grep -c '^tejente restart' "$M/state/calls" || true)" "1:re_new_0|other@example.org:0"
+contains "  what is left" "$OUT" "other@example.org, is on the server"
+contains "  and what to run" "$OUT" "'tejente-fleet config shop resend' again"
+rm "$M/state/fail_mail_key" "$M/state/fail_undo" "$M/state/fail_mail_from"
+config "$(printf 'y\ny')" --clear
+touch "$M/state/fail_mail_key" "$M/state/fail_undo"
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "  also with no sender before" "$STATUS:$(mail_of "$M")" "1:|other@example.org"
+contains "    what is left" "$OUT" "the server has a sender and no"
+contains "    and what to run" "$OUT" "'tejente-fleet config shop resend --clear'"
+rm "$M/state/fail_mail_key" "$M/state/fail_undo" "$M/state/fail_mail_from"
+
+config "$(printf 'y\n%s\n%s' re_new_0 "$FROM")"
+for locked in TEJENTE_MAIL_FROM RESEND_API_KEY; do
+  sed -i.bak 's/^TEJENTE_TAG=.*/TEJENTE_TAG=v1.0.0/' "$M/opt/.env" && rm "$M/opt/.env.bak"
+  grep -q '^TEJENTE_TAG=' "$M/opt/.env" || echo TEJENTE_TAG=v1.0.0 >>"$M/opt/.env"
+  echo "$locked" >"$M/state/locked_at"
+  config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+  check "another tejente holds the lock at $locked: what it wrote stays" \
+    "$STATUS:$(grep '^TEJENTE_TAG=' "$M/opt/.env"):$(mail_of "$M" | grep -c "re_new_0|$FROM")" "1:TEJENTE_TAG=v9.9.9-other:1"
+  contains "  saying so" "$OUT" "another tejente is running"
+done
+echo RESEND_API_KEY >"$M/state/locked_at"
+config "$(printf 'y\ny')" --clear
+check "  and with --clear" "$STATUS:$(grep '^TEJENTE_TAG=' "$M/opt/.env"):$(mail_of "$M")" "1:TEJENTE_TAG=v9.9.9-other:re_new_0|$FROM"
+
+mv "$M/opt/.env" "$M/opt/env.kept"
+ln -s env.kept "$M/opt/.env"
+linked="$(env_now)"
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "an .env that is a symbolic link stays one, and as it was" \
+  "$STATUS:$([ -L "$M/opt/.env" ] && echo link):$(env_now)" "1:link:$linked"
+rm "$M/opt/.env"
+mv "$M/opt/env.kept" "$M/opt/.env"
+
+: >"$M/state/calls"
+touch "$M/state/signal_mail"
+config "$(printf 'y\n%s\n%s' re_new_4 other@example.org)"
+check "a signal between the two values does not end the change" "$STATUS:$(mail_of "$M")" "0:re_new_4|other@example.org"
+touch "$M/state/signal_mail"
+config "$(printf 'y\ny')" --clear
+check "  nor with --clear" "$STATUS:$(mail_of "$M")" "0:|"
+config "$(printf 'y\n%s\n%s' re_new_0 "$FROM")"
+
+touch "$M/state/fail_mail_from"
+config "$(printf 'y\ny')" --clear
+check "--clear whose second value fails: the key is gone" "$STATUS:$(mail_of "$M")" "1:|$FROM"
+contains "  said" "$OUT" "the key is gone, and the sender remains"
+contains "  and what to run" "$OUT" "'tejente-fleet config shop resend --clear' again"
+rm "$M/state/fail_mail_from"
+config "$(printf 'y\ny')" --clear
+check "  which finishes it" "$STATUS:$(mail_of "$M")" "0:|"
+config "$(printf 'y\n%s\n%s' re_new_0 "$FROM")"
 : >"$M/state/calls"
 config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
 check "both are changed" "$STATUS:$(mail_of "$M")" "0:re_new_1|other@example.org"
@@ -5382,6 +5477,35 @@ cloud_run i "$(droplet_answers '')" create shop
 check "a key that the account does not have is not used: as before" "$STATUS" 1
 contains "  offering prepare" "$OUT" "Prepare the server now"
 check "  and not remembered" "$([ -e "$WORK/i/home/.config/tejente-fleet/ssh/servers" ] || echo none)" none
+
+# a droplet that an earlier run made, stopped at the question of the host key: <cloud> <person> <stand-in>
+made_before() {
+  new_cloud "$1"
+  new_fleet_of_droplets "$2"
+  mkdir -p "$WORK/$2/home/.config/tejente-fleet/ssh"
+  MINE="$WORK/$2/home/.config/tejente-fleet/ssh/id_ed25519"
+  ssh-keygen -q -t ed25519 -N '' -C tejente-fleet -f "$MINE"
+  jq --arg key "$(cut -d' ' -f1,2 "$MINE.pub")" '.ssh_keys += [$key]' "$F/accounts/cloud.json" >"$WORK/account"
+  cp "$WORK/account" "$F/accounts/cloud.json"
+  git -C "$F" commit -qam key && git -C "$F" push -q
+  new_droplet_server "$3" shop.example.org
+  touch "$S/state/keys"
+  mkdir -p "$S/.ssh"
+  cp "$MINE.pub" "$S/.ssh/authorized_keys"
+  cloud_run "$2" "$(printf '%s\n' shop.example.org "$EMAIL" "$OR_KEY" '' backblaze y n)" create shop
+  check "a run stops with the droplet made and nothing remembered" \
+    "$STATUS:$(droplets):$([ -e "${MINE%/*}/servers" ] || echo none)" 1:1:none
+}
+made_before earlier k k4
+cloud_run k "$(printf '%s\n' "$OR_KEY" '' backblaze y '')" create shop
+check "  the next one enters it with the key of this computer" "$STATUS:$(field_of shop step)" 1:recovery
+check "  and remembers it" "$(cat "${MINE%/*}"/servers/root@"$IP"_22 2>/dev/null)" "$MINE"
+made_before shut l k5
+: >"$S/.ssh/authorized_keys"
+cloud_run l "$(printf '%s\n' "$OR_KEY" '' backblaze y)" create shop
+check "  a droplet that the key does not enter is not remembered with it" \
+  "$STATUS:$([ -e "${MINE%/*}/servers" ] || echo none)" 1:none
+contains "  and prepare is offered" "$OUT" "Prepare the server now"
 
 new_cloud forced
 new_fleet_of_droplets j
