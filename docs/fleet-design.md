@@ -30,6 +30,7 @@ nothing from this command.
 | `prepare [--undo] [user@]host[:port]` | Gets a server of your own ready from its user and password; `--undo` takes the access back |
 | `open <name>` | Opens its web: the domain, or a tunnel when it is `localhost` |
 | `config <name> openrouter` | Changes its OpenRouter key, checked first, and restarts |
+| `config <name> resend [--clear]` | Sets, changes or takes away its mail by Resend, and restarts |
 | `create <name> [--from-backup latest\|<file>]` | Server, address, Tejente, nightly backups. Run again, it goes on from the step it reached |
 | `store start\|stop\|remove` | A store on this computer to try backups, never for real use; see [The test store](#the-test-store) |
 | `list` | Each instance with its address, version, health and last backup; after a failed one, the last good one too |
@@ -79,13 +80,33 @@ my-instances/                 a plain folder, or a private Git repository
 3. Address: a subdomain of the base domain, or a domain of the client. It waits until it resolves.
 4. Install: the files of the release travel with `tejente-fleet` and are copied (`install.sh --unattended --from`).
    The secrets go in the standard input of SSH.
-5. Recovery: shows the administrator's password and the recovery key once, to store them outside.
+5. Recovery: shows the administrator's password and the recovery key once, to store them outside. Any answer but
+   `yes` asks again; only the end of the input or Ctrl-C leaves it not recorded.
 6. Backups: sets them up and makes the first one.
 
 Each step is recorded when it ends and may be repeated. Nothing is removed by itself; what costs money is said.
 
 The record is written once the server has been looked at and nothing stops it, so that a mistyped address does not
 use up a name. A finished instance is left alone, with no connection.
+
+**Mail.** After the OpenRouter key, `create` asks for an optional Resend API key and, with one, for the sender (the
+rule of the application: `address@domain` or `Name <address@domain>`). They travel as the OpenRouter key does,
+quoted in the script, and `tejente install` writes them in the first `.env` (v0.6.1 already takes them). It is asked
+only while the `.env` is not written; a restore keeps the mail of the backup.
+
+- **The check** is `GET /domains?limit=100` of Resend, which sends nothing, with the key in the input of `curl`
+  ([errors](https://resend.com/docs/api-reference/errors)). Refused: 403 `restricted_api_key` (not active) or
+  `suspended_api_key`, and 400 or 401 `validation_error` with "API key is invalid". 401 `restricted_api_key` is a
+  key that may only send: good, and its domain cannot be asked. Anything else, a 403 or 429 of another kind
+  included, asks whether to go on. A listed domain that is not `verified` or `partially_verified`, or that is not in
+  a whole list, is told, and one may go on. The address changes only for the tests (`TEJENTE_FLEET_RESEND_API`, a
+  port of `127.0.0.1`).
+- **`config <name> resend`** looks first at `tejente config show`: with any `TEJENTE_SMTP_*` set it changes
+  nothing. It changes both values with `tejente config set` (which v0.6.1 has), keeping a copy of `.env` that goes
+  back when the second is refused, with the signals ignored between the two, and restarts once. The order leaves at
+  no moment a key with no sender: the sender first when setting, the key first with `--clear`. A `SIGKILL` between
+  the two may leave a sender with no key (the application starts, and `tejente restart` refuses it until it is
+  cleared or completed) and the copy `.env.before-mail`.
 
 **The files of the release.** `create` takes `install.sh`, `tejente`, `docker-compose.yml`, `Caddyfile`,
 `env.example` and `SHA256SUMS`, as `deploy/release_assets.sh` writes them, from `release/` beside the command, or
@@ -183,7 +204,9 @@ DNS. Neither token reaches the process of the other. The modules are copied to a
   backups unless the account turns them off, tags `tejente-fleet` and the name. `user_data`, SSH keys and image are
   ignored once it exists. `user_data` only refuses passwords over SSH.
 - **The SSH keys** are registered through the API, not by OpenTofu, so that `destroy` never removes one that other
-  servers may use.
+  servers may use. When the account has the public half of the key that `prepare` made for this computer, it is
+  remembered for the new droplet and used with it, unless `TEJENTE_FLEET_SSH_IDENTITY` names one. A droplet that an
+  earlier run made is remembered only when that key enters it.
 - **Price:** read from the API for the size and region, shown per month with the backups (20 % of the droplet, the
   published rate) and confirmed before anything is made. If it cannot be read, nothing is made.
 - **The guard:** the plan is saved, read as JSON in memory (in that form it is not encrypted, so it is never written)
@@ -224,7 +247,7 @@ DNS. Neither token reaches the process of the other. The modules are copied to a
   and pushed. An empty or unreadable state is never committed; the next run says so and offers the last committed
   one, or moves it aside.
 - **What may cost money is always said**: once something may exist in DigitalOcean, every failing exit, signals
-  included, says what and how to remove it.
+  included, says what and how to remove it. That of a `create` says first that running it again goes on.
 - The address of the API can only be changed, for the tests, to a port of `127.0.0.1`
   (`TEJENTE_FLEET_DIGITALOCEAN_API`).
 

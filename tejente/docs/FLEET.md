@@ -106,8 +106,8 @@ on the server's own screen, and answer `y` when they are the same. Type the pass
 tejente-fleet create acme
 ```
 
-Give the address of the server and its user, `localhost` as the domain, your e-mail and the OpenRouter key, and
-answer `y` to start (and to the host key, when it asks). It takes some minutes. Then it shows **once** the
+Give the address of the server and its user, `localhost` as the domain, your e-mail and the OpenRouter key, press
+Enter alone for the Resend key (no mail), and answer `y` to start (and to the host key, when it asks). It takes some minutes. Then it shows **once** the
 administrator's password and the recovery key: copy both and type `yes`. It ends with the first backup made, and says
 `TEST STORE` again.
 
@@ -321,17 +321,22 @@ tejente-fleet create acme
 It asks for the domain (by default `acme.` under the base domain of the account), the e-mail of the administrator,
 an [OpenRouter](https://openrouter.ai/keys) API key (its shape is checked, and OpenRouter is asked whether it
 works: it asks for the data of the key and calls no model. A key that it refuses is not taken, and when it does
-not answer that, you say whether to go on), and who runs each store (it warns when a store is of the same
+not answer that, you say whether to go on), optionally the [mail](#mail-of-an-instance), and who runs each store (it warns when a store is of the same
 provider as the server). For DigitalOcean it shows the price a month, read from the API, and what it will make, and
 asks before making it. Then it shows the host key of the server: compare it with the one in the console of the
 droplet (the first connection to a new droplet trusts what it is shown).
 
 When it ends, it shows **once** the administrator's password and the **recovery key** of the instance. Store both
-outside your computer and the server. The recovery key opens the backups of this instance. Then sign in at
+outside your computer and the server. The recovery key opens the backups of this instance. Until you answer `yes`
+it asks again; Ctrl-C leaves it for the next run, which shows them again. Then sign in at
 `https://acme.your-domain/log-in` and set up the first network.
 
 Run the same command again after anything that stops it: it goes on from the step it reached. What may cost money
 is always said.
+
+For a new droplet, when the account has the public key that `prepare` made for your computer, that key is the one
+used with the droplet, and remembered for it (`TEJENTE_FLEET_SSH_IDENTITY` still wins). With no such key in the
+account, your own SSH keys and agent are used.
 
 ### open: the web
 
@@ -366,6 +371,8 @@ that this folder did not install is not touched. It needs what
 tejente-fleet list
 tejente-fleet open acme
 tejente-fleet config acme openrouter
+tejente-fleet config acme resend
+tejente-fleet config acme resend --clear
 tejente-fleet ssh acme
 tejente-fleet backup acme
 tejente-fleet backup acme --download ~/copies
@@ -378,6 +385,7 @@ tejente-fleet verify acme
 - `config acme openrouter` changes the OpenRouter key: it asks for it hidden, checks it as `create` does, saves it
   on the server with `tejente config set`, restarts Tejente (its web stops for some seconds) and says whether it is
   healthy. A key that is not one, or that OpenRouter refuses, is not saved.
+- `config acme resend` sets or changes [its mail](#mail-of-an-instance), and `--clear` takes it away.
 - `backup` makes one now. `--download` brings it, still encrypted; with `--decrypt` the file holds the keys of the
   instance, gets mode 600 and is never written into the fleet folder or a Git work tree.
 - `verify` downloads the last backup of each destination, opens it and checks every part of it. It fails when a
@@ -398,11 +406,38 @@ sudo tejente update
 
 `tejente update` makes a backup first; how to go back is in [the README](../README.md#update-and-roll-back).
 
-### Mail, on DigitalOcean
+### Mail of an instance
 
-DigitalOcean blocks outgoing ports 25, 465 and 587. Send the mail of an instance through
-[Resend](https://resend.com), or through an SMTP server on port 2525. Open `tejente-fleet ssh acme` and set it with
-`sudo tejente config set NAME`, then `sudo tejente restart`; the variables are in [Mail](../README.md#mail).
+An instance sends its mail (invitations, recovery of passwords, the PIN of Claude and ChatGPT, notices) by
+[Resend](https://resend.com) or by your own SMTP server; without either, invitations show a link to copy and a lost
+password cannot be recovered by e-mail.
+
+**By Resend.** `create` asks for a Resend API key after the OpenRouter key, and leaving it empty means no mail. With
+a key it asks for the sender (`red@your-domain` or `Tejente <red@your-domain>`), of a domain that you verified in
+Resend: `tejente-fleet` does not create or verify domains, and sends no test message. Both are written with the
+first configuration of the server, before Tejente starts. Later:
+
+```bash
+tejente-fleet config acme resend
+tejente-fleet config acme resend --clear
+```
+
+The first sets or changes both, and the second takes both away after a yes. Each restarts Tejente, so its web stops
+for some seconds. A change takes both values or neither.
+
+The key is checked before it is saved, with a question that sends nothing (the list of the domains of the key):
+
+- a key that Resend refuses is not taken. One that may **only send** (`Sending access`) is good, but with it Resend
+  does not tell whether the domain of the sender is verified;
+- with a key of full access, a domain of the sender that is not verified is told, and you may go on;
+- when Resend does not answer that question, you say whether to go on.
+
+A restore keeps the mail of the backup and asks nothing.
+
+**By SMTP**, set it by hand: open `tejente-fleet ssh acme`, set each variable with `sudo tejente config set NAME`,
+then `sudo tejente restart`; the variables are in [Mail](../README.md#mail). With an SMTP server set, `config acme
+resend` says so and changes nothing. DigitalOcean blocks outgoing ports 25, 465 and 587: use Resend, or an SMTP
+server on port 2525.
 
 ## Recovering
 
