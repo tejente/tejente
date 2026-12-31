@@ -67,14 +67,22 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] `create` with an empty answer makes an instance with no mail variable; with a key and a sender, its first `.env` has both and the application starts once — tests, and `fleet_e2e.sh`.
-- [ ] A key that Resend refuses, or that has not its shape, and a sender that the application would not take, are asked again — tests with a stand-in of Resend.
-- [ ] `config <name> resend` changes both or neither, `--clear` leaves an instance that starts, and neither touches an SMTP server that is set — tests.
-- [ ] No key in an argument, output, log or the fleet folder — tests.
-- [ ] A droplet whose account has the key of this computer is entered with it, with no offer of `prepare` — test.
-- [ ] `Are they stored?` with an empty answer asks again, and the end of the input ends it with the step not recorded — tests.
-- [ ] The warning of an interrupted `create` begins with how to go on — test.
-- [ ] An instance created before is not asked for mail when `create` runs again — test.
+- [x] `create` with an empty answer makes an instance with no mail variable; with a key and a sender, its first `.env` has both and the application starts once — tests, and `fleet_e2e.sh`.
+  - `fleet_test.sh`, part `mail`: "an empty answer: create ends", "its .env has no variable of mail", "its first .env has both", "it was installed, and started, once". `fleet_e2e.sh`: "the first .env has the key of Resend and the sender, and the application started once with them".
+- [x] A key that Resend refuses, or that has not its shape, and a sender that the application would not take, are asked again — tests with a stand-in of Resend.
+  - part `mail`, with a stand-in of Resend: five keys refused or misshapen and seven senders stop a run with no terminal; at a terminal "each is asked again, and create ends".
+- [x] `config <name> resend` changes both or neither, `--clear` leaves an instance that starts, and neither touches an SMTP server that is set — tests.
+  - part `mail`, with the `tejente config` of this tree (also run once with that of v0.6.1, 98 ok): "when the second value cannot be set, neither is", "both are changed", "--clear takes both away", "with an SMTP server, config resend changes nothing". `fleet_e2e.sh`: healthy after `--clear` and after setting it again.
+- [x] No key in an argument, output, log or the fleet folder — tests.
+  - part `mail`: "no key of Resend in an argument, output or the folder"; the last check of the part (SECRETS holds the two keys of create); `fleet_e2e.sh` looks for both of its keys.
+- [x] A droplet whose account has the key of this computer is entered with it, with no offer of `prepare` — test.
+  - part `mail`: "the droplet is entered with the key of this computer", "with no offer of prepare", "it is remembered"; a key the account lacks and `TEJENTE_FLEET_SSH_IDENTITY` behave as before. Stand-ins only: no real droplet.
+- [x] `Are they stored?` with an empty answer asks again, and the end of the input ends it with the step not recorded — tests.
+  - part `mail`: "an empty answer and a no ask again, and the end of the input stops it" (`1:recovery:3`), "yes, after others, goes on". Ctrl-C itself is not tried at this question.
+- [x] The warning of an interrupted `create` begins with how to go on — test.
+  - part `mail`: "the warning of an interrupted create begins with how to go on", "then what may cost money", "an interruption before anything is made says nothing of money". The interruption of the test is the end of the input.
+- [x] An instance created before is not asked for mail when `create` runs again — test.
+  - part `mail`: "a finished instance is not asked for mail", "one whose .env was written goes on with no question of mail"; part `restore`: "no question of mail".
 
 ## Verificación
 
@@ -88,6 +96,26 @@ deploy/fleet/fleet_e2e.sh
 ```
 
 - By hand, with Ricardo: `config <name> resend` on the droplet.
+
+Results (2026-12-31):
+
+- `shellcheck -x`, the command above: exit 0.
+- `deploy/fleet/fleet_test.sh`: dash 1592 ok, 0 FAIL; bash 1592 ok, 0 FAIL.
+- `deploy/release_assets_test.sh`: exit 0.
+- `deploy/fleet/fleet_e2e.sh` (server without systemd, the timer not tested): 54 ok, "All checks passed".
+- `deploy/tejente_test.sh` and `install_test.sh`: not run, their files did not change.
+- Not proved: the real answers of Resend, a real droplet, `config resend` on the server of v0.6.1, macOS.
+
+## Decisions taken while executing
+
+- **The check of the key** is `GET /domains?limit=100`. Refused only with a documented code: 403 `restricted_api_key` or `suspended_api_key`, and 400 or 401 `validation_error` with "API key is invalid". `invalid_api_key` is not on the page of errors today, so it is not taken as a refusal: it would be asked about, with no as the default.
+- **A listed domain** is taken as verified when its status is `verified` or `partially_verified`; a subdomain is its own domain, as the list shows it. With a list that has more pages than the first, a domain that is not in it is not told.
+- **With no answer of Resend** and a no, `create` stops, as with OpenRouter; it does not go back to the question of the key.
+- **The warning** starts with how to go on only in `create`; `destroy` keeps its order, as `create` is not how it goes on.
+- **A droplet made by an earlier run** remembers the key of this computer only when it enters; one made by the run itself remembers it with no question to the server.
+- **`config resend`** ignores HUP, INT, TERM, QUIT and PIPE on the server while it changes the two values. A `SIGKILL` there may leave a sender with no key and `.env.before-mail`.
+- **The end of the input** at `Are they stored?` ends the run, and so does Ctrl-C.
+- **The guide** says nothing new of `droplet_test.sh`; the script now says to press Enter at the Resend key.
 
 ## Riesgos y límites
 
