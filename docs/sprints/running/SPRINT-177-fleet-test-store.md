@@ -1,8 +1,8 @@
 ---
 id: SPRINT-177
-title: "tejente-fleet has a test store and checks a destination when it is added"
+title: tejente-fleet has a test store and checks a destination when it is added
 slug: fleet-test-store
-status: queue
+status: running
 priority: 39
 created_at: 2026-12-31
 depends_on: [SPRINT-176]
@@ -108,3 +108,5 @@ deploy/fleet/fleet_e2e.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-31T04:35:12+01:00
+- Branch: feat/tejente-fleet
