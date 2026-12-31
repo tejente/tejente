@@ -60,7 +60,7 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
     shell="${shell##*/}"
     shell_names+=("$shell")
   done
-  for part in safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore; do
+  for part in safety droplet rebuild corrections backup base create cloud destroy recovery removal billing restore prepare open; do
     for i in "${!shells[@]}"; do
       while [ "$(jobs -rp | wc -l)" -ge "$jobs_at_once" ]; do sleep 0.2; done
       SHELL_UNDER_TEST="${shells[i]}" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
@@ -102,11 +102,28 @@ shim() { # <directory> <tool>: records its arguments and runs the one of the sys
 }
 for tool in git jq ssh gzip unzip shasum od; do shim "$BIN" "$tool"; done
 
+# OpenRouter: says whether a key works. A key with `refused` in it does not, and <work>/openrouter_down is no answer.
+# No test reaches the real one
+cat >"$WORK/openrouter" <<STUB
+#!/bin/sh
+config="\$(cat)"
+printf '%s\n' "\$config" | sed -n 's/^url = "\(.*\)"\$/\1/p' >>"$WORK/openrouter_asked"
+[ ! -f "$WORK/openrouter_down" ] || { printf 000; exit 7; }
+case "\$config" in *refused*) printf 401 ;; *) printf 200 ;; esac
+STUB
+chmod +x "$WORK/openrouter"
+
 mkdir "$WORK/serve"
 cp "$FLEET_TEST_ARCHIVES/$HOST_ARCHIVE" "$WORK/serve/"
 printf '#!/bin/sh\nserve="%s"\nargv="%s"\ndownloads="%s"\n' "$WORK/serve" "$ARGV" "$WORK/downloads" >"$BIN/curl"
+printf 'openrouter="%s"\n' "$WORK/openrouter" >>"$BIN/curl"
 cat >>"$BIN/curl" <<'STUB'
 printf 'curl %s\n' "$*" >>"$argv"
+# the question about a key, and what goes to this computer
+case " $* " in
+  *" --config - "*) exec "$openrouter" ;;
+  *" http://127.0.0.1:"*) exec /usr/bin/curl "$@" ;;
+esac
 out="" url=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -1574,7 +1591,7 @@ fi
 
 # ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
 
-case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | rebuild | droplet | real)
+case "$PART" in (create | corrections | cloud | destroy | billing | removal | backup | restore | rebuild | droplet | real | prepare | open)
 # shellcheck source-path=SCRIPTDIR source=server_stubs.sh
 . "$FLEET_DIR/server_stubs.sh"
 mkdir "$WORK/age"
@@ -1582,8 +1599,7 @@ tar -xzf "$FLEET_TEST_ARCHIVES/$HOST_ARCHIVE" -C "$WORK"
 RELEASE="$WORK/release"
 make_release "$RELEASE"
 WITH_PATH="$SSH_BIN"
-# awkward on purpose: it travels by the input of ssh and by a shell of the server
-OR_KEY='sk-or-a'\''b $(id) "c" `x` \z;|&end'
+OR_KEY='sk-or-v1-0123456789abcdef_test-KEY'
 SECRETS+=("$OR_KEY")
 EMAIL=instance-admin@example.org
 EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
@@ -1624,7 +1640,8 @@ recovery_of() { # <name>
 opens() { # <identity> <file>
   printf '%s\n' "$1" | "$WORK/age/age" -d -i - "$2" >/dev/null 2>&1 && echo yes || echo no
 }
-server_snapshot() { (cd "$1" && find opt usr etc -type f -exec sha256sum {} + | sort); }
+# what an installation would change: not what the server has from its system
+server_snapshot() { (cd "$1" && find opt usr etc -type f ! -path etc/os-release ! -path 'etc/ssh/*' -exec sha256sum {} + | sort); }
 left_on_server() { ls -A "$1/tmp"; }
 times_in() { grep -cF -- "$2" <<<"$1" || true; }
 
@@ -1867,7 +1884,7 @@ for secret in "$OR_KEY" "$WRITE_SECRET" "$WRITE_ID" "$(password_of "$ONE")" "$KE
   ! { git -C "$FB" log --all -p; find "$F" -type f -exec cat {} +; } | grep -qF -- "$secret" || found="$found folder"
 done
 check "none" "$found" ""
-lacks "nor the key of OpenRouter or of the stores in any output" "$(cat "$ALL_OUTPUT")" "sk-or-a"
+lacks "nor the key of OpenRouter or of the stores in any output" "$(cat "$ALL_OUTPUT")" "$OR_KEY"
 check "nothing left in the temporary directory of any server" "$(find "$WORK"/servers/*/tmp -mindepth 1)" ""
 fi
 
@@ -2035,6 +2052,319 @@ F="$WORK/c/fleet" FB="$WORK/c.git"
 fi
 
 # ── create and destroy in DigitalOcean (SPRINT-172) ─────────────────────────────────────────────
+
+# ── prepare, open and config (SPRINT-176) ───────────────────────────────────────────────────────
+
+# a server just installed: it takes a password and no key, and sudo asks one
+clean_ubuntu() { # <name> <address>
+  new_server "$1" "$2"
+  touch "$S/state/keys" "$S/state/systemd"
+}
+prepared() { run c "$F" "$2
+." prepare "$1"; }
+passwords() { sort "$1/state/passwords" 2>/dev/null | paste -sd, -; }
+my_key() { echo "$WORK/c/home/.config/tejente-fleet/ssh/id_ed25519"; }
+keys_of() { cat "$1/.ssh/authorized_keys" 2>/dev/null | grep -c . || true; }
+sudoers_of() { cat "$1/etc/sudoers.d/tejente-fleet" 2>/dev/null || true; }
+phase_count() { cat "$1/state/phases" 2>/dev/null | grep -c "^$2 " || true; }
+GRANT="# written by tejente-fleet prepare
+ops ALL=(ALL) NOPASSWD: ALL"
+
+if [ "$PART" = prepare ]; then
+echo "== prepare, on a server with a password and nothing else"
+new_fleet_of_servers c
+clean_ubuntu p1 192.0.2.50
+ONE="$S"
+sent="$(grep -c '^ssh ' "$ARGV" || true)"
+prepared ops@192.0.2.50 n
+check "FL7 with the host key not confirmed, it stops" "$STATUS" 1
+check "  and nothing was sent" "$(grep -c '^ssh ' "$ARGV" || true):$(keys_of "$ONE")" "$sent:0"
+prepared ops@192.0.2.50 $'y\nn'
+check "  the permission not given: nothing is written" "$STATUS:$(keys_of "$ONE"):$(phase_count "$ONE" access)" "1:0:0"
+contains "  after saying what it means" "$OUT" "run any command as root with NO"
+
+before="$(snapshot "$F")"
+prepared ops@192.0.2.50 $'y\ny'
+check "FL7 it gets the server ready" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  saying so" "$OUT" "192.0.2.50 is ready"
+check "  the passwords were asked once each, by ssh and by sudo" "$(passwords "$ONE")" "ssh ops,sudo ops"
+check "  the key of this computer, of mode 600, outside the folder" "$(stat -c %a "$(my_key)")" 600
+check "  in authorized_keys, as one line" "$(cat "$ONE/.ssh/authorized_keys")" \
+  "$(cut -d' ' -f1,2 "$(my_key).pub") tejente-fleet"
+check "  with its modes" "$(stat -c %a "$ONE/.ssh"):$(stat -c %a "$ONE/.ssh/authorized_keys")" 700:600
+check "  and the permission of sudo, of mode 440" "$(sudoers_of "$ONE"):$(stat -c %a "$ONE/etc/sudoers.d/tejente-fleet")" "$GRANT:440"
+check "  nothing left beside it" "$(ls -A "$ONE/etc/sudoers.d")" tejente-fleet
+check "  and nothing written in the folder" "$(snapshot "$F")" "$before"
+check "  the key is remembered for that user and server" "$(cat "$WORK/c/home/.config/tejente-fleet/ssh/servers/ops@192.0.2.50_22")" "$(my_key)"
+
+first="$(sha256sum "$ONE/.ssh/authorized_keys" "$ONE/etc/sudoers.d/tejente-fleet")"
+prepared ops@192.0.2.50 y
+check "FL7 run again, it changes nothing" \
+  "$STATUS:$(sha256sum "$ONE/.ssh/authorized_keys" "$ONE/etc/sudoers.d/tejente-fleet"):$(passwords "$ONE"):$(phase_count "$ONE" access)" "0:$first:ssh ops,sudo ops:1"
+
+echo 192.0.2.50 >"$ONE/state/dns4_shop.example.org"
+do_create shop "$(printf '%s\n' 192.0.2.50 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)"
+check "FL7 create takes that server with the remembered key" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  which every command uses" "$(cat "$ARGV")" "-i $(my_key) -o IdentitiesOnly=yes -p 22 -l ops -- 192.0.2.50"
+ssh-keygen -q -t ed25519 -N '' -f "$WORK/named_key"
+EXTRA+=(TEJENTE_FLEET_SSH_IDENTITY="$WORK/named_key")
+run c "$F" '.' ssh shop
+contains "  and TEJENTE_FLEET_SSH_IDENTITY wins over it" "$(grep '^ssh ' "$ARGV" | tail -n 1)" "-i $WORK/named_key "
+echo "== prepare, with a key of one's own"
+clean_ubuntu p2 192.0.2.51
+TWO="$S"
+prepared 192.0.2.51 $'y\ny'
+check "that key is added, and root gets no file of sudoers" \
+  "$STATUS:$(cat "$TWO/.ssh/authorized_keys"):$(sudoers_of "$TWO"):$(passwords "$TWO")" \
+  "0:$(cut -d' ' -f1,2 "$WORK/named_key.pub") tejente-fleet::ssh root"
+check "  and it is the one remembered" "$(cat "$WORK/c/home/.config/tejente-fleet/ssh/servers/root@192.0.2.51_22")" "$WORK/named_key"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
+
+echo "== prepare, what is left alone"
+clean_ubuntu p3 192.0.2.52
+mkdir "$S/.ssh" && printf '%s me\nssh-rsa AAAAB3 other' "# a comment" >"$S/.ssh/authorized_keys"
+printf 'kept\n' >"$S/etc/sudoers.d/other"
+printf '# written by tejente-fleet prepare\nadmin ALL=(ALL) NOPASSWD: ALL\n' >"$S/etc/sudoers.d/tejente-fleet"
+prepared ops@192.0.2.52 $'y\ny'
+check "other lines and users stay" "$STATUS:$(head -n 2 "$S/.ssh/authorized_keys" | paste -sd'|' -):$(keys_of "$S"):$(cat "$S/etc/sudoers.d/other")" \
+  "0:# a comment me|ssh-rsa AAAAB3 other:3:kept"
+check "  in the file of sudoers too" "$(sudoers_of "$S")" "$(printf '# written by tejente-fleet prepare\nadmin ALL=(ALL) NOPASSWD: ALL\nops ALL=(ALL) NOPASSWD: ALL')"
+for failing in visudo_refuses su_fails visudo_refuses_all; do
+  clean_ubuntu "p$failing" 192.0.2.53
+  touch "$S/state/$failing"
+  prepared ops@192.0.2.53 $'y\ny'
+  check "FL8 $failing: no file of sudoers is left in place, and sudo is as before" \
+    "$STATUS:$(ls -A "$S/etc/sudoers.d")" "1:"
+done
+clean_ubuntu p4 192.0.2.54
+printf '# written by tejente-fleet prepare\nadmin ALL=(ALL) NOPASSWD: ALL\n' >"$S/etc/sudoers.d/tejente-fleet"
+touch "$S/state/su_fails"
+prepared ops@192.0.2.54 $'y\ny'
+check "  and one that was there comes back" "$STATUS:$(sudoers_of "$S")" "1:$(printf '# written by tejente-fleet prepare\nadmin ALL=(ALL) NOPASSWD: ALL')"
+clean_ubuntu p5 192.0.2.55
+echo '%wheel ALL=(ALL) ALL' >"$S/etc/sudoers.d/tejente-fleet"
+prepared ops@192.0.2.55 $'y\ny'
+check "a file of that name that tejente-fleet did not write is left" "$STATUS:$(sudoers_of "$S")" "1:%wheel ALL=(ALL) ALL"
+clean_ubuntu p6 192.0.2.56
+mkdir "$S/.ssh" && echo precious >"$S/elsewhere" && ln -s "$S/elsewhere" "$S/.ssh/authorized_keys"
+prepared ops@192.0.2.56 $'y\ny'
+check "FL8 a symbolic link is never written through" "$STATUS:$(cat "$S/elsewhere")" 1:precious
+for bad in 'ALL@192.0.2.56' 'Ops@192.0.2.56' 'a b@192.0.2.56' '-x@192.0.2.56' '%sudo@192.0.2.56' '@192.0.2.56' 'ops@-oProxyCommand=x'; do
+  asked="$(grep -c '^ssh' "$ARGV")"
+  prepared "$bad" $'y\ny'
+  check "FL8 $bad is refused before anything" "$STATUS:$(grep -c '^ssh' "$ARGV")" "1:$asked"
+done
+clean_ubuntu p7 192.0.2.57
+touch "$S/state/banner"
+prepared ops@192.0.2.57 $'y\ny'
+check "no control character of the server reaches the terminal" \
+  "$STATUS:$(($(printf '%s' "$OUT" | LC_ALL=C tr -cd '\000-\010\013-\014\016-\037\177' | wc -c)))" 0:0
+lib c "$F" 'printf "Password: \033[2J\007" | relay'
+check "  and a question with no end of line passes" "$OUT" 'Password: ?[2J?'
+
+echo "== prepare, the disk"
+clean_ubuntu d1 192.0.2.60
+D="$S"
+echo 5000000 >"$D/state/dfree"
+echo 20000000 >"$D/state/vgfree"
+prepared ops@192.0.2.60 $'y\ny\nn'
+check "FL9 the disk is not grown without a yes" "$STATUS:$(grep -c lvextend "$D/state/lvm")" 1:0
+contains "  saying how much there is" "$OUT" "19.1 GB"
+prepared ops@192.0.2.60 $'y\ny'
+check "  and grown after it" "$STATUS:$(grep '^lvextend' "$D/state/lvm")" \
+  "0:lvextend -r -l +100%FREE /dev/mapper/ubuntu--vg-ubuntu--lv"
+for without in no_lvm fstype dmount vgfree; do
+  clean_ubuntu "d$without" 192.0.2.61
+  echo 5000000 >"$S/state/dfree"
+  echo 20000000 >"$S/state/vgfree"
+  case "$without" in
+    no_lvm) touch "$S/state/no_lvm" ;;
+    fstype) echo btrfs >"$S/state/fstype" ;;
+    dmount) echo /var >"$S/state/dmount" ;;
+    vgfree) echo 0 >"$S/state/vgfree" ;;
+  esac
+  prepared ops@192.0.2.61 $'y\ny\ny'
+  check "FL9 $without: nothing is grown, only said" "$STATUS:$(cat "$S/state/lvm" 2>/dev/null | grep -c lvextend || true)" 1:0
+  lacks "  and not asked" "$OUT" "Grow it?"
+done
+clean_ubuntu r1 192.0.2.62
+printf 'ID=fedora\n' >"$S/etc/os-release"
+echo 'MemTotal: 1000000 kB' >"$S/proc/meminfo"
+echo ' 0: 00000000:0050 00000000:0000 0A' >>"$S/proc/net/tcp"
+prepared ops@192.0.2.62 $'y\ny'
+check "what install.sh would refuse is said" "$STATUS" 1
+contains "  the system" "$OUT" "not Debian nor Ubuntu"
+contains "  the memory" "$OUT" "not enough memory"
+contains "  the ports" "$OUT" "80/tcp"
+
+echo "== prepare, a cloned server"
+# shop is an instance on 192.0.2.50: a clone of its machine, before anything was installed, has its host key
+clean_ubuntu clone 192.0.2.70
+C="$S"
+cp "$ONE/state/hostkey" "$ONE/state/hostkey.pub" "$C/state/"
+cp "$C/state/hostkey" "$C/etc/ssh/ssh_host_ed25519_key"
+cp "$C/state/hostkey.pub" "$C/etc/ssh/ssh_host_ed25519_key.pub"
+cloned="$(cat "$C/state/hostkey.pub")"
+before="$(snapshot "$F")"
+prepared ops@192.0.2.70 $'y\ny\nn'
+check "FL10 a server with the host key of another instance is told" "$STATUS" 0
+contains "  saying which" "$OUT" "keeps for shop, at 192.0.2.50"
+check "  and keeps its keys without a yes" "$(cat "$C/state/hostkey.pub")" "$cloned"
+prepared ops@192.0.2.70 $'y\ny'
+check "  with a yes it gets new ones" "$STATUS:$([ "$(cat "$C/state/hostkey.pub")" != "$cloned" ] && echo new)" 0:new
+contains "  which are shown" "$OUT" "$(ssh-keygen -l -f "$C/state/hostkey.pub" | awk '{ print $2 }')"
+check "  by a reload of sshd" "$(grep -c '^systemctl reload ssh$' "$C/state/calls")" 1
+check "  and neither the folder nor the other server change" \
+  "$(snapshot "$F"):$(cat "$ONE/state/hostkey.pub")" "$before:$cloned"
+prepared ops@192.0.2.50 y
+lacks "the server of an instance is not a copy of itself" "$OUT" "copy (clone)"
+
+echo "== prepare --undo"
+before="$(cat "$ONE/.ssh/authorized_keys" "$ONE/etc/sudoers.d/tejente-fleet")"
+run c "$F" $'y\n.' prepare --undo ops@192.0.2.50
+check "FL11 with an instance on the server it refuses" \
+  "$STATUS:$(cat "$ONE/.ssh/authorized_keys" "$ONE/etc/sudoers.d/tejente-fleet")" "1:$before"
+contains "  saying which and what would stop" "$OUT" "shop. Without the key"
+echo "$ONE" >"$HOSTS/other-name.example_22"
+run c "$F" $'y\n.' prepare --undo ops@other-name.example
+check "  also when it is reached by another name" "$STATUS:$(cat "$ONE/.ssh/authorized_keys" "$ONE/etc/sudoers.d/tejente-fleet")" "1:$before"
+run c "$F" $'y\n.' forget shop
+echo 'ssh-rsa AAAAB3 other' >>"$ONE/.ssh/authorized_keys"
+run c "$F" $'y\n.' prepare --undo ops@192.0.2.50
+check "FL11 without it, it takes its key and its line" \
+  "$STATUS:$(cat "$ONE/.ssh/authorized_keys"):$([ -e "$ONE/etc/sudoers.d/tejente-fleet" ] || echo none)" "0:ssh-rsa AAAAB3 other:none"
+check "  forgets which key it was, and keeps the key" \
+  "$([ -e "$WORK/c/home/.config/tejente-fleet/ssh/servers/ops@192.0.2.50_22" ] || echo forgotten):$([ -f "$(my_key)" ] && echo key)" forgotten:key
+
+check "FL7 the private key is in no argument, output nor file of the folder" \
+  "$(grep -rlF "$(sed -n 2p "$(my_key)")" "$ARGV" "$ALL_OUTPUT" "$F" 2>/dev/null)" ""
+check "  nor the key of OpenRouter in an argument" "$(grep -cF "$OR_KEY" "$ARGV" || true)" 0
+
+echo "== create offers prepare"
+clean_ubuntu o1 192.0.2.80
+echo 192.0.2.80 >"$S/state/dns4_offered.example.org"
+do_create offered "$(printf '%s\n' 192.0.2.80 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y y y yes)"
+check "a server that does not take the key: create offers to prepare it, and goes on" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  having said why" "$OUT" "does not enter it"
+new_server o2 192.0.2.81
+do_create refused "$(printf '%s\n' 192.0.2.81 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y n)"
+check "without sudo it offers it too, and with a no it stops" "$STATUS" 1
+contains "  saying how" "$OUT" "tejente-fleet prepare ops@192.0.2.81"
+fi
+
+if [ "$PART" = open ]; then
+# an instance on a server that was never prepared: its record and its access are as the releases before made them
+new_fleet_of_servers c
+new_server w1 192.0.2.90
+W="$S"
+touch "$W/state/sudo" "$W/state/systemd"
+do_create shop "$(printf '%s\n' 192.0.2.90 root localhost "$EMAIL" "$OR_KEY" hetzner backblaze y y yes)"
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  and remembers no key: prepare was not used" "$([ -e "$WORK/c/home/.config/tejente-fleet/ssh" ] || echo none)" none
+
+echo "== open"
+DESK="$WORK/desk"
+mkdir -p "$DESK"
+printf '#!/bin/sh\necho "$1" >>"%s"\n' "$WORK/browser" >"$DESK/xdg-open"
+chmod +x "$DESK/xdg-open"
+# <name>: open, until the browser was asked for its page, and then Ctrl-C
+opened() {
+  rm -f "$WORK/browser"
+  environment c
+  OUT="$(cd "$F" && timeout 90 python3 -I "$FLEET_DIR/interrupt.py" INT "$WORK/browser" env -i "${E[@]}" \
+    "${EXTRA[@]}" DISPLAY=:0 PATH="$DESK:$SSH_BIN:$BIN" "${SHELL_WORDS[@]}" "$SCRIPT" open "$1" </dev/null 2>&1)"
+  STATUS="$(sed -n 's/^exit //p' <<<"$OUT" | tail -n 1)"
+  printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+}
+port_of() { sed -n 's#^http://localhost:\([0-9]*\)/log-in$#\1#p' "$WORK/browser" 2>/dev/null || true; }
+listens() { curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" && echo listens || echo closed; }
+opened shop
+PORT_USED="$(port_of)"
+check "FL14 open on localhost tunnels, opens the browser and ends well at Ctrl-C" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  saying the address" "$OUT" "http://localhost:$PORT_USED/log-in"
+check "  from 127.0.0.1 only, to the web of the server" "$(tail -n 1 "$W/state/tunnels")" "127.0.0.1:$PORT_USED:127.0.0.1:80 "
+check "  and the tunnel is closed" "$(listens "$PORT_USED")" closed
+contains "  pinned to the host key, as every connection" "$(grep '^ssh .*-L' "$ARGV" | tail -n 1)" "StrictHostKeyChecking=yes"
+touch "$W/state/old_web"
+opened shop
+check "FL14 an older release, which takes only port 80, is told" "$STATUS:$([ -e "$WORK/browser" ] || echo no-browser)" 1:no-browser
+contains "  with the command with sudo" "$OUT" "-L 127.0.0.1:80:127.0.0.1:80 root@192.0.2.90"
+rm "$W/state/old_web"
+/usr/bin/python3 -I "$WORK/web.py" "$PORT_USED" "$WORK" >/dev/null 2>&1 &
+TAKEN=$!
+for _ in $(seq 50); do [ "$(listens "$PORT_USED")" = closed ] || break; sleep 0.1; done
+opened shop
+check "  a port that is taken is passed over" "$STATUS:$([ "$(port_of)" != "$PORT_USED" ] && echo other)" 0:other
+kill "$TAKEN" 2>/dev/null || true
+jq '.domain = "shop.example.org"' "$F/instances/shop/instance.json" >"$WORK/record" && cp "$F/instances/shop/instance.json" "$WORK/record.local"
+cp "$WORK/record" "$F/instances/shop/instance.json"
+tunnels="$(grep -c . "$W/state/tunnels")"
+opened shop
+check "with a domain it opens its address, with no tunnel" \
+  "$STATUS:$(cat "$WORK/browser"):$(grep -c . "$W/state/tunnels")" "0:https://shop.example.org/log-in:$tunnels"
+cp "$WORK/record.local" "$F/instances/shop/instance.json"
+run c "$F" '.' open nothing
+check "and an instance that is not there is an error" "$STATUS" 1
+
+echo "== config openrouter"
+env_now() { sum "$W/opt/.env"; }
+config() { run c "$F" "$1
+." config shop openrouter; }
+kept_env="$(env_now)"
+for bad in 'sudo tejente restart' 'sk-ant-api03-0123456789' 'sk-or-v1-refused'; do
+  config "$(printf 'y\n%s' "$bad")"
+  check "FL12 '$bad' is not saved, and the instance keeps the one it had" "$STATUS:$(env_now)" "1:$kept_env"
+  lacks "  nor repeated" "$OUT" "$bad"
+done
+touch "$WORK/openrouter_down"
+config "$(printf 'y\nsk-or-v1-unchecked\nn')"
+check "with no answer of OpenRouter it asks, and a no keeps the old one" "$STATUS:$(env_now)" "1:$kept_env"
+contains "  saying so" "$OUT" "did not answer"
+config "$(printf 'y\nsk-or-v1-unchecked\ny')"
+check "  and a yes saves it" "$STATUS:$(grep -c "OPENROUTER_API_KEY='sk-or-v1-unchecked'" "$W/opt/.env")" 0:1
+rm "$WORK/openrouter_down"
+: >"$W/state/calls"
+config "$(printf 'y\nsk-or-v1-new-key')"
+check "FL12 a key that works is saved" "$STATUS:$(grep -c "OPENROUTER_API_KEY='sk-or-v1-new-key'" "$W/opt/.env")" 0:1
+check "  by the input of tejente config set, and then a restart" "$(paste -sd'|' - <"$W/state/calls")" \
+  "tejente config set OPENROUTER_API_KEY --stdin|tejente restart"
+contains "  saying the web stops" "$OUT" "stops for some seconds"
+contains "  and that it is healthy" "$OUT" "healthy"
+check "  asked to OpenRouter at its address" "$(tail -n 1 "$WORK/openrouter_asked")" "https://openrouter.ai/api/v1/key"
+check "  with no lock left" "$([ -e "$F/instances/shop/lock.json" ] || echo free)" free
+touch "$W/state/fail_restart"
+config "$(printf 'y\nsk-or-v1-sick')"
+check "  one that does not get healthy is said" "$STATUS" 1
+contains "  as such" "$OUT" "did not get healthy"
+rm "$W/state/fail_restart"
+check "  no key in an argument, output or folder" \
+  "$(grep -rlF -e sk-or-v1-new-key -e sk-or-v1-unchecked "$ARGV" "$ALL_OUTPUT" "$F" 2>/dev/null)" ""
+
+echo "== the record of the release before, with every command"
+run c "$F" '.' list
+check "list" "$STATUS" 0
+contains "  healthy" "$OUT" "healthy"
+run c "$F" '.' ssh shop
+check "ssh, with the keys of the user as before" "$STATUS:$(grep '^ssh ' "$ARGV" | tail -n 1 | grep -c -- ' -i ')" 0:0
+run c "$F" '.' create shop
+contains "create, which has nothing to do" "$OUT" "nothing to do"
+run c "$F" '.' unlock shop
+check "unlock" "$STATUS" 0
+# backup, verify and destroy of such a record are those of the parts of the backups and of destroy, which never prepare
+
+echo "== a key that does not work, in create"
+new_server w2 192.0.2.91
+touch "$S/state/sudo" "$S/state/systemd"
+for bad in 'sudo tejente restart' 'sk-or-v1-refused'; do
+  do_create other "$(printf '%s\n' 192.0.2.91 root localhost "$EMAIL" "$bad" hetzner backblaze y y)"
+  check "FL12 create does not take '$bad'" "$STATUS:$([ -e "$S/opt/.env" ] || echo none)" 1:none
+done
+fi
 
 case "$PART" in (cloud | destroy | billing | removal | backup | restore | rebuild | droplet) with_cloud=yes ;; (*) with_cloud="" ;; esac
 if [ -n "$with_cloud" ]; then

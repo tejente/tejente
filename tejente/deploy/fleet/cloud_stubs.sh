@@ -41,13 +41,21 @@ stub_head() { # <file>
   chmod +x "$1"
 }
 stub_head "$CLOUD_BIN/curl"
+printf 'openrouter="%s"\n' "$WORK/openrouter" >>"$CLOUD_BIN/curl"
 cat >>"$CLOUD_BIN/curl" <<'STUB'
 cloud="$(cat "$now")"
 printf 'curl %s\n' "$*" >>"$argv"
 method=GET url="" body="" token=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --config) [ "$2" != - ] || token="$(sed -n 's/^header = "Authorization: Bearer \(.*\)"$/\1/p')"; shift ;;
+    --config)
+      if [ "$2" = - ]; then
+        config="$(cat)"
+        case "$config" in *'/api/v1/key"'*) printf '%s\n' "$config" | "$openrouter"; exit ;; esac
+        token="$(printf '%s\n' "$config" | sed -n 's/^header = "Authorization: Bearer \(.*\)"$/\1/p')"
+      fi
+      shift
+      ;;
     -X) method="$2"; shift ;;
     --data-raw) body="$2"; shift ;;
     -H | -w | -o | --proto | --connect-timeout | --max-time) shift ;;

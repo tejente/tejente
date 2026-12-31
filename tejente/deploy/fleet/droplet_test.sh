@@ -431,7 +431,7 @@ record init ok
 PHASE=create
 MADE=yes
 say "Now 'tejente-fleet create' asks as it asks anybody. Domain: $NAME.$DOMAIN (the one it offers). E-mail:
-${DROPLET_TEST_EMAIL:-admin@$DOMAIN}. For OpenRouter, a key of no value is enough for this test."
+${DROPLET_TEST_EMAIL:-admin@$DOMAIN}. For OpenRouter, give a key that works (one with a limit of 0 is enough): it is checked."
 fleet create "$NAME" || die "create failed"
 # 'n' at "Create it?" ends well too
 [ "$(jq -r '.step // empty' "$RUN/fleet/instances/$NAME/instance.json" 2>/dev/null)" = "done" ] ||

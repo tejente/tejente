@@ -16,16 +16,20 @@ mkdir -p "$SSH_BIN" "$HOSTS"
 printf '#!/bin/sh\nhosts="%s"\nargv="%s"\ngnu="%s"\n' "$HOSTS" "$ARGV" "${FLEET_TEST_SERVER_PATH:-}" >"$SSH_BIN/ssh"
 cat >>"$SSH_BIN/ssh" <<'STUB'
 printf 'ssh %s\n' "$*" >>"$argv"
-port=22 login="" known="" strict=""
+port=22 login="" known="" strict="" identity="" forward="" batch="" auth=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    -F | -i) shift 2 ;;
+    -i) identity="$2"; shift 2 ;;
+    -L) forward="$2"; shift 2 ;;
+    -F) shift 2 ;;
     -p) port="$2"; shift 2 ;;
     -l) login="$2"; shift 2 ;;
     -o)
       case "$2" in
         UserKnownHostsFile=*) known="${2#*=}"; known="${known#\"}"; known="${known%\"}" ;;
         StrictHostKeyChecking=*) strict="${2#*=}" ;;
+        BatchMode=*) batch="${2#*=}" ;;
+        PreferredAuthentications=*) auth="${2#*=}" ;;
       esac
       shift 2
       ;;
@@ -51,17 +55,39 @@ if ! grep -qF -- "$(cut -d' ' -f2 "$server/state/hostkey.pub")" "$known" 2>/dev/
   echo "Host key verification failed." >&2
   exit 255
 fi
+# a server that takes only the keys of authorized_keys, and a password when it is asked for
+if [ -f "$server/state/keys" ]; then
+  blob=""
+  [ -z "$identity" ] || [ ! -f "$identity.pub" ] || blob="$(cut -d' ' -f2 "$identity.pub")"
+  if [ -n "$blob" ] && grep -v '^#' "$server/.ssh/authorized_keys" 2>/dev/null | grep -qF -- "$blob"; then
+    :
+  else
+    case "$auth:$batch" in
+      *password*:no) echo "ssh $login" >>"$server/state/passwords" ;;
+      *) echo "$login@$host: Permission denied (publickey,password)." >&2; exit 255 ;;
+    esac
+  fi
+fi
+if [ -n "$forward" ]; then
+  local_port="${forward#127.0.0.1:}"
+  echo "$forward $identity" >>"$server/state/tunnels"
+  exec "$(cat "$hosts/web")" "${local_port%%:*}" "$server/state"
+fi
 [ -n "$command" ] || { echo "SESSION $login@$host"; exit 0; }
+granted() {
+  [ -f "$server/state/sudo" ] ||
+    grep -qxF "$login ALL=(ALL) NOPASSWD: ALL" "$server/etc/sudoers.d/tejente-fleet" 2>/dev/null
+}
 case "$command" in
   'sh -s') as="$login" ;;
   'sudo -n sh -s')
-    [ -f "$server/state/sudo" ] || { echo "sudo: a password is required" >&2; exit 1; }
+    granted || { echo "sudo: a password is required" >&2; exit 1; }
     as=root
     ;;
   true) exit 0 ;;
   'sh -c '*) as="$login" run="$command" ;;
   'sudo -n sh -c '*)
-    [ -f "$server/state/sudo" ] || { echo "sudo: a password is required" >&2; exit 1; }
+    granted || { echo "sudo: a password is required" >&2; exit 1; }
     as=root run="${command#sudo -n }"
     ;;
   *) echo "the stand-in does not take the command: $command" >&2; exit 2 ;;
@@ -83,7 +109,8 @@ path="$server/bin:${gnu:+$gnu:}/usr/bin:/bin"
 [ ! -f "$server/state/nodocker" ] || path="$server/bin"
 # the scripts that are a command read their data from the input of ssh
 in_server() {
-  env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" \
+  env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" LOGIN="$login" \
+    TEJENTE_PROC="$server/proc" TEJENTE_RUN="$server/run" \
     TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
     TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" "$@"
 }
@@ -227,7 +254,16 @@ case "$*" in
     sed "s#^TEJENTE_PUBLIC_URL=.*#TEJENTE_PUBLIC_URL='$4'#" "$TEJENTE_HOME/.env" >"$TEJENTE_HOME/.env.new"
     mv "$TEJENTE_HOME/.env.new" "$TEJENTE_HOME/.env"
     ;;
-  restart) rm -f "$SERVER/state/stopped" ;;
+  restart)
+    [ ! -f "$SERVER/state/fail_restart" ] || { echo "tejente: the services did not get healthy" >&2; exit 1; }
+    rm -f "$SERVER/state/stopped"
+    ;;
+  "config set OPENROUTER_API_KEY --stdin")
+    IFS= read -r key || [ -n "$key" ] || exit 1
+    { grep -v '^OPENROUTER_API_KEY=' "$TEJENTE_HOME/.env"; printf "OPENROUTER_API_KEY='%s'\n" "$key"; } >"$TEJENTE_HOME/.env.new"
+    mv "$TEJENTE_HOME/.env.new" "$TEJENTE_HOME/.env"
+    echo "OPENROUTER_API_KEY is set."
+    ;;
   stop)
     [ ! -f "$SERVER/state/fail_stop" ] || { echo "tejente: cannot stop" >&2; exit 1; }
     touch "$SERVER/state/stopped"
@@ -253,9 +289,15 @@ new_server() {
   echo "$WORK/age/age" >"$S/state/age"
   echo "$host" >"$S/state/ips"
   : >"$S/argv"
-  printf '#!/bin/sh\n[ "${1:-}" != -u ] || { [ "$AS" = root ] && echo 0 || echo 1000; exit 0; }\nexec /usr/bin/id "$@"\n' \
-    >"$S/bin/id"
-  printf '#!/bin/sh\necho "sudo $*" >>"$SERVER/argv"\n[ -f "$SERVER/state/sudo" ] || exit 1\n' >"$S/bin/sudo"
+  cat >"$S/bin/id" <<'STUB'
+#!/bin/sh
+case "${1:-}" in
+  -u) [ "$AS" = root ] && echo 0 || echo 1000 ;;
+  -un) [ "$AS" = root ] && echo root || echo "$LOGIN" ;;
+  *) exec /usr/bin/id "$@" ;;
+esac
+STUB
+  prepare_stubs "$S"
   printf '#!/bin/sh\ncat "$SERVER/state/ips"\n' >"$S/bin/hostname"
   cat >"$S/bin/getent" <<'STUB'
 #!/bin/sh
@@ -285,3 +327,116 @@ esac
 STUB
   chmod +x "$S/bin/id" "$S/bin/sudo" "$S/bin/hostname" "$S/bin/getent" "$S/bin/docker"
 }
+
+# what `prepare` looks at and changes in a server: an Ubuntu with memory, disk on LVM, free ports and systemd, where
+# sudo asks a password of whoever is not in a file of sudoers. Its host key is also in etc/ssh, and a reload of
+# sshd makes what is there the one it shows
+prepare_stubs() { # <server>
+  local s="$1"
+  mkdir -p "$s/proc/net" "$s/run/systemd/system" "$s/etc/sudoers.d" "$s/etc/ssh"
+  printf 'ID=ubuntu\n' >"$s/etc/os-release"
+  printf 'MemTotal:        4000000 kB\n' >"$s/proc/meminfo"
+  echo header >"$s/proc/net/tcp"
+  echo header >"$s/proc/net/udp"
+  cp "$s/state/hostkey" "$s/etc/ssh/ssh_host_ed25519_key"
+  cp "$s/state/hostkey.pub" "$s/etc/ssh/ssh_host_ed25519_key.pub"
+  cat >"$s/bin/sudo" <<'STUB'
+#!/bin/sh
+echo "sudo $*" >>"$SERVER/argv"
+quiet=""
+while :; do
+  case "${1:-}" in -n) quiet=yes ;; -k) ;; *) break ;; esac
+  shift
+done
+if [ "$AS" != root ] && [ ! -f "$SERVER/state/sudo" ] &&
+  ! grep -qxF "$LOGIN ALL=(ALL) NOPASSWD: ALL" "$SERVER/etc/sudoers.d/tejente-fleet" 2>/dev/null; then
+  [ -z "$quiet" ] || { echo "sudo: a password is required" >&2; exit 1; }
+  echo "sudo $LOGIN" >>"$SERVER/state/passwords"
+  [ ! -f "$SERVER/state/sudo_refuses" ] || { echo "$LOGIN is not in the sudoers file." >&2; exit 1; }
+fi
+AS=root exec "$@"
+STUB
+  cat >"$s/bin/su" <<'STUB'
+#!/bin/sh
+[ "$2 $3 $4" = "-s /bin/sh -c" ] || exit 2
+[ ! -f "$SERVER/state/su_fails" ] || exit 1
+LOGIN="$1" AS="$1" exec sh -c "$5"
+STUB
+  cat >"$s/bin/visudo" <<'STUB'
+#!/bin/sh
+case "$1" in
+  -cf) [ ! -f "$SERVER/state/visudo_refuses" ] || exit 1 ;;
+  -c) [ ! -f "$SERVER/state/visudo_refuses_all" ] || exit 1 ;;
+  *) exit 2 ;;
+esac
+STUB
+  cat >"$s/bin/df" <<'STUB'
+#!/bin/sh
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo "disk 100000000 1 $(cat "$SERVER/state/dfree" 2>/dev/null || echo 50000000) 1% $(cat "$SERVER/state/dmount" 2>/dev/null || echo /)"
+STUB
+  cat >"$s/bin/findmnt" <<'STUB'
+#!/bin/sh
+case "$3" in
+  FSTYPE) cat "$SERVER/state/fstype" 2>/dev/null || echo ext4 ;;
+  SOURCE) echo /dev/mapper/ubuntu--vg-ubuntu--lv ;;
+esac
+STUB
+  # the stand-ins of LVM: nothing here ever reaches a device
+  cat >"$s/bin/lvs" <<'STUB'
+#!/bin/sh
+echo "lvs $*" >>"$SERVER/state/lvm"
+[ ! -f "$SERVER/state/no_lvm" ] || exit 5
+echo "  ubuntu-vg"
+STUB
+  cat >"$s/bin/vgs" <<'STUB'
+#!/bin/sh
+echo "vgs $*" >>"$SERVER/state/lvm"
+echo "  $(cat "$SERVER/state/vgfree" 2>/dev/null || echo 0).00"
+STUB
+  cat >"$s/bin/lvextend" <<'STUB'
+#!/bin/sh
+echo "lvextend $*" >>"$SERVER/state/lvm"
+echo "$(($(cat "$SERVER/state/dfree") + $(cat "$SERVER/state/vgfree")))" >"$SERVER/state/dfree"
+echo 0 >"$SERVER/state/vgfree"
+STUB
+  cat >"$s/bin/systemctl" <<'STUB'
+#!/bin/sh
+echo "systemctl $*" >>"$SERVER/state/calls"
+case "$*" in "reload ssh") cp "$SERVER/etc/ssh/ssh_host_ed25519_key.pub" "$SERVER/state/hostkey.pub" ;; esac
+STUB
+  chmod +x "$s/bin/sudo" "$s/bin/su" "$s/bin/visudo" "$s/bin/df" "$s/bin/findmnt" "$s/bin/lvs" "$s/bin/vgs" \
+    "$s/bin/lvextend" "$s/bin/systemctl"
+}
+
+# The web of a server at the other end of a tunnel: it takes the websocket from any port of localhost, or, when
+# <state>/old_web is there, only from port 80, as the releases before FL7
+cat >"$WORK/web.py" <<'WEB'
+#!/usr/bin/python3 -I
+import http.server, os, sys
+
+port, state = int(sys.argv[1]), sys.argv[2]
+
+
+class Web(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        status = 200
+        if self.path.startswith("/live/websocket"):
+            old = os.path.exists(os.path.join(state, "old_web"))
+            status = 403 if old and self.headers["Origin"] != "http://localhost" else 101
+        self.send_response(status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+try:
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Web)
+except OSError:
+    sys.exit("bind [127.0.0.1]:%d: Address already in use" % port)
+server.serve_forever()
+WEB
+chmod +x "$WORK/web.py"
+echo "$WORK/web.py" >"$HOSTS/web"

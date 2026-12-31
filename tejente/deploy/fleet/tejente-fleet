@@ -72,6 +72,8 @@ BILLING="" APP_STOPPED_THERE="" STILL_THERE=""
 IDENTITY="" PARTIAL="" RESTORING_INSTANCE="" UNUSABLE="" COPIED_STATES="" CLOUD_RECORD=""
 # of a destroy: whether it began to remove, what its plan removes, and what it found that may stay
 REMOVING="" removes_droplet="" droplet_id="" UNKNOWN="" DOUBTS=""
+# of prepare: the key of this computer and the line that gives it access; of open: the tunnel
+MY_KEY="" MY_LINE="" FORCED_KEY="" SSH_SESSION="" SSH_TTY="" SSH_FORWARD="" TUNNEL_PID=""
 START="$(pwd)"
 # where this command is, for the files of the release that travel with it
 case "$0" in */*) SELF_DIRECTORY="$(cd -- "${0%/*}" && pwd)" ;; *) SELF_DIRECTORY="$START" ;; esac
@@ -111,6 +113,7 @@ cleanup() {
   trap '' INT TERM HUP QUIT PIPE
   set +e
   [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
+  [ -z "$TUNNEL_PID" ] || kill "$TUNNEL_PID" 2>/dev/null
   [ -z "$REMOVING" ] || [ "$status" -eq 0 ] || after_removal
   # Tejente was stopped for a last backup and its server was not removed: it is started again
   [ -z "$APP_STOPPED_THERE" ] || start_again
@@ -1912,25 +1915,57 @@ server_of() {
   cat "$4" >"$SERVER_KEYS" 2>/dev/null || die "the host key of $1 is not kept: $4"
 }
 
-# ssh_to [<command>]: with no command, a session
+# ssh_to [<command>]: with no command, a session. The key is that of TEJENTE_FLEET_SSH_IDENTITY, else the one
+# this computer remembers for that server, else those of the user. In the session of `prepare` (SSH_SESSION) a
+# password is taken too, which ssh asks for itself
 ssh_to() {
   # quoted for ssh, which splits the value and expands %
-  s_known="" s_left="$SERVER_KEYS"
-  while :; do
-    case "$s_left" in *%*) s_known="$s_known${s_left%%\%*}%%" s_left="${s_left#*%}" ;; *) break ;; esac
-  done
-  s_known="$s_known$s_left"
-  if [ -n "${TEJENTE_FLEET_SSH_IDENTITY:-}" ]; then
-    set -- -i "$TEJENTE_FLEET_SSH_IDENTITY" -o IdentitiesOnly=yes -p "$SERVER_PORT" -l "$SERVER_USER" \
-      -- "$SERVER_HOST" "$@"
-  else
-    set -- -p "$SERVER_PORT" -l "$SERVER_USER" -- "$SERVER_HOST" "$@"
+  percent "$SERVER_KEYS"
+  s_known="$PERCENT"
+  s_identity="${TEJENTE_FLEET_SSH_IDENTITY:-}"
+  if [ -z "$s_identity" ] && [ -z "$SSH_SESSION" ]; then
+    s_identity="$FORCED_KEY"
+    [ -n "$s_identity" ] || remembered_key
+    [ -z "$s_identity" ] || { percent "$s_identity" && s_identity="$PERCENT"; }
   fi
+  set -- -p "$SERVER_PORT" -l "$SERVER_USER" -- "$SERVER_HOST" "$@"
+  [ -z "$s_identity" ] || set -- -i "$s_identity" -o IdentitiesOnly=yes "$@"
+  [ -z "$SSH_TTY" ] || set -- "$SSH_TTY" "$@"
+  [ -z "$SSH_FORWARD" ] || set -- -N -o ExitOnForwardFailure=yes -L "$SSH_FORWARD" "$@"
+  s_auth=publickey
+  [ -z "$SSH_SESSION" ] || s_auth=publickey,keyboard-interactive,password
   # under `limited`, ssh takes the place of its shell, so that ending it ends the connection
   ${SSH_EXEC:-} ssh -F /dev/null -o "UserKnownHostsFile=\"$s_known\"" -o GlobalKnownHostsFile=/dev/null \
     -o StrictHostKeyChecking=yes -o "HostKeyAlias=tejente-fleet-$SERVER_NAME" -o CheckHostIP=no \
-    -o UpdateHostKeys=no -o ForwardAgent=no -o PreferredAuthentications=publickey \
+    -o UpdateHostKeys=no -o ForwardAgent=no -o "PreferredAuthentications=$s_auth" \
     -o "BatchMode=${BATCH:-no}" -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$@"
+}
+percent() { # <value>: sets PERCENT, with every % doubled
+  PERCENT="" p_left="$1"
+  while :; do
+    case "$p_left" in *%*) PERCENT="$PERCENT${p_left%%\%*}%%" p_left="${p_left#*%}" ;; *) break ;; esac
+  done
+  PERCENT="$PERCENT$p_left"
+}
+
+# Which key a server takes is a matter of this computer and not of the folder, which is shared: it is kept with
+# the key that `prepare` makes, under the user and address of the server
+key_directory() { # sets KEY_DIR
+  user_directory "${XDG_CONFIG_HOME:-}" .config
+  KEY_DIR="$DIRECTORY/tejente-fleet/ssh"
+}
+remembered_at() { # sets REMEMBERED, the file that names the key of SERVER_USER at SERVER_HOST
+  key_directory
+  REMEMBERED="$KEY_DIR/servers/$SERVER_USER@${SERVER_HOST}_$SERVER_PORT"
+}
+# sets s_identity to the key kept for the server, when there is one and it is still there
+remembered_key() {
+  s_identity=""
+  [ -n "${HOME:-}${XDG_CONFIG_HOME:-}" ] || return 0
+  remembered_at
+  [ -f "$REMEMBERED" ] || return 0
+  IFS= read -r s_identity <"$REMEMBERED" || true
+  [ -f "$s_identity" ] || s_identity=""
 }
 
 # limited <seconds> <command...>: ends it when it takes longer. Nor GNU `timeout` nor anything macOS lacks
@@ -1993,7 +2028,7 @@ set_line() {
 # shellcheck disable=SC2016  # the text of a script of the server
 script_start() { # <phase>
   printf '%s\n' "# phase: $1" 'set -eu' 'main() {' 'H="${TEJENTE_HOME:-/opt/tejente}"' \
-    'B="${TEJENTE_BIN_DIR:-/usr/local/bin}"' 'M="${TEJENTE_ETC:-/etc}/tejente-fleet-instance"'
+    'B="${TEJENTE_BIN_DIR:-/usr/local/bin}"' 'E="${TEJENTE_ETC:-/etc}"' 'M="$E/tejente-fleet-instance"'
 }
 script_end() { printf '%s\n' '}' '{ main </dev/null; exit $?; }'; }
 
@@ -2001,6 +2036,16 @@ script_end() { printf '%s\n' '}' '{ main </dev/null; exit $?; }'; }
 # return ends the line, and the rest shows as `?`. What is parsed of it has a limit of size.
 ANSWER_LIMIT=65536
 plain() { LC_ALL=C tr '\015\000-\010\013\014\016-\037\177' '\012?'; }
+# as `plain`, for a session with a terminal: each piece goes on as it arrives, so that a question with no end of
+# line, as that of sudo, shows. The returns stay, which the terminal needs while ssh holds it
+relay() {
+  while :; do
+    y_piece="$(dd bs=4096 count=1 2>/dev/null | LC_ALL=C tr '\000-\010\013\014\016-\037\177' '?'; echo .)"
+    y_piece="${y_piece%.}"
+    [ -n "$y_piece" ] || break
+    printf '%s' "$y_piece"
+  done
+}
 command_of() { # <root|user>: sets REMOTE_COMMAND
   REMOTE_COMMAND="sh -s"
   { [ "$1" = user ] || [ "$SERVER_USER" = root ]; } || REMOTE_COMMAND="sudo -n sh -s"
@@ -2071,14 +2116,21 @@ preflight_script() {
 # look_at_server: stops before anything changes; sets ENV_THERE. `new` is an instance the folder does not have yet
 look_at_server() { # [new]
   claim
-  found="$(remote user preflight_script </dev/null)" || server_failed "looking at the server"
+  if ! found="$(remote user preflight_script </dev/null)"; then
+    { cannot_enter && offer_prepare "the key of this computer does not enter it" &&
+      found="$(remote user preflight_script </dev/null)"; } || server_failed "looking at the server"
+  fi
   said "$found" end
   [ "$SAID" = yes ] || server_failed "looking at the server"
   said "$found" uid
   if [ "$SAID" != 0 ]; then
     said "$found" sudo
+    if [ "$SAID" != yes ] && offer_prepare "the user $SERVER_USER has no sudo without a password"; then
+      found="$(remote user preflight_script </dev/null)" || server_failed "looking at the server"
+      said "$found" sudo
+    fi
     [ "$SAID" = yes ] || die "$SERVER_NAME: the user $SERVER_USER is not root and has no sudo without a password.
-Give root, or allow it: '$SERVER_USER ALL=(ALL) NOPASSWD:ALL' with visudo$(kept ". Nothing was changed")"
+'tejente-fleet prepare $SERVER_USER@$ADDRESS' allows it, or give root$(kept ". Nothing was changed")"
   fi
   missing="$(printf '%s\n' "$found" | sed -n 's/^missing=//p' | tr '\n' ' ' | tr -d '\001-\037\177')"
   [ -z "$missing" ] ||
@@ -3526,6 +3578,739 @@ is left in the panel of DigitalOcean goes on costing money."
   BILLING=""
 }
 
+# ── A server of one's own: prepare ──────────────────────────────────────────────────────────────
+
+# What install.sh asks of a machine, in KB
+MEMORY_MINIMUM_KB=1800000
+DISK_MINIMUM_KB=10485760
+
+# the name goes into a file of sudoers and into commands. It starts with a small letter or `_`: a name in
+# capitals is an alias of sudoers, and `ALL` would be everybody
+prepare_user_problem() {
+  case "$1" in [a-z_]*) ;; *) say "a user starts with a small letter or _" && return 0 ;; esac
+  case "$1" in *[!a-z0-9_.-]*) say "a user has small letters, digits, dots, hyphens and _" && return 0 ;; esac
+  [ "${#1}" -le 32 ] || say "a user has 32 characters at most"
+}
+key_of() { awk 'NR == 1 { print $2 " " $3 }' "$1" 2>/dev/null || true; } # <a known_hosts file>
+host_and_port() { # <address>: sets AT, the same for every way to write one
+  split_address "$1"
+  AT="$(printf '%s %s' "$ADDRESS_HOST" "$ADDRESS_PORT" | tr '[:upper:]' '[:lower:]')"
+}
+public_line() { # sets MY_LINE, the line of authorized_keys of MY_KEY
+  p_line=""
+  if [ -f "$MY_KEY.pub" ]; then
+    IFS= read -r p_line <"$MY_KEY.pub" || true
+  else
+    p_line="$(ssh-keygen -y -f "$MY_KEY")" || die "cannot read the public half of $MY_KEY"
+  fi
+  p_rest="${p_line#* }"
+  p_line="${p_line%% *} ${p_rest%% *}"
+  [ -z "$(ssh_key_problem "$p_line")" ] || die "$MY_KEY.pub does not hold a public key of SSH"
+  MY_LINE="$p_line tejente-fleet"
+}
+# the key of this computer: the one of TEJENTE_FLEET_SSH_IDENTITY, or one made once, outside the folder
+own_key() { # sets MY_KEY and MY_LINE
+  if [ -n "${TEJENTE_FLEET_SSH_IDENTITY:-}" ]; then
+    MY_KEY="$TEJENTE_FLEET_SSH_IDENTITY"
+    case "$MY_KEY" in /*) ;; *) MY_KEY="$(pwd)/$MY_KEY" ;; esac
+    [ -f "$MY_KEY" ] || die "there is no key $MY_KEY (TEJENTE_FLEET_SSH_IDENTITY)"
+  else
+    key_directory
+    private_directory "$KEY_DIR"
+    MY_KEY="$KEY_DIR/id_ed25519"
+    if [ ! -f "$MY_KEY" ]; then
+      ssh-keygen -q -t ed25519 -N '' -C tejente-fleet -f "$MY_KEY" </dev/null >/dev/null ||
+        die "could not make a key of SSH"
+      say "A key of SSH for this computer was made: $MY_KEY"
+    fi
+  fi
+  public_line
+}
+remember_key() {
+  remembered_at
+  private_directory "${REMEMBERED%/*}"
+  printf '%s\n' "$MY_KEY" | new_file "$REMEMBERED"
+  mv -f "$REMEMBERED.new" "$REMEMBERED"
+}
+
+# shellcheck disable=SC2016  # the text of a script of the server
+prepare_probe_script() {
+  script_start prepare-probe
+  printf '%s\n' 'echo "uid=$(id -u)"' '[ "$(id -u)" = 0 ] || ! sudo -n true 2>/dev/null || echo sudo=yes' 'echo end=yes'
+  script_end
+}
+# whether the key enters with no password, and may do as root: sets ENTERS and CAN_SUDO
+probe_key() {
+  ENTERS="" CAN_SUDO=""
+  p_batch="$BATCH"
+  BATCH=yes
+  if found="$(remote user prepare_probe_script </dev/null 2>/dev/null)"; then
+    said "$found" end
+    [ "$SAID" != yes ] || ENTERS=yes
+    said "$found" uid
+    [ "$SAID" != 0 ] || CAN_SUDO=yes
+    said "$found" sudo
+    [ "$SAID" != yes ] || CAN_SUDO=yes
+  fi
+  BATCH="$p_batch"
+}
+
+# What runs in the session where passwords are typed: the key, and for a user that is not root its permission of
+# sudo. It goes as the command of ssh, so that the terminal is free for ssh and sudo. It holds no secret
+# shellcheck disable=SC2016  # the text of a script of the server
+sudo_rule_script() { # runs as root, with the user as $1
+  cat <<'SCRIPT'
+set -eu
+umask 077
+user="$1"
+E="${TEJENTE_ETC:-/etc}"
+f="$E/sudoers.d/tejente-fleet"
+mark="# written by tejente-fleet prepare"
+rule="$user ALL=(ALL) NOPASSWD: ALL"
+if [ -h "$f" ] || { [ -e "$f" ] && [ "$(head -n 1 "$f")" != "$mark" ]; }; then
+  echo "$f is not one that tejente-fleet wrote: it is left as it is"
+  exit 6
+fi
+new="$(mktemp "$E/sudoers.d/.tejente-fleet.XXXXXX")"
+old=""
+trap 'rm -f "$new" ${old:+"$old"}' EXIT
+trap 'exit 1' HUP INT TERM
+{
+  if [ -f "$f" ]; then grep -vxF -- "$rule" "$f"; else echo "$mark"; fi
+  echo "$rule"
+} >"$new"
+chmod 440 "$new"
+visudo -cf "$new" >/dev/null 2>&1 || { echo "visudo refuses the new file: nothing was put in place"; exit 7; }
+if [ -f "$f" ]; then
+  old="$(mktemp "$E/sudoers.d/.tejente-fleet.XXXXXX")"
+  cp -p "$f" "$old"
+fi
+mv -f "$new" "$f"
+# proved while root is still here: all of sudo reads well, and the user needs no password
+if ! { visudo -c >/dev/null 2>&1 && su "$user" -s /bin/sh -c "sudo -k -n true" >/dev/null 2>&1; }; then
+  if [ -n "$old" ]; then mv -f "$old" "$f"; else rm -f "$f"; fi
+  echo "with $f, sudo did not work for $user with no password: it was taken back, and sudo is as before"
+  exit 8
+fi
+SCRIPT
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+access_script() {
+  printf '%s\n' '# phase: access' 'set -eu' 'umask 077'
+  set_line user "$SERVER_USER"
+  set_line line "$MY_LINE"
+  set_line rule_script "$(sudo_rule_script)"
+  cat <<'SCRIPT'
+[ "$(id -un)" = "$user" ] || { echo "the session is of $(id -un), not of $user: nothing was written"; exit 3; }
+d="$HOME/.ssh"
+f="$d/authorized_keys"
+if [ -h "$d" ] || [ -h "$f" ]; then
+  echo "$d or its authorized_keys is a symbolic link: nothing was written. Add this line by hand:"
+  echo "$line"
+  exit 4
+fi
+[ -d "$d" ] || mkdir "$d"
+blob="${line#* }"
+blob="${blob%% *}"
+if ! { [ -f "$f" ] && grep -v '^[[:space:]]*#' "$f" | grep -qF -- "$blob"; }; then
+  [ ! -s "$f" ] || [ -z "$(tail -c 1 "$f")" ] || echo >>"$f"
+  printf '%s\n' "$line" >>"$f"
+fi
+# what sshd asks of them
+chmod go-w "$d" "$f"
+[ "$(id -u)" != 0 ] || exit 0
+command -v sudo >/dev/null 2>&1 || {
+  echo "sudo is not installed on this server: as root, 'apt-get install sudo' and 'adduser $user sudo'"
+  exit 5
+}
+! sudo -k -n true 2>/dev/null || exit 0
+echo "sudo on the server now asks for the password of $user:"
+sudo sh -c "$rule_script" sh "$user"
+SCRIPT
+}
+# with a terminal the session has one too, which sudo asks on. ssh asks for its password itself
+session_ssh() { # <command>
+  BATCH=no
+  if [ -t 0 ]; then
+    SSH_TTY=-t
+    ssh_to "$1"
+  else
+    ssh_to "$1" </dev/null
+  fi
+}
+access_session() {
+  squote "$(access_script)"
+  a_command="sh -c $QUOTED"
+  scratch
+  SSH_SESSION=yes
+  { a_status="$(
+    {
+      {
+        a_code=0
+        session_ssh "$a_command" 3>&- 5>&- 2>&1 || a_code=$?
+        echo "$a_code" >&3
+      } | relay >&5
+    } 3>&1
+  )"; } 5>&1
+  SSH_SESSION=""
+  return "${a_status:-1}"
+}
+# gets the key of this computer into the server whose host key is confirmed, and remembers it
+prepare_access() {
+  own_key
+  FORCED_KEY="$MY_KEY"
+  probe_key
+  if [ -n "$ENTERS" ] && [ -n "$CAN_SUDO" ]; then
+    say "The key of this computer already enters $SERVER_USER@$SERVER_HOST and may do as root."
+    remember_key
+    return 0
+  fi
+  say "
+To manage $SERVER_HOST, tejente-fleet adds the key of this computer to ~/.ssh/authorized_keys of $SERVER_USER."
+  [ "$SERVER_USER" = root ] || say "When $SERVER_USER needs a password for sudo, it also lets that user run any command as root with NO
+password, in /etc/sudoers.d/tejente-fleet: whoever has the key of this computer then has the server.
+'tejente-fleet prepare --undo' takes both away."
+  say "ssh and sudo ask for the passwords of the server themselves: tejente-fleet does not see them."
+  ask "Go on? (y/N)"
+  case "$REPLY" in y | Y | yes) ;; *) die "nothing was sent to the server, and nothing was changed" ;; esac
+  access_session || die "$SERVER_HOST: that did not end, and what it says is above. Run prepare again once it is
+put right: it changes only what is missing"
+  probe_key
+  [ -n "$ENTERS" ] || die "$SERVER_HOST: the key of this computer was written and does not enter. The passwords of the server
+work as before: log in with them, and look at ~/.ssh/authorized_keys of $SERVER_USER, the modes of its home and
+PubkeyAuthentication in the settings of sshd"
+  [ -n "$CAN_SUDO" ] || die "$SERVER_HOST: $SERVER_USER still needs a password for sudo. To go back, on the server:
+sudo rm /etc/sudoers.d/tejente-fleet"
+  remember_key
+}
+
+# shellcheck disable=SC2016  # the text of a script of the server
+# Looks at what install.sh needs and changes nothing
+prepare_check_script() {
+  script_start prepare-check
+  printf '%s\n' \
+    'P="${TEJENTE_PROC:-/proc}"' \
+    'echo "os=$( (. "$E/os-release" && echo "$ID") 2>/dev/null)"' \
+    'echo "arch=$(uname -m)"' \
+    'echo "mem=$(awk '\''$1 == "MemTotal:" { print $2 }'\'' "$P/meminfo")"' \
+    'for d in /var/lib/docker /var /; do [ -d "$d" ] && break; done' \
+    'free="$(df -Pk "$d" | awk '\''NR == 2 { print $4 }'\'')"' \
+    'mount="$(df -Pk "$d" | awk '\''NR == 2 { print $6 }'\'')"' \
+    'echo "free=$free"' 'echo "mount=$mount"' \
+    "if [ \"\${free:-0}\" -lt $DISK_MINIMUM_KB ] && [ \"\$mount\" = / ]; then" \
+    '  case "$(findmnt -n -o FSTYPE / 2>/dev/null)" in' \
+    '    ext4 | xfs)' \
+    '      dev="$(findmnt -n -o SOURCE /)"' \
+    '      vg="$(lvs --noheadings -o vg_name "$dev" 2>/dev/null | tr -d " ")"' \
+    '      [ -z "$vg" ] || { echo "vg=$vg"; echo "vgfree=$(vgs --noheadings --units k --nosuffix -o vg_free "$vg" 2>/dev/null | tr -d " " | cut -d. -f1)"; }' \
+    '      ;;' \
+    '  esac' \
+    'fi' \
+    'taken() { for t in "$P/net/$1" "$P/net/${1}6"; do [ -r "$t" ] || continue' \
+    '  awk -v port=":$2" -v state="$3" '\''$4 == state && substr($2, length($2) - 4) == port { f = 1 } END { exit !f }'\'' "$t" && return 0' \
+    '  done; return 1; }' \
+    '! taken tcp 0050 0A || echo "port=80/tcp"' \
+    '! taken tcp 01BB 0A || echo "port=443/tcp"' \
+    '! taken udp 01BB 07 || echo "port=443/udp"' \
+    '! command -v systemctl >/dev/null 2>&1 || [ ! -d "${TEJENTE_RUN:-/run}/systemd/system" ] || echo systemd=yes' \
+    'command -v unzip >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || echo unzip=missing' \
+    '[ ! -f "$M" ] || echo "owner=$(head -n 1 "$M")"' \
+    '{ [ ! -e "$H/.env" ] && [ ! -e "$H/docker-compose.yml" ] && [ ! -e "$B/tejente" ]; } || echo installed=yes' \
+    'echo end=yes'
+  script_end
+}
+look_over() { # sets P_*
+  found="$(remote root prepare_check_script </dev/null)" || die "$SERVER_HOST: could not look at the server"
+  said "$found" end
+  [ "$SAID" = yes ] || die "$SERVER_HOST: could not look at the server"
+  for l_name in os arch mem free mount vg vgfree systemd unzip owner installed; do
+    said "$found" "$l_name"
+    case "$l_name" in
+      os) P_OS="$SAID" ;; arch) P_ARCH="$SAID" ;; mem) P_MEM="$SAID" ;; free) P_FREE="$SAID" ;;
+      mount) P_MOUNT="$SAID" ;; vg) P_VG="$SAID" ;; vgfree) P_VGFREE="$SAID" ;; systemd) P_SYSTEMD="$SAID" ;;
+      unzip) P_UNZIP="$SAID" ;; owner) P_OWNER="$SAID" ;; installed) P_INSTALLED="$SAID" ;;
+    esac
+  done
+  P_PORTS="$(printf '%s\n' "$found" | sed -n 's/^port=//p' | tr '\n' ' ' | tr -d '\001-\037\177')"
+  for l_name in "$P_MEM" "$P_FREE" "$P_VGFREE"; do
+    case "$l_name" in *[!0-9]*) die "$SERVER_HOST: the server does not say what it has as it should" ;; esac
+  done
+}
+
+# Sets COPY_OF: the instance of the folder whose host key this server shows, when it is not its own server, as
+# happens with a cloned machine. Archived instances too
+copied_server() {
+  COPY_OF="" COPY_AT="" COPY_LIVE=""
+  c_key="$(key_of "$SERVER_KEYS")"
+  host_and_port "$ADDRESS"
+  c_here="$AT"
+  for c_file in instances/*/known_hosts archived/*/known_hosts; do
+    { [ -f "$c_file" ] && [ -n "$c_key" ] && [ "$(key_of "$c_file")" = "$c_key" ]; } || continue
+    c_dir="${c_file%/known_hosts}"
+    c_name="${c_dir##*/}"
+    { valid_name "$c_name" && [ -f "$c_dir/instance.json" ]; } || continue
+    c_address="$(jq -r '.address // ""' "$c_dir/instance.json" 2>/dev/null)" || c_address=""
+    [ -z "$(address_problem "$c_address")" ] || continue
+    host_and_port "$c_address"
+    if [ "$AT" = "$c_here" ]; then
+      # its own server: it runs what it claims, or it was not installed yet
+      if [ -n "$P_INSTALLED" ] && [ "$P_OWNER" = "fleet=$FLEET_ID instance=$c_name" ]; then
+        COPY_OF=""
+        return 0
+      fi
+      c_step="$(jq -r '.step // ""' "$c_dir/instance.json" 2>/dev/null)" || c_step=""
+      case "${c_dir%/*}:$c_step" in instances: | instances:server | instances:host | instances:domain)
+        COPY_OF=""
+        return 0
+        ;;
+      esac
+    fi
+    COPY_OF="$c_name" COPY_AT="$c_address"
+    [ "${c_dir%/*}" != instances ] || [ "$P_OWNER" != "fleet=$FLEET_ID instance=$c_name" ] || COPY_LIVE=yes
+  done
+}
+# New host keys, made and read over the session that the old key proves. The reload leaves this session open
+# shellcheck disable=SC2016  # the text of a script of the server
+hostkeys_script() {
+  script_start hostkeys
+  printf '%s\n' \
+    'd="$E/ssh"' \
+    'tmp="$(mktemp -d "$d/.tejente-fleet.XXXXXX")"' \
+    'trap '\''rm -rf "${tmp:?}"'\'' EXIT' \
+    'for type in ed25519 ecdsa rsa; do' \
+    '  [ ! -f "$d/ssh_host_${type}_key" ] || ssh-keygen -q -t "$type" -N "" -C "" -f "$tmp/ssh_host_${type}_key"' \
+    'done' \
+    'for new in "$tmp"/ssh_host_*; do mv -f "$new" "$d/"; done' \
+    'for pub in "$d"/ssh_host_*_key.pub; do echo "hostkey=$(cut -d" " -f1,2 "$pub")"; done' \
+    'if command -v systemctl >/dev/null 2>&1 && [ -d "${TEJENTE_RUN:-/run}/systemd/system" ]; then' \
+    '  systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || systemctl try-restart ssh' \
+    'else' \
+    '  kill -HUP "$(cat "${TEJENTE_RUN:-/run}/sshd.pid")"' \
+    'fi' \
+    'echo end=yes'
+  script_end
+}
+new_host_keys() {
+  say "
+The host key of $SERVER_HOST is the one the folder keeps for $COPY_OF, at $COPY_AT: this server is a copy (clone)
+of that one. Two servers with one key cannot be told apart, and 'create --from-backup' would take the old one as
+alive."
+  [ -z "$COPY_LIVE" ] || say "If $SERVER_HOST is that very server under another name, answer no: $COPY_OF would no longer be reached."
+  ask "Make new host keys on $SERVER_HOST? (y/N)"
+  case "$REPLY" in
+    y | Y | yes) ;;
+    *)
+      warn "$SERVER_HOST keeps the host key of $COPY_OF"
+      return 0
+      ;;
+  esac
+  found="$(remote root hostkeys_script </dev/null)" || die "$SERVER_HOST: the new host keys could not be made. Run
+prepare again: it shows the key the server has then"
+  n_keys="$(printf '%s\n' "$found" | sed -n 's/^hostkey=//p' | tr -d '\001-\037\177')"
+  n_key=""
+  for n_type in ssh-ed25519 ecdsa-sha2- ssh-rsa; do
+    n_key="$(printf '%s\n' "$n_keys" | awk -v type="$n_type" 'index($1, type) == 1 { print $1 " " $2; exit }')"
+    [ -z "$n_key" ] || break
+  done
+  { [ -n "$n_key" ] && [ -z "$(ssh_key_problem "$n_key")" ]; } ||
+    die "$SERVER_HOST: the server did not say its new host key: run prepare again, which shows the one it has"
+  printf 'tejente-fleet-%s %s\n' "$SERVER_NAME" "$n_key" >"$SERVER_KEYS"
+  say "The new host key of the server:"
+  ssh-keygen -l -f "$SERVER_KEYS" | awk '{ print "  " $2 "  " $NF }' || die "that is not a host key"
+  probe_key
+  [ -n "$ENTERS" ] || die "$SERVER_HOST does not answer with its new host key yet: restart it, and run prepare again"
+}
+
+gigabytes() { printf '%s' "$1" | awk '{ printf "%.1f", $1 / 1048576 }'; }
+problem() { PROBLEMS="$PROBLEMS${PROBLEMS:+$NEWLINE}  - $1"; }
+# shellcheck disable=SC2016  # the text of a script of the server
+grow_script() {
+  script_start prepare-grow
+  printf '%s\n' \
+    'case "$(findmnt -n -o FSTYPE /)" in ext4 | xfs) ;; *) echo "/ is not ext4 nor xfs" >&2; exit 3 ;; esac' \
+    'lvextend -r -l +100%FREE "$(findmnt -n -o SOURCE /)" </dev/null >&2' \
+    'echo end=yes'
+  script_end
+}
+# only the free space of the volume group of /, and only after a yes: anything else is only said
+grow_disk() {
+  [ "${P_FREE:-0}" -lt "$DISK_MINIMUM_KB" ] || return 0
+  g_short="only $(gigabytes "${P_FREE:-0}") GB of disk are free, and Tejente needs 10 GB"
+  if [ "$P_MOUNT" != / ] || [ -z "$P_VG" ]; then
+    problem "$g_short. It can be grown here only when its data is on / and / is ext4 or xfs on LVM: make room by hand"
+    return 0
+  fi
+  if [ "${P_VGFREE:-0}" -eq 0 ]; then
+    problem "$g_short, and the volume group $P_VG of / has no space left to give it"
+    return 0
+  fi
+  say "
+$SERVER_HOST has $(gigabytes "$P_FREE") GB of disk free, and the volume group $P_VG of / has $(gigabytes "$P_VGFREE") GB
+that no volume uses. / can be grown by all of it; it cannot easily be undone."
+  ask "Grow it? (y/N)"
+  case "$REPLY" in
+    y | Y | yes) ;;
+    *)
+      problem "$g_short"
+      return 0
+      ;;
+  esac
+  remote_shown root grow_script </dev/null || die "$SERVER_HOST: the disk could not be grown: what it says is above"
+  look_over
+  if [ "${P_FREE:-0}" -lt "$DISK_MINIMUM_KB" ]; then
+    problem "after growing, only $(gigabytes "${P_FREE:-0}") GB of disk are free, and Tejente needs 10 GB"
+  else
+    say "Grown: $(gigabytes "$P_FREE") GB are free."
+  fi
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+unzip_script() {
+  script_start prepare-unzip
+  printf '%s\n' \
+    'export DEBIAN_FRONTEND=noninteractive' \
+    'apt-get install -y -qq unzip </dev/null >/dev/null 2>&1 || { apt-get update -qq </dev/null >/dev/null && apt-get install -y -qq unzip </dev/null >/dev/null; }'
+  script_end
+}
+# what install.sh needs of the server, over the key; stops when something is missing
+check_server_there() {
+  PROBLEMS=""
+  look_over
+  copied_server
+  [ -z "$COPY_OF" ] || new_host_keys
+  case "$P_OS" in debian | ubuntu) ;; *) problem "it is not Debian nor Ubuntu (${P_OS:-unknown})" ;; esac
+  case "$P_ARCH" in x86_64 | amd64 | aarch64 | arm64) ;; *) problem "there is no image for its architecture, ${P_ARCH:-unknown}" ;; esac
+  claim_of_folder=""
+  case "$P_OWNER" in "fleet=$FLEET_ID instance="*) claim_of_folder="${P_OWNER##*instance=}" ;; esac
+  if [ -n "$P_INSTALLED" ]; then
+    # the minimums are of a new installation
+    { valid_name "$claim_of_folder" && [ -f "instances/$claim_of_folder/instance.json" ]; } ||
+      problem "Tejente is already installed there, and is not an instance of this folder"
+  else
+    [ "${P_MEM:-0}" -ge "$MEMORY_MINIMUM_KB" ] || problem "it has not enough memory: Tejente needs 2 GB or more"
+    [ -z "$P_PORTS" ] || problem "ports are taken: ${P_PORTS% } (ss -lntup says by what)"
+    [ -n "$PROBLEMS" ] || grow_disk
+    if [ -z "$PROBLEMS" ] && [ "$P_UNZIP" = missing ]; then
+      ask "It lacks unzip (or python3), which the nightly backups need. Install unzip with apt-get? (y/N)"
+      case "$REPLY" in
+        y | Y | yes)
+          remote_shown root unzip_script </dev/null || die "$SERVER_HOST: unzip could not be installed"
+          ;;
+        *) problem "it lacks unzip" ;;
+      esac
+    fi
+  fi
+  [ -z "$PROBLEMS" ] || die "$SERVER_HOST is not ready for Tejente:
+$PROBLEMS"
+  [ -n "$P_SYSTEMD" ] || warn "$SERVER_HOST does not run systemd: the nightly backups cannot be scheduled on it"
+}
+# for `create`, on a server that is not ready: offers to prepare it. False when the answer is not yes
+offer_prepare() { # <why>
+  printf '%s: %s.\nPrepare the server now, as tejente-fleet prepare does? (y/N): ' "$SERVER_HOST" "$1" >&2
+  REPLY=""
+  IFS= read -r REPLY || [ -n "$REPLY" ] || REPLY=""
+  case "${REPLY%"$CR"}" in y | Y | yes) ;; *) return 1 ;; esac
+  prepare_access
+  check_server_there
+}
+# whether the server answers, with its host key, and takes no key of this computer
+cannot_enter() {
+  c_batch="$BATCH"
+  BATCH=yes
+  c_said="$(limited 40 ssh_to true </dev/null 2>&1 | head -c 4096)" || true
+  BATCH="$c_batch"
+  case "$c_said" in *"Permission denied"*) return 0 ;; esac
+  return 1
+}
+
+# shellcheck disable=SC2016  # the text of a script of the server
+sudo_undo_script() { # runs as root, with the user as $1
+  cat <<'SCRIPT'
+set -eu
+umask 077
+E="${TEJENTE_ETC:-/etc}"
+f="$E/sudoers.d/tejente-fleet"
+mark="# written by tejente-fleet prepare"
+rule="$1 ALL=(ALL) NOPASSWD: ALL"
+[ -f "$f" ] && [ ! -h "$f" ] && [ "$(head -n 1 "$f")" = "$mark" ] && grep -qxF -- "$rule" "$f" || exit 0
+new="$(mktemp "$E/sudoers.d/.tejente-fleet.XXXXXX")"
+trap 'rm -f "$new"' EXIT
+grep -vxF -- "$rule" "$f" >"$new"
+if [ "$(cat "$new")" = "$mark" ]; then
+  rm -f "$f"
+else
+  chmod 440 "$new"
+  visudo -cf "$new" >/dev/null 2>&1 || { echo "visudo refuses $f without that line: it is left as it is" >&2; exit 7; }
+  mv -f "$new" "$f"
+fi
+echo sudoers=removed
+SCRIPT
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+undo_script() {
+  script_start prepare-undo
+  set_line user "$SERVER_USER"
+  set_line line "$MY_LINE"
+  set_line rule_script "$(sudo_undo_script)"
+  # the permission first, while the key still enters
+  printf '%s\n' \
+    'if [ "$(id -u)" != 0 ] && sudo -n true 2>/dev/null; then sudo -n sh -c "$rule_script" sh "$user"; fi' \
+    'd="$HOME/.ssh"' 'f="$d/authorized_keys"' \
+    'if [ -h "$d" ] || [ -h "$f" ]; then echo key=link' \
+    'elif [ -f "$f" ] && grep -qxF -- "$line" "$f"; then' \
+    '  new="$(mktemp "$f.XXXXXX")"' \
+    '  trap '\''rm -f "$new"'\'' EXIT' \
+    '  cp -p "$f" "$new"' \
+    '  grep -vxF -- "$line" "$f" >"$new" || [ $? = 1 ]' \
+    '  mv -f "$new" "$f"' \
+    '  echo key=removed' \
+    'fi' \
+    'echo end=yes'
+  script_end
+}
+# which instances of the folder a server serves, by its address and by its host key: sets USED_BY
+used_by() {
+  USED_BY=""
+  host_and_port "$ADDRESS"
+  u_here="$AT"
+  u_key="$(key_of "$SERVER_KEYS")"
+  for u_dir in instances/*; do
+    u_name="${u_dir#instances/}"
+    { valid_name "$u_name" && [ -f "$u_dir/instance.json" ]; } || continue
+    u_address="$(jq -r '.address // ""' "$u_dir/instance.json" 2>/dev/null)" || u_address=""
+    AT=""
+    [ -z "$u_address" ] || [ -n "$(address_problem "$u_address")" ] || host_and_port "$u_address"
+    if [ "$AT" = "$u_here" ] || { [ -n "$u_key" ] && [ "$(key_of "$u_dir/known_hosts")" = "$u_key" ]; }; then
+      USED_BY="$USED_BY $u_name"
+    fi
+  done
+}
+refuse_used_server() {
+  used_by
+  [ -z "$USED_BY" ] || die "an instance of the folder uses $SERVER_HOST:$USED_BY. Without the key and the permission,
+list, ssh, backup, config and destroy of it would stop working: 'tejente-fleet destroy' or 'forget' it first.
+Nothing was removed"
+}
+prepare_undo() {
+  # before anything is asked of the server, by its address
+  refuse_used_server
+  if [ -n "${TEJENTE_FLEET_SSH_IDENTITY:-}" ]; then
+    MY_KEY="$TEJENTE_FLEET_SSH_IDENTITY"
+    case "$MY_KEY" in /*) ;; *) MY_KEY="$(pwd)/$MY_KEY" ;; esac
+  else
+    remembered_key
+    MY_KEY="$s_identity"
+    key_directory
+    [ -n "$MY_KEY" ] || MY_KEY="$KEY_DIR/id_ed25519"
+  fi
+  [ -f "$MY_KEY" ] || die "this computer has no key that 'prepare' would have added: nothing was removed"
+  confirm_host_key "$SERVER_KEYS"
+  # and by its host key, when it is reached by another name
+  refuse_used_server
+  public_line
+  FORCED_KEY="$MY_KEY"
+  probe_key
+  [ -n "$ENTERS" ] || die "the key of this computer does not enter $SERVER_USER@$SERVER_HOST: nothing was removed"
+  found="$(remote user undo_script </dev/null)" || die "$SERVER_HOST: that did not end: what it says is above"
+  said "$found" end
+  [ "$SAID" = yes ] || die "$SERVER_HOST: that did not end"
+  said "$found" sudoers
+  [ "$SAID" != removed ] || say "The permission of $SERVER_USER in /etc/sudoers.d/tejente-fleet is removed."
+  said "$found" key
+  case "$SAID" in
+    removed) say "The key of this computer is removed from authorized_keys of $SERVER_USER." ;;
+    link) warn "authorized_keys of $SERVER_USER is a symbolic link: it was not touched. Its line is: $MY_LINE" ;;
+    *) say "authorized_keys of $SERVER_USER has no line that prepare wrote: it was left as it is." ;;
+  esac
+  remembered_at
+  rm -f "${REMEMBERED:?}"
+}
+
+command_prepare() {
+  p_undo=""
+  [ "${1:-}" != --undo ] || { p_undo=yes && shift; }
+  [ $# -eq 1 ] || die "usage: tejente-fleet prepare [--undo] [user@]host[:port]"
+  case "$1" in *@*) SSH_USER="${1%%@*}" ADDRESS="${1#*@}" ;; *) SSH_USER=root ADDRESS="$1" ;; esac
+  { [ -n "$ADDRESS" ] && [ -z "$(address_problem "$ADDRESS")" ]; } ||
+    die "it is [user@]host[:port], and '$(printf '%s' "$ADDRESS" | plain)' is not an address"
+  why="$(prepare_user_problem "$SSH_USER")"
+  [ -z "$why" ] || die "$why: nothing was done"
+  open_fleet
+  clone_mutex
+  sync_folder
+  clone_free
+  read_fleet
+  for tool in ssh-keyscan ssh-keygen awk dd; do
+    command -v "$tool" >/dev/null 2>&1 || die "this computer lacks '$tool'"
+  done
+  split_address "$ADDRESS"
+  scratch
+  SERVER_NAME="$ADDRESS_HOST" SERVER_HOST="$ADDRESS_HOST" SERVER_PORT="$ADDRESS_PORT" SERVER_USER="$SSH_USER"
+  SERVER_KEYS="$SCRATCH/known_hosts.prepare"
+  if [ -n "$p_undo" ]; then
+    prepare_undo
+    return 0
+  fi
+  confirm_host_key "$SERVER_KEYS"
+  prepare_access
+  check_server_there
+  say "
+$SERVER_HOST is ready: 'tejente-fleet create <name>', with the address $ADDRESS and the user $SSH_USER."
+}
+
+# ── open and config ─────────────────────────────────────────────────────────────────────────────
+
+# the record of an instance that is installed: sets ADDRESS, SSH_USER and DOMAIN
+installed_instance() { # <name>
+  [ -f "instances/$1/instance.json" ] || die "there is no instance $1"
+  ADDRESS="$(jq -r '.address // ""' "instances/$1/instance.json")"
+  SSH_USER="$(jq -r '.ssh_user // ""' "instances/$1/instance.json")"
+  DOMAIN="$(jq -r '.domain // ""' "instances/$1/instance.json")"
+  i_step="$(jq -r '.step // ""' "instances/$1/instance.json")"
+  [ "$i_step" != destroying ] || die "$1 is being destroyed: 'tejente-fleet destroy $1' goes on with it"
+  step_number "$i_step"
+  { [ "$STEP" -ge 3 ] && [ "$(jq -r '.restore // ""' "instances/$1/instance.json")" != pending ]; } ||
+    die "$1 is not installed yet: 'tejente-fleet create $1' goes on"
+  [ -z "$(instance_domain_problem "$DOMAIN")" ] || die "the record of $1 does not hold its domain"
+}
+# only a page that this command wrote is opened: its domain has the shape of one, and the port is ours
+open_browser() { # <address>
+  system_name
+  b_program=""
+  if [ "$OS" = darwin ]; then
+    b_program=open
+  elif command -v wslview >/dev/null 2>&1; then
+    b_program=wslview
+  elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    b_program=xdg-open
+  fi
+  { [ -n "$b_program" ] && command -v "$b_program" >/dev/null 2>&1; } || return 0
+  ("$b_program" "$1" </dev/null >/dev/null 2>&1 &)
+}
+# 0 when nothing listens there: curl says 7 when it cannot connect
+port_free() {
+  f_status=0
+  curl -q -s -o /dev/null --noproxy '*' --max-time 3 "http://127.0.0.1:$1/" || f_status=$?
+  [ "$f_status" -eq 7 ]
+}
+# a tunnel from a free port of 127.0.0.1 to the web of the server: sets TUNNEL_PID and PORT
+start_tunnel() {
+  scratch
+  PORT=4180
+  while [ "$PORT" -lt 4200 ]; do
+    if port_free "$PORT"; then
+      SSH_FORWARD="127.0.0.1:$PORT:127.0.0.1:80"
+      { SSH_EXEC="exec"; ssh_to; } </dev/null >/dev/null 2>"$SCRATCH/tunnel" &
+      TUNNEL_PID=$!
+      SSH_FORWARD=""
+      t_waited=0
+      while kill -0 "$TUNNEL_PID" 2>/dev/null && [ "$t_waited" -lt 30 ]; do
+        if ! port_free "$PORT"; then
+          # ssh ends at once when the port was taken by another meanwhile
+          sleep 1
+          kill -0 "$TUNNEL_PID" 2>/dev/null && return 0
+          break
+        fi
+        sleep 1
+        t_waited=$((t_waited + 1))
+      done
+      kill "$TUNNEL_PID" 2>/dev/null || true
+      wait "$TUNNEL_PID" 2>/dev/null || true
+      TUNNEL_PID=""
+      # another took the port meanwhile: the next one
+      case "$(head -c 4096 "$SCRATCH/tunnel")" in
+        *"Address already in use"* | *"forwarding failed"*) ;;
+        *) return 1 ;;
+      esac
+    fi
+    PORT=$((PORT + 1))
+  done
+  return 1
+}
+# what the web answers to a browser that asks for its live connection from that port: 101 when it takes it
+websocket_status() { # <port>: sets WS_STATUS
+  WS_STATUS="$(curl -q -s -o /dev/null -w '%{http_code}' --noproxy '*' --max-time 3 \
+    -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H "Host: localhost:$1" -H "Origin: http://localhost:$1" \
+    "http://127.0.0.1:$1/live/websocket?vsn=2.0.0" || true)"
+}
+command_open() {
+  one_name open "$@"
+  open_fleet
+  installed_instance "$1"
+  if [ "$DOMAIN" != localhost ]; then
+    say "$1 is at https://$DOMAIN/log-in"
+    open_browser "https://$DOMAIN/log-in"
+    return 0
+  fi
+  server_of_record "$1" || die "$1 has no server: 'tejente-fleet create $1'"
+  [ -t 0 ] || BATCH=yes
+  if ! start_tunnel; then
+    [ ! -s "$SCRATCH/tunnel" ] || head -c 4096 "$SCRATCH/tunnel" | plain >&2
+    if host_key_changed; then die "$1: $(changed_key_advice)"; fi
+    die "$1: the tunnel to its server could not be opened"
+  fi
+  # closing it is how this ends
+  trap 'exit 0' INT TERM HUP QUIT
+  websocket_status "$PORT"
+  case "$WS_STATUS" in
+    101) ;;
+    403)
+      o_key="${TEJENTE_FLEET_SSH_IDENTITY:-}"
+      [ -n "$o_key" ] || { remembered_key && o_key="$s_identity"; }
+      [ -z "$o_key" ] || o_key="-i \"$o_key\" "
+      die "the Tejente of $1 takes the web only on port 80: it is of an older release. Update it ('tejente-fleet ssh $1',
+then 'sudo tejente update'), or open it on port 80 and go to http://localhost, with
+  sudo ssh $o_key-p $SERVER_PORT -L 127.0.0.1:80:127.0.0.1:80 $SERVER_USER@$SERVER_HOST"
+      ;;
+    *) die "$1: its web does not answer through the tunnel: see 'tejente-fleet list'" ;;
+  esac
+  say "$1 is at http://localhost:$PORT/log-in while this runs. Ctrl-C closes it."
+  open_browser "http://localhost:$PORT/log-in"
+  wait "$TUNNEL_PID" || true
+  TUNNEL_PID=""
+  die "$1: the connection to its server closed"
+}
+
+# shellcheck disable=SC2016  # the text of a script of the server
+# the key goes by the input of `tejente config set`: printf is of the shell
+openrouter_script() {
+  owned_script_start openrouter
+  set_line key "$OPENROUTER"
+  printf '%s\n' \
+    'printf '\''%s\n'\'' "$key" | "$B/tejente" config set OPENROUTER_API_KEY --stdin || exit 3' \
+    '"$B/tejente" restart </dev/null || exit 4'
+  script_end
+}
+command_config() {
+  { [ $# -eq 2 ] && [ "$2" = openrouter ]; } || die "usage: tejente-fleet config <name> openrouter"
+  name="$1"
+  valid_name "$name" || die "$(name_problem "$name")"
+  open_fleet
+  clone_mutex
+  { [ -n "$GIT" ] && has_pending "$name"; } || sync_folder
+  clone_free
+  read_fleet
+  installed_instance "$name"
+  lock_instance "$name" config
+  server_of_record "$name" || die "$name has no server: 'tejente-fleet create $name'"
+  confirm_server
+  claim
+  ask_openrouter
+  say "Saving the key and restarting Tejente: its web stops for some seconds..."
+  c_status=0
+  remote_shown root openrouter_script </dev/null || c_status=$?
+  OPENROUTER=""
+  case "$c_status" in
+    0) say "$name has its new OpenRouter key, and is healthy." ;;
+    4) die "$name: the new key is saved and Tejente did not get healthy: see 'tejente-fleet ssh $name', and there
+'sudo tejente logs app'" ;;
+    *)
+      if host_key_changed; then die "$name: $(changed_key_advice)"; fi
+      die "$name: that did not end: what it says is above. 'tejente-fleet list' says how it is"
+      ;;
+  esac
+}
+
 # ── create ──────────────────────────────────────────────────────────────────────────────────────
 
 # The files of the release that travel to the servers: TEJENTE_FLEET_RELEASE, or `release/` beside this
@@ -3599,11 +4384,64 @@ instance_domain_problem() {
   esac
 }
 
+openrouter_key_problem() {
+  case "$1" in
+    '') say "it is required" ;;
+    *[!A-Za-z0-9_-]*) say "it has a space or a character that no key has: something else may have been pasted" ;;
+    sk-or-?*) ;;
+    *) say "it is not an OpenRouter key, which starts with sk-or-" ;;
+  esac
+}
+# The address that says whether a key works, and that costs nothing. Only the tests change it, to a port of
+# this computer
+openrouter_address() { # sets OR_API and OR_PROTO
+  OR_API=https://openrouter.ai OR_PROTO=https
+  case "${TEJENTE_FLEET_OPENROUTER_API:-}" in
+    '') return 0 ;;
+    http://127.0.0.1:*)
+      case "${TEJENTE_FLEET_OPENROUTER_API#http://127.0.0.1:}" in
+        '' | *[!0-9]*) ;;
+        *)
+          OR_API="$TEJENTE_FLEET_OPENROUTER_API" OR_PROTO=http
+          return 0
+          ;;
+      esac
+      ;;
+  esac
+  die "TEJENTE_FLEET_OPENROUTER_API is only for the tests, as http://127.0.0.1:<port>: nothing was changed"
+}
+# sets OR_ANSWER: ok, refused or none. The key goes to curl by its input, never as an argument
+ask_about_key() {
+  openrouter_address
+  # printf is of the shell. The shape was checked: nothing in the key is read as part of the configuration
+  a_code="$(printf 'url = "%s/api/v1/key"\nheader = "Authorization: Bearer %s"\n' "$OR_API" "$OPENROUTER" |
+    curl -q --config - --proto "=$OR_PROTO" -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20)" ||
+    a_code=000
+  case "$a_code" in
+    200) OR_ANSWER=ok ;;
+    401 | 403) OR_ANSWER=refused ;;
+    *) OR_ANSWER=none ;;
+  esac
+}
 ask_openrouter() {
-  ask_valid "OpenRouter API key of this instance (https://openrouter.ai/keys)" hidden secret_problem
-  OPENROUTER="$REPLY"
-  # what the server cannot write in its .env is refused here
-  case "$OPENROUTER" in *\\ | *\\\'*) die "that key has a backslash that .env cannot hold" ;; esac
+  while :; do
+    ask_valid "OpenRouter API key of this instance (https://openrouter.ai/keys)" hidden openrouter_key_problem
+    OPENROUTER="$REPLY"
+    ask_about_key
+    case "$OR_ANSWER" in
+      ok) return 0 ;;
+      refused)
+        [ -t 0 ] || die "OpenRouter refused that key: it is not saved$(kept ", and nothing was changed")"
+        warn "OpenRouter refused that key"
+        ;;
+      *)
+        warn "OpenRouter did not answer, so it is not known whether that key works"
+        ask "Go on with it unchecked? (y/N)"
+        case "$REPLY" in y | Y | yes) return 0 ;; esac
+        die "the key was not checked, and is not saved$(kept ": nothing was changed")"
+        ;;
+    esac
+  done
 }
 
 same_provider_warning() { # [provider of the server, when known]
@@ -4959,6 +5797,9 @@ usage() {
 tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
 
   tejente-fleet init [folder]     create or open a fleet folder, and add or change an account
+  tejente-fleet prepare [user@]host[:port]
+                                  get a server of yours ready: a key of this computer, sudo, and what Tejente
+                                  needs, asking before each change. With --undo, takes the key and sudo away
   tejente-fleet create <name>     make its server in DigitalOcean, or take one of yours, and install Tejente
                                   with its backups; run again, it goes on. With --from-backup latest|<file>, on a
                                   new server from a backup of an instance that is lost or archived
@@ -4966,6 +5807,9 @@ tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
   tejente-fleet verify <name>     download the last backup of each destination, open it and check it
   tejente-fleet destroy <name>    last backup, checked; then remove its server in DigitalOcean, or stop Tejente
                                   on yours [--without-backup]
+  tejente-fleet open <name>       open its web in the browser; on localhost, through a tunnel until Ctrl-C
+  tejente-fleet config <name> openrouter
+                                  change the OpenRouter key of an instance, checked first
   tejente-fleet list              the instances, with the version, health and last backup of each
   tejente-fleet ssh <name>        a session on its server
   tejente-fleet forget <name>     stop managing an instance; its server is not touched
@@ -4974,7 +5818,8 @@ tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
   tejente-fleet help
 
 The folder is TEJENTE_FLEET_DIR, or the current directory. The files of the release that create installs are
-in release/ beside this command, or in TEJENTE_FLEET_RELEASE. TEJENTE_FLEET_SSH_IDENTITY names a key of SSH.
+in release/ beside this command, or in TEJENTE_FLEET_RELEASE. TEJENTE_FLEET_SSH_IDENTITY names a key of SSH,
+which wins over the one that prepare made.
 HELP
   missing_tools
   [ -z "$MISSING" ] || say "
@@ -4996,6 +5841,18 @@ main() {
     list)
       need_tools
       command_list "$@"
+      ;;
+    prepare)
+      need_tools
+      command_prepare "$@"
+      ;;
+    open)
+      need_tools
+      command_open "$@"
+      ;;
+    config)
+      need_tools
+      command_config "$@"
       ;;
     create)
       need_tools
