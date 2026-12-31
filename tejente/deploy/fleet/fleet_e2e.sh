@@ -283,10 +283,10 @@ ok "no line of the pull of the images"
 env_has_mail "$RESEND_KEY" "$SENDER" || fail "the .env has not the key and the sender"
 app="$(server docker ps --quiet --filter label=com.docker.compose.project=tejente-prod \
   --filter label=com.docker.compose.service=app)"
-[ "$(server docker inspect --format '{{.RestartCount}}' "$app")" = 0 ] || fail "the application was started again"
 server docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$app" | grep -q '^RESEND_API_KEY=.' ||
   fail "the application has not the key"
-ok "the first .env has the key of Resend and the sender, and the application started once with them"
+ok "the first .env has the key of Resend and the sender, and the application runs with the key"
+FIRST_APP="$app"
 shown_host="$(sed -n 's/^  \(SHA256:[^ ]*\) .*/\1/p' <<<"$OUT")"
 real_host="$(server ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{ print $2 }')"
 [ "$shown_host" = "$real_host" ] || fail "the host key shown is not that of the server: $shown_host"
@@ -319,6 +319,9 @@ fi
 [ "$STATUS" = 0 ] && [ "$(step_of)" = "done" ] || fail "create did not end: $STATUS $(step_of)"
 [ "$(env_sum)" = "$ENV_SUM" ] || fail ".env changed"
 ok "created, installed once: the same .env byte for byte"
+[ "$(server docker ps --all --quiet --filter label=com.docker.compose.project=tejente-prod \
+  --filter label=com.docker.compose.service=app)" = "$FIRST_APP" ] || fail "the container of the application was made again"
+ok "the second run did not make the container of the application again"
 [ -z "$(server find /tmp -maxdepth 1 -name 'tejente-fleet.*')" ] || fail "files are left on the server"
 ok "nothing left in /tmp of the server"
 
