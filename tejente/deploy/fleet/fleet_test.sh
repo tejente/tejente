@@ -4509,33 +4509,32 @@ contains "  saying that it lists" "$OUT" "the credential that reads lists it"
 contains "  and what proves the other" "$OUT" "proved by the first backup"
 check "  asked with the credential that reads, and only with it" \
   "$(grep -c "key=$READ_ID " "$CLOUD/store_requests"):$(grep -c "key=$WRITE_ID" "$CLOUD/store_requests" || true)" 1:0
-n=0
-for refusal in "SignatureDoesNotMatch|wrong credentials" "InvalidAccessKeyId|wrong credentials" \
-  "AccessDenied|refuses that credential" "NoSuchBucket|there is no bucket copies" \
-  "directory not found|there is no bucket copies" "dial tcp: connection refused|no answer from https://s3.example.org" \
-  "something odd|could not be listed"; do
-  n=$((n + 1))
-  echo "api error ${refusal%|*}" >"$CLOUD/check_copies"
-  add "no$n" n ''
-  check "${refusal%|*}: without a yes it is not saved" "$STATUS:$(destinations "no$n"):$(secrets_of "no$n")" 0:0:0
-  contains "  saying ${refusal#*|}" "$OUT" "${refusal#*|}"
+# one run of init for all of them: after a no the destination is asked again. A bucket for each way of failing
+typed() { printf '%s\n' "$1" https://s3.example.org '' '' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" "$2"; }
+refusals=(SignatureDoesNotMatch InvalidAccessKeyId AccessDenied NoSuchBucket "directory not found"
+  "dial tcp: connection refused" "something odd")
+answered=""
+for i in "${!refusals[@]}"; do
+  echo "api error ${refusals[i]}" >"$CLOUD/check_b$i"
+  answered="$answered$(typed "b$i" n)
+"
 done
-add yes y ''
-check "with a yes it is saved all the same" "$STATUS:$(destinations yes):$(secrets_of yes)" 0:1:4
-rm "$CLOUD/check_copies"
-touch "$CLOUD/hang_copies"
+touch "$CLOUD/hang_silent"
 started=$SECONDS
-add silent n ''
-check "a store that never answers: the check ends by itself" \
-  "$STATUS:$(destinations silent):$([ $((SECONDS - started)) -lt 40 ] && echo bounded)" 0:0:bounded
-contains "  saying that there was no answer" "$OUT" "no answer from https://s3.example.org"
-rm "$CLOUD/hang_copies"
-# refused, then typed again
-echo "api error AccessDenied" >"$CLOUD/check_copies"
-add again n second https://s3.example.org '' '' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''
-check "after a no, the destination is asked again" "$STATUS:$(jq -r '[.backups[].bucket] | join(" ")' "$F/accounts/again.json")" \
-  0:second
-rm "$CLOUD/check_copies"
+# the last one is refused too, and saved all the same
+echo "api error AccessDenied" >"$CLOUD/check_kept"
+run c "$F" "$(printf '%s\n' no server '' "$SSH_KEY" ''; printf '%s' "$answered"; typed silent n; typed kept y; echo; echo .)" init
+check "a store that never answers: the check ends by itself" "$([ $((SECONDS - started)) -lt 60 ] && echo bounded)" bounded
+check "without a yes a destination that failed is not saved, and with one it is" \
+  "$STATUS:$(jq -r '[.backups[].bucket] | join(" ")' "$F/accounts/no.json"):$(secrets_of no)" 0:kept:4
+said() { grep -o -- "$1" <<<"$OUT" | wc -l | tr -d ' '; }
+check "  wrong credentials are said so" "$(said 'destination 1: wrong credentials')" 2
+check "  a credential that is refused too" "$(said 'refuses that credential')" 2
+check "  a bucket that is not there" "$(said 'there is no bucket b3 '):$(said 'there is no bucket b4 ')" 1:1
+check "  no answer, of a port that is closed and of a store that says nothing" \
+  "$(said 'no answer from https://s3.example.org')" 2
+check "  and anything else" "$(said 'could not be listed')" 1
+rm "$CLOUD"/check_b* "$CLOUD/check_kept" "$CLOUD/hang_silent"
 # a computer that cannot get rclone: said, and saved as before
 mv "$CLOUD_CACHE/tejente-fleet/bin/rclone-$(pin_of RCLONE_VERSION)-$HOST_OS-$HOST_ARCH" "$WORK/rclone.kept"
 add offline ''
