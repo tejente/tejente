@@ -95,7 +95,7 @@ deploy/tejente_test.sh
 deploy/fleet/fleet_e2e.sh
 ```
 
-- By hand, with Ricardo: `config <name> resend` on the droplet.
+- By hand, with Ricardo: `config <name> resend` on the droplet. **Not done**: Ricardo chose to skip it on 2026-12-31. Mail was never tried with the real Resend.
 
 Results (2026-12-31, after fix round 1):
 
@@ -107,7 +107,8 @@ Results (2026-12-31, after fix round 1):
 - After the last fix (the undo with the connection lost): part `mail` 137 ok in dash and in bash, shellcheck exit 0; the whole `fleet_test.sh`: dash 1631 ok, bash 1631 ok, 0 FAIL. The end to end was not repeated.
 - `member_tool_test.exs`: 11 passed, before fix round 1.
 - `deploy/tejente_test.sh` and `install_test.sh`: not run, their files did not change.
-- Not proved: the real answers of Resend, a real droplet, `config resend` on the server of v0.6.1, macOS.
+- On 2026-12-31 `destroy` removed the real droplet, with the command of this sprint: a wrong name removed nothing; with the right one, a last backup, opened and checked, then the droplet, the reserved IP and the firewall.
+- Not proved: the real answers of Resend, the fixes of `create` on a real droplet, `config resend` on the server of v0.6.1, macOS.
 
 ## Decisions taken while executing
 

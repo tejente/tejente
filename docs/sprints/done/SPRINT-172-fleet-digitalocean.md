@@ -103,7 +103,7 @@ deploy/fleet/fleet_e2e.sh
 ```
 
 - By hand, before the merge and with Ricardo's yes to the spending: `create` and `destroy` of a droplet in an account only for tests, and in the panel nothing is left.
-  - pending: by hand, with the user. Nada se ha ejecutado contra la API real de DigitalOcean.
+  - Done on 2026-12-31 with Ricardo, for one droplet: `create` with a domain and a certificate, and `destroy` after a last backup (3 resources destroyed). Its DNS was at another provider, so no record was made in DigitalOcean. The look at the panel is Ricardo's, and not confirmed here.
 
 ## Riesgos y límites
 

@@ -25,9 +25,11 @@ service that watches your instances, it has no web panel, it does not update Tej
 monitor anything. Each instance has its own server.
 
 **What was tried, and what was not.** It was developed and tested on Linux, against stand-ins and against Tejente
-on a server in a container, with [SeaweedFS](https://github.com/seaweedfs/seaweedfs) as the S3 store. **It was not
-tried** against the real API of DigitalOcean or a real droplet, with a public certificate, with any other S3 store,
-with the systemd timer of the backups on a real server, **on macOS**, or on Windows with WSL. It is published for
+on a server in a container, with [SeaweedFS](https://github.com/seaweedfs/seaweedfs) as the S3 store, then by hand on
+virtual machines and once on DigitalOcean: `create` of a droplet with a domain whose DNS is elsewhere and a public
+certificate, its first backup, `verify` and `destroy`. **It was not tried** with a DNS record made in DigitalOcean, a
+restore on a new droplet, the weekly backups of DigitalOcean, the real answers of Resend, any other S3 store,
+**on macOS**, or on Windows with WSL. It is published for
 Linux and WSL; on macOS it warns that it was not tried there. Try each step on something you can lose first.
 
 ## Install
@@ -555,7 +557,7 @@ offer Tejente to others. Read it before you run instances for clients.
 - Like `list` and `ssh`, `open` does not ask before it connects: whoever can write the fleet folder can send it,
   and the password you type there, somewhere else. Give write access only to who administers the instances.
 - `prepare`, `create`, the nightly backup and the restore on another server were tried on virtual machines with
-  Ubuntu Server 26.04, on a local network and at `localhost`: not with a domain, nor a server at a provider.
+  Ubuntu Server 26.04, on a local network and at `localhost`. With a domain, only a droplet was tried, and no restore.
 - A change of an account (SSH addresses, size, SSH keys) does not reach instances already made: change it in the
   panel of DigitalOcean.
 - A new fleet key would not open the states made with the old one, and no command changes it.

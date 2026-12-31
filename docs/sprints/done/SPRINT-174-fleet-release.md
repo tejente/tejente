@@ -83,7 +83,7 @@ Tests first in each step.
 - [x] On a real Mac, `init`, `create` and `destroy` end well and no secret is seen in an argument — the report; or the guide does not name macOS as supported and the command warns.
   - By the alternative (no Mac): `tejente/docs/FLEET.md` says Linux and WSL and that macOS was not tried; `tejente-fleet` and `install-fleet.sh` warn on macOS. `fleet_test.sh` (FL3, with a stand-in `uname`) and `release_assets_test.sh` check the warnings; without the line of `tejente-fleet` the test fails.
 - [ ] A real droplet: valid certificate, sign-in, backup verified, removed, and nothing with the tag `fleet-test` — the report, in the pull request.
-  - Not proved: no real droplet was made. `droplet_test.sh` passed only against the stand-ins (part `droplet` of `fleet_test.sh`). Ricardo has to run it, with an account for tests, and put the report in the pull request.
+  - Not proved: no real droplet was made. `droplet_test.sh` passed only against the stand-ins (part `droplet` of `fleet_test.sh`). Ricardo has to run it, with an account for tests, and put the report in the pull request. On 2026-12-31 a real droplet was created, backed up, verified and destroyed by hand with `tejente-fleet` itself (SPRINT-178), not with `droplet_test.sh`; the sign-in was not confirmed.
 - [x] Every command of the guide exists with those options — test that compares it with `help`.
   - Evidence: `fleet_test.sh`, test FL4 of `tejente/docs/FLEET.md` against `help`, both ways; it fails with a command that does not exist, an option that does not exist, and a command taken out of the guide.
 - [ ] A person who has not seen the code creates and removes an instance with only the guide — Ricardo, before the merge.

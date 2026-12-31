@@ -2,9 +2,9 @@
 
 Agreed with Ricardo in the chat of 2026-12-29, corrected in that of 2026-12-30 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Implemented
 so far: the backups of `tejente` (169), the fleet folder and `init` (170), `create`, `ssh` and `list` on a server
-of your own (171), the server in DigitalOcean with `destroy` (172), tried only against stand-ins: no real droplet
-yet, `backup`, `verify` and `create --from-backup` (173), and the package in each release, `install-fleet.sh`, the guide
-(`tejente/docs/FLEET.md`) and the test with a real droplet, never run for real (174). macOS was not tried: it is
+of your own (171), the server in DigitalOcean with `destroy` (172), tried once with a real droplet
+(SPRINT-178), `backup`, `verify` and `create --from-backup` (173), and the package in each release, `install-fleet.sh`, the guide
+(`tejente/docs/FLEET.md`) and `droplet_test.sh`, never run for real (174). macOS was not tried: it is
 published for Linux and WSL. Code first read at `dev` fb57627.
 
 ## What it is
@@ -327,8 +327,10 @@ The check of `init` (a listing with the credential that reads) is for every dest
 - DigitalOcean keeps the backups of a droplet after it is destroyed, until their retention ends
   ([docs](https://docs.digitalocean.com/products/droplets/how-to/destroy/)); weekly backups are 20 % of its price
   ([docs](https://docs.digitalocean.com/products/backups/details/pricing/)).
-- **Not checked:** the real API of DigitalOcean, a real droplet, `cloud-init` on it and a real certificate (by hand,
-  with a yes); any S3 store other than SeaweedFS; what each one allows to a credential that only writes.
+- **Checked by hand on 2026-12-31** with one real droplet (s-2vcpu-4gb, fra1, Ubuntu 24.04): `cloud-init`, the reserved
+  IP, the firewall, a public certificate with the DNS at another provider, the first backup through the tunnel to the
+  test store, `verify`, and `destroy` after a last backup, which removed the three resources.
+- **Not checked:** a DNS record made in DigitalOcean; the real answers of Resend; any S3 store other than SeaweedFS; what each one allows to a credential that only writes.
 
 ## Known limits
 
