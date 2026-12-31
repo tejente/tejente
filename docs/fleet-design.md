@@ -101,7 +101,8 @@ input of `sh -s` (`sudo -n sh -s` for a user that is not root), secrets included
 **Getting a server ready.** The host key is confirmed before anything is sent. One session with a terminal adds
 the key and, for a user that needs a password for `sudo`, the file of `sudoers` (checked with `visudo`, and taken
 back if the user cannot use `sudo` with it); `ssh` and `sudo` ask the passwords. The rest goes by the key: the
-checks of `install.sh`, the growth of `/` and the new host keys of a cloned server, each change after a yes. The key
+checks of `install.sh`, the growth of `/` and the new host keys of a cloned server, each change after a yes. A
+clone that carries an installed Tejente is refused, and nothing is removed from it. The key
 and which one a server takes belong to the computer (`~/.config/tejente-fleet/ssh`), not to the folder, which is
 shared. `create` offers the same when it cannot enter or has no `sudo`.
 

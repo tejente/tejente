@@ -95,7 +95,7 @@ Tests first in each step.
 - [x] The disk grows only after a yes, and nothing is touched without LVM or without free space — tests with stand-ins.
   - Evidence: `PART=prepare`: "the disk is not grown without a yes", "and grown after it", and no_lvm, fstype, dmount, vgfree: "nothing is grown, only said". Stand-ins of LVM only. Caught by mutation.
 - [x] A server with the host key of another instance is told, gets new host keys only after a yes, and `create --from-backup` then takes it — tests.
-  - Evidence: `PART=prepare`: told, kept without a yes, new and shown with one. `fleet_e2e.sh`: a second server with the host key of the first: "new host keys after a yes", "restored and finished" (`create --from-backup latest`). Caught by mutation.
+  - Evidence: `PART=prepare`: told, kept without a yes, new and shown with one. `fleet_e2e.sh`: a second clean server with the host key of the first (a clone made before Tejente was installed): "new host keys after a yes", "restored and finished" (`create --from-backup latest`). Caught by mutation. A clone that carries an installed Tejente (review, round 1) is not ready: `PART=prepare` for `prepare`, with new host keys already too, and for a new `create` on it; `PART=restore` for `create --from-backup`; each says what it holds and how to remove it, and nothing is removed. Red first: `prepare` said "is ready".
 - [x] `--undo` leaves the other keys and files as they were, and refuses with an instance on that server — tests.
   - Evidence: `PART=prepare`: "with an instance on the server it refuses" (also by another name), "without it, it takes its key and its line", other keys and files kept. Caught by mutation (4 FAIL).
 - [x] `open` on a port that is not 80 signs in and the websocket connects; with a domain, the origin of another port is refused — e2e and a test of the configuration.
@@ -153,10 +153,19 @@ MIX_ENV=test mix test --stale
 - An older release is detected by trying its websocket (403), not by its version.
 - `//localhost` in `check_origin` accepts any scheme and port of `localhost`.
 - The pull is quiet at install only; the output of the installation of Docker is left.
-- The key of OpenRouter is checked with `GET https://openrouter.ai/api/v1/key` (401 is a refusal; its
-  documentation does not state a cost). `TEJENTE_FLEET_OPENROUTER_API` is for tests and takes only
+- The key of OpenRouter is checked with `GET https://openrouter.ai/api/v1/key`, which calls no model. Only 401 is
+  a refusal; any other status is no answer. Its documentation does not state a cost. `TEJENTE_FLEET_OPENROUTER_API` is for tests and takes only
   `http://127.0.0.1:<port>`.
+- A clone with Tejente installed is told by its host key, or by the claim of an instance that the folder has at
+  another address. The same server reached by another name is told the same, with the address to use.
+- When the keys of an agent or of the user do not enter and the server takes a password, the session of `prepare`
+  offers no key, so that sshd does not end it before asking.
 - No ADR: nothing here is a decision of its own.
+
+### Times of `fleet_test.sh`
+
+686 s before the sprint and 728 s after it, both with `FLEET_TEST_JOBS=4` on 2 CPUs (`taskset -c 0,1`, under
+`nice`). The "about 6 minutes" of the risks was measured with more CPUs.
 
 ### Not proved
 
