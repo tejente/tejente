@@ -40,7 +40,9 @@ while time.monotonic() < deadline:
     if answers is not None:
         if not re.search(rb": $", asked):
             continue
-        os.write(terminal, answers.pop(0) if answers else b"\x04")
+        line = answers.pop(0) if answers else b"\x04"
+        # Ctrl-C is one key, with no Enter after it
+        os.write(terminal, b"\x03" if line.startswith(b"\x03") else line)
     elif re.search(rb"\(y/N\):? $", asked):
         os.write(terminal, b"y\n")
     elif re.search(rb"[Pp]assword[^\n]*: ?$", asked):
