@@ -19,8 +19,10 @@ check() {
 }
 
 git init -q -b base
-mkdir -p tejente/apps docs/sprints .github/workflows
+mkdir -p tejente/apps tejente/deploy/fleet tejente/docs docs/sprints .github/workflows
 echo code >tejente/apps/a.ex
+echo script >tejente/deploy/fleet/tejente-fleet
+echo guide >tejente/docs/FLEET.md
 echo jobs >.github/workflows/elixir-ci.yml
 echo plan >docs/sprints/one.md
 commit base
@@ -29,6 +31,7 @@ git checkout -q -b code base && echo changed >tejente/apps/a.ex && commit code
 merge code
 check "a change under tejente/ is tested" "$(value dev changed)" true
 code_key="$(value dev key)"
+check "  and does not ask for the tests of tejente-fleet" "$(value dev fleet)" false
 
 git checkout -q code && git mv docs/sprints/one.md docs/sprints/two.md && commit finish
 merge code
@@ -38,10 +41,18 @@ git checkout -q -b docs base && echo more >docs/sprints/one.md && commit docs
 merge docs
 check "a change outside tejente/ is not tested" "$(value dev changed)" false
 check "a pull request to main is always tested" "$(value main changed)" true
+check "  with the tests of tejente-fleet" "$(value main fleet)" true
+
+for file in deploy/fleet/tejente-fleet deploy/new docs/FLEET.md; do
+  git checkout -q -b "fleet-${file##*/}" base && echo changed >"tejente/$file" && commit "$file"
+  merge "fleet-${file##*/}"
+  check "a change of tejente/$file asks for the tests of tejente-fleet" "$(value dev fleet)" true
+done
 
 git checkout -q -b workflow base && echo more >.github/workflows/elixir-ci.yml && commit workflow
 merge workflow
 check "a change of the workflow is tested" "$(value dev changed)" true
+check "  with the tests of tejente-fleet" "$(value dev fleet)" true
 
 git checkout -q base && echo new >tejente/apps/b.ex && commit "base moves"
 merge code
@@ -49,5 +60,11 @@ check "new code in the base changes the key" "$([ "$(value dev key)" != "$code_k
 
 git checkout -q base
 check "a commit that is not a merge is tested" "$(value dev changed)" true
+check "  with the tests of tejente-fleet" "$(value dev fleet)" true
+
+git checkout -q -b first base && git rm -q -r tejente/deploy tejente/docs && commit "a base without them"
+git checkout -q -b adds first && mkdir -p tejente/deploy && echo new >tejente/deploy/x && commit adds
+git checkout -q --detach first && git merge -q --no-ff -m merge adds
+check "a base without what they test asks for them" "$(value dev fleet)" true
 
 exit "$failed"

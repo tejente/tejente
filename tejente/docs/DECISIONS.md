@@ -5647,8 +5647,9 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   it installs, so that a command creates instances of its own release. `install-fleet.sh`, pinned to the release,
   installs it for one user. Its line in `SHA256SUMS` shows integrity, not origin.
 - **Linux and WSL.** On macOS it warns that it was not tried there.
-- **Heavy checks only towards `main`:** the jobs `fleet` and `fleet-macos`. `fleet_test.sh` still runs in every
-  pull request that changes the code.
+- **Heavy checks only towards `main`:** the jobs `fleet` and `fleet-macos`. `fleet_test.sh` runs in a job
+  of its own, `fleet-test`, beside the others, in the pull requests that change `deploy/`, the guide or the workflow
+  (`scripts/ci_changes.sh`), so that the rest do not get longer.
 - **The test with a real droplet is by hand**, before a release that changes `deploy/fleet/`, and its report goes in
   the pull request of the release. It is never in CI: it would need a token that spends money in a public
   repository.
