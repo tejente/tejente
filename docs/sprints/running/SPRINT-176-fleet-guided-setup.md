@@ -164,7 +164,7 @@ MIX_ENV=test mix test --stale
 
 ### Times of `fleet_test.sh`
 
-686 s before the sprint and 728 s after it, both with `FLEET_TEST_JOBS=4` on 2 CPUs (`taskset -c 0,1`, under
+686 s before the sprint, 728 s after it and 746 s after the fixes of review round 1 (+9 %), both with `FLEET_TEST_JOBS=4` on 2 CPUs (`taskset -c 0,1`, under
 `nice`). The "about 6 minutes" of the risks was measured with more CPUs.
 
 ### Not proved
