@@ -21,7 +21,7 @@ tool_path() {
   local bin="$1" tool real
   mkdir -p "$bin"
   for tool in awk base64 cat chmod cmp cp cut date dd dirname env find flock grep head id install ln ls mkdir mktemp mv od \
-    readlink rm rmdir sed sh sha256sum sleep sort stat stty tail tar tee touch tr uname wc df grep uniq; do
+    readlink rm rmdir sed sh sha256sum sleep sort ssh-keygen stat stty tail tar tee touch tr uname wc df grep uniq; do
     # only the tools of the system: a wrapper found on the PATH of the test could call the shim back
     real="$(PATH="${TOOL_PATH_FROM:-/usr/bin:/bin}" command -v "$tool")" || continue
     printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\nexec "%s" "$@"\n' "$tool" "$bin/../argv" "$real" >"$bin/$tool"

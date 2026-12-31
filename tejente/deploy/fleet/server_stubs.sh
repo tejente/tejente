@@ -55,6 +55,24 @@ if ! grep -qF -- "$(cut -d' ' -f2 "$server/state/hostkey.pub")" "$known" 2>/dev/
   echo "Host key verification failed." >&2
   exit 255
 fi
+# after its sshd is reloaded, a server may refuse some connections
+if [ -s "$server/state/refuse" ]; then
+  left="$(cat "$server/state/refuse")"
+  if [ "$left" -gt 0 ]; then
+    echo $((left - 1)) >"$server/state/refuse"
+    echo "ssh: connect to host $host port $port: Connection refused" >&2
+    exit 255
+  fi
+fi
+# with many keys in the agent, sshd ends the connection before it asks a password
+if [ -f "$server/state/too_many" ] && [ -z "$identity" ]; then
+  case "$auth" in
+    *publickey*)
+      echo "Received disconnect from $host port $port:2: Too many authentication failures" >&2
+      exit 255
+      ;;
+  esac
+fi
 # a server that takes only the keys of authorized_keys, and a password when it is asked for
 if [ -f "$server/state/keys" ]; then
   blob=""
@@ -413,7 +431,11 @@ STUB
   cat >"$s/bin/systemctl" <<'STUB'
 #!/bin/sh
 echo "systemctl $*" >>"$SERVER/state/calls"
-case "$*" in "reload ssh") cp "$SERVER/etc/ssh/ssh_host_ed25519_key.pub" "$SERVER/state/hostkey.pub" ;; esac
+case "$*" in "reload ssh")
+  cp "$SERVER/etc/ssh/ssh_host_ed25519_key.pub" "$SERVER/state/hostkey.pub"
+  [ ! -f "$SERVER/state/slow_reload" ] || echo 3 >"$SERVER/state/refuse"
+  ;;
+esac
 STUB
   chmod +x "$s/bin/sudo" "$s/bin/su" "$s/bin/visudo" "$s/bin/df" "$s/bin/findmnt" "$s/bin/lvs" "$s/bin/vgs" \
     "$s/bin/lvextend" "$s/bin/systemctl"

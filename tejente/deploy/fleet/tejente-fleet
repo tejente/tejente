@@ -73,7 +73,7 @@ IDENTITY="" PARTIAL="" RESTORING_INSTANCE="" UNUSABLE="" COPIED_STATES="" CLOUD_
 # of a destroy: whether it began to remove, what its plan removes, and what it found that may stay
 REMOVING="" removes_droplet="" droplet_id="" UNKNOWN="" DOUBTS=""
 # of prepare: the key of this computer and the line that gives it access; of open: the tunnel
-MY_KEY="" MY_LINE="" FORCED_KEY="" SSH_SESSION="" SSH_TTY="" SSH_FORWARD="" TUNNEL_PID=""
+MY_KEY="" MY_LINE="" FORCED_KEY="" SSH_SESSION="" SESSION_AUTH="" SSH_TTY="" SSH_FORWARD="" TUNNEL_PID=""
 START="$(pwd)"
 # where this command is, for the files of the release that travel with it
 case "$0" in */*) SELF_DIRECTORY="$(cd -- "${0%/*}" && pwd)" ;; *) SELF_DIRECTORY="$START" ;; esac
@@ -1168,10 +1168,19 @@ account_secret() {
 ask_ssh_keys() { # sets KEYS, one per line
   KEYS=""
   while :; do
-    ask "SSH public key, or a file with one (empty to end)"
+    k_end="empty to end"
+    # a server of one's own is entered with the key that `prepare` uses: nobody has to make one by hand
+    [ "$type" != server ] || [ -n "$KEYS" ] || k_end="empty: the key of this computer"
+    ask "SSH public key, or a file with one ($k_end)"
     answer="$REPLY"
     if [ -z "$answer" ]; then
       [ -n "$KEYS" ] && return 0
+      if [ "$type" = server ]; then
+        command -v ssh-keygen >/dev/null 2>&1 || die "this computer lacks 'ssh-keygen'"
+        own_key
+        KEYS="$MY_LINE$NEWLINE"
+        return 0
+      fi
       [ -t 0 ] || die "an account needs one SSH public key at least: nothing was changed"
       warn "one SSH public key at least"
       continue
@@ -1933,7 +1942,7 @@ ssh_to() {
   [ -z "$SSH_TTY" ] || set -- "$SSH_TTY" "$@"
   [ -z "$SSH_FORWARD" ] || set -- -N -o ExitOnForwardFailure=yes -L "$SSH_FORWARD" "$@"
   s_auth=publickey
-  [ -z "$SSH_SESSION" ] || s_auth=publickey,keyboard-interactive,password
+  [ -z "$SSH_SESSION" ] || s_auth="${SESSION_AUTH:-publickey,keyboard-interactive,password}"
   # under `limited`, ssh takes the place of its shell, so that ending it ends the connection
   ${SSH_EXEC:-} ssh -F /dev/null -o "UserKnownHostsFile=\"$s_known\"" -o GlobalKnownHostsFile=/dev/null \
     -o StrictHostKeyChecking=yes -o "HostKeyAlias=tejente-fleet-$SERVER_NAME" -o CheckHostIP=no \
@@ -3533,9 +3542,7 @@ $name is on a server of your own: Tejente is stopped there, and nothing of its d
   APP_STOPPED_THERE=""
   say "
 To remove the data too, on the server, once you are sure of the backups:
-  sudo tejente backup-schedule off
-  sudo docker compose -p tejente-prod down --volumes
-  sudo rm -rf /opt/tejente /usr/local/bin/tejente /etc/tejente-fleet-instance
+$(removal_commands)
 Until then the nightly backup goes on running: 'sudo tejente backup-schedule off' stops it."
 }
 
@@ -3755,9 +3762,42 @@ access_session() {
   SSH_SESSION=""
   return "${a_status:-1}"
 }
+# A named key with a passphrase works only through an agent: the key is proved with no questions, so it would be
+# written to the server and then not enter
+usable_key() {
+  u_said="$(ssh-keygen -y -P '' -f "$MY_KEY" 2>&1 </dev/null >/dev/null)" && return 0
+  case "$u_said" in *passphrase*) ;; *) return 0 ;; esac
+  u_print=""
+  [ ! -f "$MY_KEY.pub" ] || u_print="$(ssh-keygen -l -f "$MY_KEY.pub" 2>/dev/null | awk '{ print $2 }')"
+  [ -z "$u_print" ] || ! ssh-add -l 2>/dev/null | grep -qF -- "$u_print" || return 0
+  die "$MY_KEY has a passphrase and no SSH agent holds it: run 'ssh-add $MY_KEY' first, in a shell with an agent,
+or name a key without one. Nothing was sent to the server"
+}
+# With many keys in an agent, sshd ends the connection before it asks a password: when those keys do not enter
+# and the server takes a password, the session offers none. Sets SESSION_AUTH
+session_methods() {
+  SESSION_AUTH=""
+  [ -z "${TEJENTE_FLEET_SSH_IDENTITY:-}" ] || return 0
+  m_batch="$BATCH"
+  BATCH=yes SSH_SESSION=yes SESSION_AUTH=publickey
+  m_said="$(limited 40 ssh_to true </dev/null 2>&1 | head -c 4096)" || true
+  BATCH="$m_batch" SSH_SESSION="" SESSION_AUTH=""
+  case "$m_said" in
+    *"Too many authentication failures"* | *"Permission denied ("*password* | \
+      *"Permission denied ("*keyboard-interactive*) SESSION_AUTH=keyboard-interactive,password ;;
+  esac
+}
 # gets the key of this computer into the server whose host key is confirmed, and remembers it
 prepare_access() {
-  own_key
+  # the key already known for this server, before another is made
+  if [ -z "${TEJENTE_FLEET_SSH_IDENTITY:-}" ] && remembered_key && [ -n "$s_identity" ]; then
+    MY_KEY="$s_identity"
+    usable_key
+    public_line
+  else
+    own_key
+    usable_key
+  fi
   FORCED_KEY="$MY_KEY"
   probe_key
   if [ -n "$ENTERS" ] && [ -n "$CAN_SUDO" ]; then
@@ -3773,6 +3813,7 @@ password, in /etc/sudoers.d/tejente-fleet: whoever has the key of this computer 
   say "ssh and sudo ask for the passwords of the server themselves: tejente-fleet does not see them."
   ask "Go on? (y/N)"
   case "$REPLY" in y | Y | yes) ;; *) die "nothing was sent to the server, and nothing was changed" ;; esac
+  session_methods
   access_session || die "$SERVER_HOST: that did not end, and what it says is above. Run prepare again once it is
 put right: it changes only what is missing"
   probe_key
@@ -3838,9 +3879,10 @@ look_over() { # sets P_*
 }
 
 # Sets COPY_OF: the instance of the folder whose host key this server shows, when it is not its own server, as
-# happens with a cloned machine. Archived instances too
+# happens with a cloned machine. Archived instances too; one that had this very address used this server, and
+# sets USED_OF instead
 copied_server() {
-  COPY_OF="" COPY_AT="" COPY_LIVE=""
+  COPY_OF="" COPY_AT="" COPY_LIVE="" USED_OF=""
   c_key="$(key_of "$SERVER_KEYS")"
   host_and_port "$ADDRESS"
   c_here="$AT"
@@ -3864,6 +3906,7 @@ copied_server() {
         return 0
         ;;
       esac
+      [ "${c_dir%/*}" != archived ] || { USED_OF="$c_name" && continue; }
     fi
     COPY_OF="$c_name" COPY_AT="$c_address"
     [ "${c_dir%/*}" != instances ] || [ "$P_OWNER" != "fleet=$FLEET_ID instance=$c_name" ] || COPY_LIVE=yes
@@ -3917,7 +3960,14 @@ prepare again: it shows the key the server has then"
   printf 'tejente-fleet-%s %s\n' "$SERVER_NAME" "$n_key" >"$SERVER_KEYS"
   say "The new host key of the server:"
   ssh-keygen -l -f "$SERVER_KEYS" | awk '{ print "  " $2 "  " $NF }' || die "that is not a host key"
+  # a reload takes a moment
+  n=0
   probe_key
+  while [ -z "$ENTERS" ] && [ "$n" -lt 8 ]; do
+    sleep 1
+    n=$((n + 1))
+    probe_key
+  done
   [ -n "$ENTERS" ] || die "$SERVER_HOST does not answer with its new host key yet: restart it, and run prepare again"
 }
 
@@ -3971,12 +4021,43 @@ unzip_script() {
     'apt-get install -y -qq unzip </dev/null >/dev/null 2>&1 || { apt-get update -qq </dev/null >/dev/null && apt-get install -y -qq unzip </dev/null >/dev/null; }'
   script_end
 }
+# what removes a Tejente from a server, by hand
+removal_commands() {
+  say "  sudo tejente backup-schedule off
+  sudo docker compose -p tejente-prod down --volumes
+  sudo rm -rf /opt/tejente /usr/local/bin/tejente /etc/tejente-fleet-instance"
+}
+# A copy of a machine carries its Tejente with its data: it is told, and nothing is removed from here. The claim
+# names the instance when the copy has new host keys already
+refuse_copied_installation() {
+  [ -n "$P_INSTALLED" ] || return 0
+  r_of="$COPY_OF" r_at="$COPY_AT"
+  if [ -z "$r_of" ]; then
+    case "$P_OWNER" in "fleet=$FLEET_ID instance="*) r_of="${P_OWNER##*instance=}" ;; *) return 0 ;; esac
+    { valid_name "$r_of" && [ -f "instances/$r_of/instance.json" ]; } || return 0
+    r_at="$(jq -r '.address // ""' "instances/$r_of/instance.json")"
+    { [ -n "$r_at" ] && [ -z "$(address_problem "$r_at")" ]; } || return 0
+    host_and_port "$ADDRESS"
+    r_here="$AT"
+    host_and_port "$r_at"
+    [ "$AT" != "$r_here" ] || return 0
+  fi
+  die "$SERVER_HOST is not ready: it holds the Tejente and the data of $r_of, which the folder has at $r_at, and is
+a copy (clone) of that server. 'create' will not take it, and running both would run the same instance twice.
+If it is that very server under another name, remove nothing and use $r_at.
+If it is a copy, use a clean server instead; or remove the Tejente of this one and its data, on it:
+$(removal_commands)
+and run prepare again"
+}
 # what install.sh needs of the server, over the key; stops when something is missing
 check_server_there() {
   PROBLEMS=""
   look_over
   copied_server
+  refuse_copied_installation
   [ -z "$COPY_OF" ] || new_host_keys
+  [ -n "$COPY_OF" ] || [ -z "$USED_OF" ] ||
+    say "$SERVER_HOST is the server that the archived instance $USED_OF used: it keeps the same host key."
   case "$P_OS" in debian | ubuntu) ;; *) problem "it is not Debian nor Ubuntu (${P_OS:-unknown})" ;; esac
   case "$P_ARCH" in x86_64 | amd64 | aarch64 | arm64) ;; *) problem "there is no image for its architecture, ${P_ARCH:-unknown}" ;; esac
   claim_of_folder=""
@@ -4018,7 +4099,7 @@ cannot_enter() {
   BATCH=yes
   c_said="$(limited 40 ssh_to true </dev/null 2>&1 | head -c 4096)" || true
   BATCH="$c_batch"
-  case "$c_said" in *"Permission denied"*) return 0 ;; esac
+  case "$c_said" in *"Permission denied"* | *"Too many authentication failures"*) return 0 ;; esac
   return 1
 }
 
@@ -4187,11 +4268,13 @@ open_browser() { # <address>
   ("$b_program" "$1" </dev/null >/dev/null 2>&1 &)
 }
 # 0 when nothing listens there: curl says 7 when it cannot connect
-port_free() {
+nothing_at() { # <address of this computer> <port>
   f_status=0
-  curl -q -s -o /dev/null --noproxy '*' --max-time 3 "http://127.0.0.1:$1/" || f_status=$?
+  curl -q -g -s -o /dev/null --noproxy '*' --max-time 3 "http://$1:$2/" || f_status=$?
   [ "$f_status" -eq 7 ]
 }
+# a browser may take `localhost` as ::1 first: a port is free when it is free on both
+port_free() { nothing_at 127.0.0.1 "$1" && nothing_at '[::1]' "$1"; }
 # a tunnel from a free port of 127.0.0.1 to the web of the server: sets TUNNEL_PID and PORT
 start_tunnel() {
   scratch
@@ -4204,7 +4287,7 @@ start_tunnel() {
       SSH_FORWARD=""
       t_waited=0
       while kill -0 "$TUNNEL_PID" 2>/dev/null && [ "$t_waited" -lt 30 ]; do
-        if ! port_free "$PORT"; then
+        if ! nothing_at 127.0.0.1 "$PORT"; then
           # ssh ends at once when the port was taken by another meanwhile
           sleep 1
           kill -0 "$TUNNEL_PID" 2>/dev/null && return 0
@@ -4257,10 +4340,14 @@ command_open() {
     403)
       o_key="${TEJENTE_FLEET_SSH_IDENTITY:-}"
       [ -n "$o_key" ] || { remembered_key && o_key="$s_identity"; }
-      [ -z "$o_key" ] || o_key="-i \"$o_key\" "
+      [ -z "$o_key" ] || { squote "$o_key" && o_key="-i $QUOTED "; }
+      # pinned like every connection of this command: ssh of root knows nothing of the folder
+      percent "$FOLDER/instances/$1/known_hosts"
+      squote "UserKnownHostsFile=\"$PERCENT\""
+      o_known="$QUOTED"
       die "the Tejente of $1 takes the web only on port 80: it is of an older release. Update it ('tejente-fleet ssh $1',
 then 'sudo tejente update'), or open it on port 80 and go to http://localhost, with
-  sudo ssh $o_key-p $SERVER_PORT -L 127.0.0.1:80:127.0.0.1:80 $SERVER_USER@$SERVER_HOST"
+  sudo ssh -F /dev/null -o $o_known -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o HostKeyAlias=tejente-fleet-$1 -o UpdateHostKeys=no $o_key-p $SERVER_PORT -L 127.0.0.1:80:127.0.0.1:80 $SERVER_USER@$SERVER_HOST"
       ;;
     *) die "$1: its web does not answer through the tunnel: see 'tejente-fleet list'" ;;
   esac
@@ -4392,7 +4479,7 @@ openrouter_key_problem() {
     *) say "it is not an OpenRouter key, which starts with sk-or-" ;;
   esac
 }
-# The address that says whether a key works, and that costs nothing. Only the tests change it, to a port of
+# The address that gives the data of a key, which calls no model. Only the tests change it, to a port of
 # this computer
 openrouter_address() { # sets OR_API and OR_PROTO
   OR_API=https://openrouter.ai OR_PROTO=https
@@ -4419,7 +4506,7 @@ ask_about_key() {
     a_code=000
   case "$a_code" in
     200) OR_ANSWER=ok ;;
-    401 | 403) OR_ANSWER=refused ;;
+    401) OR_ANSWER=refused ;;
     *) OR_ANSWER=none ;;
   esac
 }
@@ -4435,7 +4522,7 @@ ask_openrouter() {
         warn "OpenRouter refused that key"
         ;;
       *)
-        warn "OpenRouter did not answer, so it is not known whether that key works"
+        warn "OpenRouter did not answer whether that key works (status $a_code)"
         ask "Go on with it unchecked? (y/N)"
         case "$REPLY" in y | Y | yes) return 0 ;; esac
         die "the key was not checked, and is not saved$(kept ": nothing was changed")"

@@ -109,7 +109,7 @@ cat >"$WORK/openrouter" <<STUB
 config="\$(cat)"
 printf '%s\n' "\$config" | sed -n 's/^url = "\(.*\)"\$/\1/p' >>"$WORK/openrouter_asked"
 [ ! -f "$WORK/openrouter_down" ] || { printf 000; exit 7; }
-case "\$config" in *refused*) printf 401 ;; *) printf 200 ;; esac
+case "\$config" in *refused*) printf 401 ;; *forbidden*) printf 403 ;; *) printf 200 ;; esac
 STUB
 chmod +x "$WORK/openrouter"
 
@@ -122,7 +122,7 @@ printf 'curl %s\n' "$*" >>"$argv"
 # the question about a key, and what goes to this computer
 case " $* " in
   *" --config - "*) exec "$openrouter" ;;
-  *" http://127.0.0.1:"*) exec /usr/bin/curl "$@" ;;
+  *" http://127.0.0.1:"* | *" http://[::1]:"*) exec /usr/bin/curl "$@" ;;
 esac
 out="" url=""
 while [ $# -gt 0 ]; do
@@ -741,7 +741,12 @@ lacks "  which is not repeated" "$OUT" pr1vate
 printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\npr1vatebytes\n' >"$WORK/a/id_key"
 refused_init "a file with a private key" bad server '' "$WORK/a/id_key"
 lacks "  whose content is not shown" "$OUT" pr1vatebytes
-refused_init "no SSH key" bad server '' ''
+refused_init "no SSH key for DigitalOcean" bad digitalocean fra1 "$TOKEN" '' ''
+run a "$WORK/a" "$(printf '%s\n' own server '' '' ''; echo .)" init keyless
+check "FL7 an account of a server of one's own takes the key of this computer" \
+  "$STATUS:$(jq -r '.ssh_keys[]' "$WORK/a/keyless/accounts/own.json" 2>/dev/null)" \
+  "0:$(cut -d' ' -f1,2 "$WORK/a/home/.config/tejente-fleet/ssh/id_ed25519.pub" 2>/dev/null) tejente-fleet"
+[ "$STATUS" = 0 ] || echo "$OUT"
 refused_init "an endpoint with a user" bad server '' "$SSH_KEY" '' copies https://u:p4ssw0rd@s3.example.org
 lacks "  which is not repeated" "$OUT" p4ssw0rd
 refused_init "the token typed where it is recorded" bad digitalocean fra1 tok.en.abc.secret tok.en.abc.secret "$SSH_KEY" '' ''
@@ -2221,6 +2226,93 @@ check "  and neither the folder nor the other server change" \
 prepared ops@192.0.2.50 y
 lacks "the server of an instance is not a copy of itself" "$OUT" "copy (clone)"
 
+echo "== prepare, a clone that carries an installed Tejente"
+# the machine of shop, cloned after Tejente was installed on it
+clone_installed() { # <name> <address> [new keys]
+  clean_ubuntu "$1" "$2"
+  if [ -z "${3:-}" ]; then
+    cp "$ONE/state/hostkey" "$ONE/state/hostkey.pub" "$S/state/"
+    cp "$S/state/hostkey" "$S/etc/ssh/ssh_host_ed25519_key"
+    cp "$S/state/hostkey.pub" "$S/etc/ssh/ssh_host_ed25519_key.pub"
+  fi
+  mkdir -p "$S/opt" "$S/etc"
+  cp "$ONE/opt/.env" "$S/opt/.env"
+  cp "$ONE/etc/tejente-fleet-instance" "$S/etc/tejente-fleet-instance"
+}
+REMOVE="sudo docker compose -p tejente-prod down --volumes"
+not_ready() { # <what>
+  check "$1: it is not ready, and it fails" "$STATUS" 1
+  lacks "  and does not say so" "$OUT" "is ready"
+  contains "  but that it holds the other one" "$OUT" "holds the Tejente and the data of shop"
+  contains "  and would run it twice" "$OUT" "the same instance twice"
+  contains "  how to remove it" "$OUT" "$REMOVE"
+  contains "  or to use it where it is" "$OUT" "192.0.2.50"
+  lacks "  and offers to do neither" "$OUT" "Make new host keys"
+}
+clone_installed i1 192.0.2.71
+I="$S"
+kept="$(cat "$I/opt/.env" "$I/etc/tejente-fleet-instance" "$I/state/hostkey.pub")"
+before="$(snapshot "$F")"
+prepared ops@192.0.2.71 $'y\ny\ny\ny'
+not_ready "FL10 a clone with Tejente installed"
+check "  nothing of it, nor of the folder, changes" \
+  "$(cat "$I/opt/.env" "$I/etc/tejente-fleet-instance" "$I/state/hostkey.pub"):$(snapshot "$F")" "$kept:$before"
+clone_installed i2 192.0.2.72 new
+prepared ops@192.0.2.72 $'y\ny\ny\ny'
+not_ready "FL10 one whose host keys are already other"
+clone_installed i3 192.0.2.73
+echo 192.0.2.73 >"$S/state/dns4_other.example.org"
+do_create other "$(printf '%s\n' 192.0.2.73 ops '' "$EMAIL" "$OR_KEY" hetzner backblaze y y y y yes)"
+not_ready "FL10 create of a new instance on it"
+check "  and records nothing" "$([ -e "$F/instances/other" ] || echo none)" none
+
+echo "== prepare, the key it already knows"
+ssh-keygen -q -t ed25519 -N '' -f "$WORK/known_key"
+clean_ubuntu k1 192.0.2.74
+EXTRA+=(TEJENTE_FLEET_SSH_IDENTITY="$WORK/known_key")
+prepared ops@192.0.2.74 $'y\ny'
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
+prepared ops@192.0.2.74 $'y\ny'
+check "FL7 run again without naming it, the key of that server is used and no other added" \
+  "$STATUS:$(keys_of "$S"):$(passwords "$S")" "0:1:ssh ops,sudo ops"
+
+echo "== prepare, an agent full of keys, and a slow reload"
+clean_ubuntu a1 192.0.2.75
+touch "$S/state/too_many"
+prepared ops@192.0.2.75 $'y\ny'
+check "FL7 with an agent of many keys the password is still asked" "$STATUS:$(passwords "$S")" "0:ssh ops,sudo ops"
+[ "$STATUS" = 0 ] || echo "$OUT"
+clean_ubuntu a2 192.0.2.76
+cp "$ONE/state/hostkey" "$ONE/state/hostkey.pub" "$S/state/"
+cp "$S/state/hostkey" "$S/etc/ssh/ssh_host_ed25519_key"
+cp "$S/state/hostkey.pub" "$S/etc/ssh/ssh_host_ed25519_key.pub"
+touch "$S/state/slow_reload"
+prepared ops@192.0.2.76 $'y\ny\ny'
+check "FL10 an sshd that takes a moment after its reload is asked again" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+echo "== prepare, a named key with a passphrase"
+ssh-keygen -q -t ed25519 -N 'a passphrase of the test' -f "$WORK/locked_key"
+clean_ubuntu l1 192.0.2.77
+sent="$(grep -c '^ssh ' "$ARGV" || true)"
+EXTRA+=(TEJENTE_FLEET_SSH_IDENTITY="$WORK/locked_key")
+prepared ops@192.0.2.77 $'y\ny'
+check "FL7 with no agent it stops before it sends anything" \
+  "$STATUS:$(keys_of "$S"):$(grep -c '^ssh ' "$ARGV" || true)" "1:0:$sent"
+contains "  saying what to do" "$OUT" "ssh-add"
+contains "  and why" "$OUT" "passphrase"
+AGENT="$WORK/agent_bin"
+mkdir -p "$AGENT"
+printf '#!/bin/sh\necho "256 %s held (ED25519)"\n' "$(ssh-keygen -l -f "$WORK/locked_key.pub" | awk '{ print $2 }')" \
+  >"$AGENT/ssh-add"
+chmod +x "$AGENT/ssh-add"
+WITH_PATH="$AGENT:$SSH_BIN"
+prepared ops@192.0.2.77 $'y\ny'
+check "  one that an agent holds is taken" "$STATUS:$(keys_of "$S")" 0:1
+[ "$STATUS" = 0 ] || echo "$OUT"
+WITH_PATH="$SSH_BIN"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
+
 echo "== prepare --undo"
 before="$(cat "$ONE/.ssh/authorized_keys" "$ONE/etc/sudoers.d/tejente-fleet")"
 run c "$F" $'y\n.' prepare --undo ops@192.0.2.50
@@ -2237,6 +2329,16 @@ check "FL11 without it, it takes its key and its line" \
   "$STATUS:$(cat "$ONE/.ssh/authorized_keys"):$([ -e "$ONE/etc/sudoers.d/tejente-fleet" ] || echo none)" "0:ssh-rsa AAAAB3 other:none"
 check "  forgets which key it was, and keeps the key" \
   "$([ -e "$WORK/c/home/.config/tejente-fleet/ssh/servers/ops@192.0.2.50_22" ] || echo forgotten):$([ -f "$(my_key)" ] && echo key)" forgotten:key
+
+echo "== prepare, the server an archived instance used"
+# shop is forgotten: its server is emptied and got ready again, at the same address
+rm -f "$ONE/opt/.env" "$ONE/opt/docker-compose.yml" "$ONE/usr/tejente" "$ONE/etc/tejente-fleet-instance"
+echo "$ONE" >"$HOSTS/192.0.2.50_22"
+prepared ops@192.0.2.50 $'y\ny\ny'
+check "FL10 it is not told as a copy" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+lacks "  nor offered new host keys" "$OUT" "Make new host keys"
+contains "  but said to be the server that one used" "$OUT" "the archived instance shop used"
 
 check "FL7 the private key is in no argument, output nor file of the folder" \
   "$(grep -rlF "$(sed -n 2p "$(my_key)")" "$ARGV" "$ALL_OUTPUT" "$F" 2>/dev/null)" ""
@@ -2294,12 +2396,26 @@ touch "$W/state/old_web"
 opened shop
 check "FL14 an older release, which takes only port 80, is told" "$STATUS:$([ -e "$WORK/browser" ] || echo no-browser)" 1:no-browser
 contains "  with the command with sudo" "$OUT" "-L 127.0.0.1:80:127.0.0.1:80 root@192.0.2.90"
+advised="$(grep 'sudo ssh ' <<<"$OUT")"
+contains "  which keeps to the pinned host key" "$advised" "-o StrictHostKeyChecking=yes"
+contains "  of the folder" "$advised" "UserKnownHostsFile=\"$F/instances/shop/known_hosts\""
+contains "  under its name there" "$advised" "HostKeyAlias=tejente-fleet-shop"
 rm "$W/state/old_web"
 /usr/bin/python3 -I "$WORK/web.py" "$PORT_USED" "$WORK" >/dev/null 2>&1 &
 TAKEN=$!
 for _ in $(seq 50); do [ "$(listens "$PORT_USED")" = closed ] || break; sleep 0.1; done
 opened shop
 check "  a port that is taken is passed over" "$STATUS:$([ "$(port_of)" != "$PORT_USED" ] && echo other)" 0:other
+kill "$TAKEN" 2>/dev/null || true
+python3 -I -c 'import http.server, socket, sys
+class Six(http.server.HTTPServer):
+    address_family = socket.AF_INET6
+Six(("::1", int(sys.argv[1])), http.server.SimpleHTTPRequestHandler).serve_forever()' "$PORT_USED" >/dev/null 2>&1 &
+TAKEN=$!
+for _ in $(seq 50); do curl -g -s -o /dev/null --max-time 1 "http://[::1]:$PORT_USED/" && break; sleep 0.1; done
+opened shop
+check "FL14 a port taken on [::1], where a browser may look first, is passed over" \
+  "$STATUS:$([ "$(port_of)" != "$PORT_USED" ] && echo other)" 0:other
 kill "$TAKEN" 2>/dev/null || true
 jq '.domain = "shop.example.org"' "$F/instances/shop/instance.json" >"$WORK/record" && cp "$F/instances/shop/instance.json" "$WORK/record.local"
 cp "$WORK/record" "$F/instances/shop/instance.json"
@@ -2344,6 +2460,11 @@ contains "  as such" "$OUT" "did not get healthy"
 rm "$W/state/fail_restart"
 check "  no key in an argument, output or folder" \
   "$(grep -rlF -e sk-or-v1-new-key -e sk-or-v1-unchecked "$ARGV" "$ALL_OUTPUT" "$F" 2>/dev/null)" ""
+
+config "$(printf 'y\nsk-or-v1-forbidden\nn')"
+contains "FL12 a 403 is no refusal: it asks whether to go on" "$OUT" "Go on with it unchecked?"
+config "$(printf 'y\nsk-or-v1-forbidden\ny')"
+check "  and a yes saves it" "$STATUS:$(grep -c "OPENROUTER_API_KEY='sk-or-v1-forbidden'" "$W/opt/.env")" 0:1
 
 echo "== the record of the release before, with every command"
 run c "$F" '.' list
@@ -3581,6 +3702,23 @@ contains "  .env has it" "$(cat "$NEW/opt/.env")" "TEJENTE_PUBLIC_URL='https://n
 contains "  saying what is not changed" "$OUT" "Not changed by this"
 
 echo "== stopped at any moment, and run again"
+echo "== a clone that carries Tejente is not restored on"
+lost cloned 192.0.2.61
+cp "$ONE/state/hostkey" "$ONE/state/hostkey.pub" "$NEW/state/"
+mkdir -p "$NEW/opt" "$NEW/etc/ssh"
+cp "$NEW/state/hostkey" "$NEW/etc/ssh/ssh_host_ed25519_key"
+cp "$NEW/state/hostkey.pub" "$NEW/etc/ssh/ssh_host_ed25519_key.pub"
+cp "$ONE/opt/.env" "$NEW/opt/.env"
+cp "$ONE/etc/tejente-fleet-instance" "$NEW/etc/tejente-fleet-instance"
+touch "$NEW/state/keys"
+before="$(world)"
+# the key of this computer does not enter it: yes to prepare it
+from latest "$(restore_answers 192.0.2.61; printf 'y\ny\n')"
+check "FL10 create --from-backup on it stops" "$STATUS:$([ "$(world)" = "$before" ] && echo same)" 1:same
+contains "  saying that it holds the other one" "$OUT" "holds the Tejente and the data of shop"
+contains "  and how to remove it" "$OUT" "sudo docker compose -p tejente-prod down --volumes"
+lacks "  and not that it is ready" "$OUT" "is ready"
+
 # stopped <name> <address>: a restore that was stopped by what the caller set on $NEW before `from`
 lost a1 192.0.2.41
 touch "$NEW/state/fail_start"
