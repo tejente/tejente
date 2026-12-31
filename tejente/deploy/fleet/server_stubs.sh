@@ -458,7 +458,10 @@ STUB
   cat >"$s/bin/vgs" <<'STUB'
 #!/bin/sh
 echo "vgs $*" >>"$SERVER/state/lvm"
-echo "  $(cat "$SERVER/state/vgfree" 2>/dev/null || echo 0).00"
+# as a server in Spanish, which writes the decimals after a comma
+point=,
+[ "${LC_ALL:-}" != C ] || point=.
+echo "  $(cat "$SERVER/state/vgfree" 2>/dev/null || echo 0)${point}00"
 STUB
   cat >"$s/bin/lvextend" <<'STUB'
 #!/bin/sh

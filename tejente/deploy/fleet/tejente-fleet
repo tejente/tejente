@@ -2063,7 +2063,8 @@ set_line() {
 }
 # shellcheck disable=SC2016  # the text of a script of the server
 script_start() { # <phase>
-  printf '%s\n' "# phase: $1" 'set -eu' 'main() {' 'H="${TEJENTE_HOME:-/opt/tejente}"' \
+  # LC_ALL: in another language a server writes its numbers with a comma, and its messages in that language
+  printf '%s\n' "# phase: $1" 'set -eu' 'LC_ALL=C' 'export LC_ALL' 'main() {' 'H="${TEJENTE_HOME:-/opt/tejente}"' \
     'B="${TEJENTE_BIN_DIR:-/usr/local/bin}"' 'E="${TEJENTE_ETC:-/etc}"' 'M="$E/tejente-fleet-instance"'
 }
 script_end() { printf '%s\n' '}' '{ main </dev/null; exit $?; }'; }
