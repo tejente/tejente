@@ -339,5 +339,5 @@ The check of `init` (a listing with the credential that reads) is for every dest
 - That an old server is gone cannot be proved for a server of one's own: it rests on what the user types. One that
   is off and comes back later works beside the new one.
 - What was written after the last backup is lost with the server.
-- A restore with `--from-backup` is not tried with a real droplet, on macOS, nor with a timer of systemd.
+- A restore with `--from-backup` is not tried with a real droplet nor on macOS.
 - `LICENSE` asks for a paid license per instance in some cases, and says how a provider may use the name.

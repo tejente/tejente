@@ -513,8 +513,8 @@ offer Tejente to others. Read it before you run instances for clients.
 - Two instances at `localhost` share the session cookie in one browser.
 - Like `list` and `ssh`, `open` does not ask before it connects: whoever can write the fleet folder can send it,
   and the password you type there, somewhere else. Give write access only to who administers the instances.
-- `prepare` was tried with OpenSSH, `sudo` of Debian and stand-ins of LVM: not with `sudo-rs` of recent Ubuntu, nor
-  growing a real volume.
+- `prepare`, `create`, the nightly backup and the restore on another server were tried on virtual machines with
+  Ubuntu Server 26.04, on a local network and at `localhost`: not with a domain, nor a server at a provider.
 - A change of an account (SSH addresses, size, SSH keys) does not reach instances already made: change it in the
   panel of DigitalOcean.
 - A new fleet key would not open the states made with the old one, and no command changes it.

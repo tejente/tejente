@@ -192,3 +192,9 @@ MIX_ENV=test mix test --stale
 - Start: 2026-12-31T02:13:25+01:00
 - Branch: feat/tejente-fleet
 - End: 2026-12-31T04:35:10+01:00
+- Tried for real with Ricardo on 2026-12-31, on a virtual machine with Ubuntu Server 26.04 in Spanish, a clone of the
+  first server: `prepare` (password, `sudo-rs`, new host keys, LVM from 16.5 to 33 GB). It stopped at first at a number
+  with a decimal comma, fixed in `f87053f` with its test. `create demo --from-backup latest` then took 2.5 minutes;
+  counts and fingerprints of 12 tables were the same, `users` only by the date that the start of the application sets,
+  and Ricardo signed in and saw the data. Still not tried: `open` with a release that has FL7's change, the real answer
+  of OpenRouter, macOS.
