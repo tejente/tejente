@@ -95,18 +95,22 @@ quoted in the script, and `tejente install` writes them in the first `.env` (v0.
 only while the `.env` is not written; a restore keeps the mail of the backup.
 
 - **The check** is `GET /domains?limit=100` of Resend, which sends nothing, with the key in the input of `curl`
-  ([errors](https://resend.com/docs/api-reference/errors)). Refused: 403 `restricted_api_key` (not active) or
-  `suspended_api_key`, and 400 or 401 `validation_error` with "API key is invalid". 401 `restricted_api_key` is a
+  ([errors](https://resend.com/docs/api-reference/errors)). Refused: 403 `restricted_api_key` (not active),
+  `suspended_api_key` or `invalid_api_key`, and 400 or 401 `validation_error` with "API key is invalid". 401 `restricted_api_key` is a
   key that may only send: good, and its domain cannot be asked. Anything else, a 403 or 429 of another kind
-  included, asks whether to go on. A listed domain that is not `verified` or `partially_verified`, or that is not in
+  included, says what Resend answered and asks whether to go on. A listed domain that is not `verified` or `partially_verified`, or that is not in
   a whole list, is told, and one may go on. The address changes only for the tests (`TEJENTE_FLEET_RESEND_API`, a
   port of `127.0.0.1`).
 - **`config <name> resend`** looks first at `tejente config show`: with any `TEJENTE_SMTP_*` set it changes
-  nothing. It changes both values with `tejente config set` (which v0.6.1 has), keeping a copy of `.env` that goes
-  back when the second is refused, with the signals ignored between the two, and restarts once. The order leaves at
-  no moment a key with no sender: the sender first when setting, the key first with `--clear`. A `SIGKILL` between
-  the two may leave a sender with no key (the application starts, and `tejente restart` refuses it until it is
-  cleared or completed) and the copy `.env.before-mail`.
+  nothing. Every write is `tejente config set` (which v0.6.1 has), under the lock of `tejente`: `.env` is never
+  copied nor put back, so what a backup, a restore or an update wrote meanwhile stays. When setting, the previous
+  sender is read first, and if it cannot be read exactly nothing changes; the sender goes first, then the key, and a
+  key that is not taken puts the previous sender back. `--clear` takes the key first, then the sender. So there is
+  no moment with a key and no sender, the signals are ignored in between, and there is one restart. What can be
+  left: when the undo fails too, the new sender stays (with the old key if there was one, else with none); when the
+  second step of `--clear` fails, the key is gone and the sender stays; a `SIGKILL` between the two leaves the same
+  as either. A sender with no key lets the running application go on and makes `tejente restart` refuse, until the
+  command is run again.
 
 **The files of the release.** `create` takes `install.sh`, `tejente`, `docker-compose.yml`, `Caddyfile`,
 `env.example` and `SHA256SUMS`, as `deploy/release_assets.sh` writes them, from `release/` beside the command, or

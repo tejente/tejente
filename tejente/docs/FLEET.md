@@ -409,8 +409,12 @@ sudo tejente update
 ### Mail of an instance
 
 An instance sends its mail (invitations, recovery of passwords, the PIN of Claude and ChatGPT, notices) by
-[Resend](https://resend.com) or by your own SMTP server; without either, invitations show a link to copy and a lost
-password cannot be recovered by e-mail.
+[Resend](https://resend.com) or by your own SMTP server; without either, invitations show a link to copy, a lost
+password cannot be recovered by e-mail and no PIN is sent to connect Claude or ChatGPT (a network with
+[its own mail](../README.md#mail) still sends them to the people who belong to it and to no other).
+
+Setting the mail also lets Claude and ChatGPT connect to every network (`TEJENTE_OAUTH_NETWORKS=*`), unless you have
+set that variable yourself. `--clear` leaves that line as it is.
 
 **By Resend.** `create` asks for a Resend API key after the OpenRouter key, and leaving it empty means no mail. With
 a key it asks for the sender (`red@your-domain` or `Tejente <red@your-domain>`), of a domain that you verified in
@@ -423,14 +427,16 @@ tejente-fleet config acme resend --clear
 ```
 
 The first sets or changes both, and the second takes both away after a yes. Each restarts Tejente, so its web stops
-for some seconds. A change takes both values or neither.
+for some seconds. A change takes both values or neither: when the key is not saved, the sender of before is put
+back. If that cannot be done, or `--clear` takes the key and not the sender, it says what is left and which command
+to run again.
 
 The key is checked before it is saved, with a question that sends nothing (the list of the domains of the key):
 
 - a key that Resend refuses is not taken. One that may **only send** (`Sending access`) is good, but with it Resend
   does not tell whether the domain of the sender is verified;
 - with a key of full access, a domain of the sender that is not verified is told, and you may go on;
-- when Resend does not answer that question, you say whether to go on.
+- when Resend does not answer that question, or answers something that does not settle it, you say whether to go on.
 
 A restore keeps the mail of the backup and asks nothing.
 
