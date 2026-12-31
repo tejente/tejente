@@ -65,7 +65,9 @@ branch it publishes `sha-<short>`, and on a tag `vX.Y.Z` and `sha-<short>`, neve
 | `env.example` | the `.env.example` of `tejente/deploy/`, renamed because GitHub renames assets that start with a period |
 | `install.sh` | the installer, pinned to the release: it installs `vX.Y.Z` |
 | `tejente` | the command it installs in the path |
-| `SHA256SUMS` | checksums of the other five: `sha256sum --check SHA256SUMS` |
+| `install-fleet.sh` | the installer of `tejente-fleet`, pinned to the release ([FLEET.md](../tejente/docs/FLEET.md)) |
+| `tejente-fleet-vX.Y.Z.tar.gz` | `tejente-fleet`, its modules and the files that it installs on a server, of this release |
+| `SHA256SUMS` | checksums of the other seven: `sha256sum --check SHA256SUMS` |
 
 `image.yml` builds each architecture on its own native runner and pushes it with no tag. Before any tag exists, on
 both: the image is checked for secrets, installed from scratch with the compose, and upgraded from the previous
@@ -93,7 +95,7 @@ untagged versions that no tag uses, and the list does not tell them apart.
   deploy/release_assets.sh vX.Y.Z "$out"
   (cd "$out" && sha256sum --check --strict SHA256SUMS)
   gh release upload vX.Y.Z "$out/docker-compose.yml" "$out/Caddyfile" "$out/env.example" \
-    "$out/install.sh" "$out/tejente" --clobber
+    "$out/install.sh" "$out/tejente" "$out/install-fleet.sh" "$out/tejente-fleet-vX.Y.Z.tar.gz" --clobber
   # last: a release that has SHA256SUMS has every file
   gh release upload vX.Y.Z "$out/SHA256SUMS" --clobber
   ```

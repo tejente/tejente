@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       key: ${{ steps.diff.outputs.key }}
+      fleet: ${{ steps.diff.outputs.fleet }}
       run: ${{ steps.diff.outputs.changed != 'false' && steps.green.outputs.cache-hit != 'true' }}
     steps:
       - uses: actions/checkout@v4
@@ -243,7 +244,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shell scripts of the installation
-        run: shellcheck -x deploy/*.sh deploy/tejente
+        run: shellcheck -x deploy/*.sh deploy/tejente deploy/fleet/tejente-fleet deploy/fleet/*.sh
       - name: Tests of the release scripts, the installer and the command
         run: |
           deploy/check_image_test.sh
@@ -271,6 +272,69 @@ jobs:
         run: E2E_IMAGE=tejente:ci deploy/install_e2e.sh
       - name: Back up, update, roll back and restore an installation with data
         run: E2E_IMAGE=tejente:ci deploy/recovery_e2e.sh
+
+  # tejente-fleet with stand-ins, with dash and bash. A job of its own, beside the others, and only when what it
+  # tests changes: it takes minutes, and most pull requests do not touch it (ADR-155)
+  fleet-test:
+    needs: changes
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.fleet != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      # it downloads the archive of age (checked) from its release
+      - name: Tests of tejente-fleet
+        run: deploy/fleet/fleet_test.sh
+
+  # What is heavy of tejente-fleet, only in a pull request to `main` (ADR-100, ADR-155): in one to `dev` both jobs
+  # are skipped and `automerge` does not list them, so nothing waits for them there. `shellcheck`
+  # runs in every pull request, in `install-smoke`, and `fleet_test.sh` on Linux in `fleet-test`.
+  # FL5: the modules with the real OpenTofu, and `tejente-fleet` on a server in a container, here with systemd
+  fleet:
+    needs: changes
+    if: needs.changes.outputs.run == 'true' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: The modules with the real OpenTofu, against a stand-in of the API
+        run: deploy/fleet/tofu_test.sh
+      - name: Build the image of this branch
+        run: docker build --quiet --tag tejente:ci .
+      # the server of the test keeps its images on this disk, and install.sh asks it for 10 GB free
+      - name: Free the disk the build took
+        run: docker builder prune --all --force
+      - name: Create, back up, destroy and rebuild an instance
+        run: E2E_IMAGE=tejente:ci deploy/fleet/fleet_e2e.sh
+
+  # FL5: the tests of tejente-fleet with the `sh` of macOS. The tests themselves need GNU tools; what
+  # tejente-fleet runs is what macOS has. The runner has no Docker.
+  fleet-macos:
+    needs: changes
+    if: needs.changes.outputs.run == 'true' && github.base_ref == 'main'
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: GNU tools for the tests themselves
+        run: |
+          brew install bash coreutils findutils gnu-sed gnu-tar grep
+          prefix="$(brew --prefix)"
+          gnu=""
+          for formula in coreutils findutils gnu-sed gnu-tar grep; do
+            echo "$prefix/opt/$formula/libexec/gnubin" >>"$GITHUB_PATH"
+            gnu="${gnu:+$gnu:}$prefix/opt/$formula/libexec/gnubin"
+          done
+          echo "$prefix/bin" >>"$GITHUB_PATH"
+          echo "FLEET_TEST_SERVER_PATH=$gnu" >>"$GITHUB_ENV"
+      - name: Tests of tejente-fleet with /bin/sh
+        run: deploy/fleet/fleet_test.sh
 
   # Conventional commit rules for PR titles and commit subjects (CONTRIBUTING.md).
   # The rules live in commitlint.config.cjs; this job is independent from the
@@ -330,8 +394,14 @@ jobs:
 
   # Remembers that this content is green, for the next pushes of the same pull request (see `changes`)
   green:
-    needs: [changes, test, web-test, architecture, install-smoke]
-    if: needs.changes.outputs.run == 'true'
+    needs: [changes, test, web-test, architecture, install-smoke, fleet-test]
+    # `!cancelled()`, or a `fleet-test` that is not needed would skip this job too
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.run == 'true' &&
+      needs.test.result == 'success' && needs.web-test.result == 'success' &&
+      needs.architecture.result == 'success' && needs.install-smoke.result == 'success' &&
+      (needs.fleet-test.result == 'success' ||
+      (needs.fleet-test.result == 'skipped' && needs.changes.outputs.fleet == 'false'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -348,19 +418,22 @@ jobs:
   # A draft stays open; releases to main are merged by hand.
   automerge:
     # every test job must be listed here (a matrix counts with all its legs): an unlisted one would not
-    # stop the merge of a red PR
+    # stop the merge of a red PR. But `fleet` and `fleet-macos`, which only run with base `main`, where nothing
+    # merges itself
     # `!cancelled()` lets it run with skipped jobs, so the results are spelled out: skipped is only good when
     # `changes` worked and said there was nothing to test
-    needs: [changes, test, web-test, architecture, install-smoke, commitlint]
+    needs: [changes, test, web-test, architecture, install-smoke, fleet-test, commitlint]
     if: >-
       !cancelled() &&
       needs.changes.result == 'success' &&
       needs.commitlint.result == 'success' &&
       ((needs.changes.outputs.run == 'false' && needs.test.result == 'skipped' &&
       needs.web-test.result == 'skipped' && needs.architecture.result == 'skipped' &&
-      needs.install-smoke.result == 'skipped') ||
+      needs.install-smoke.result == 'skipped' && needs.fleet-test.result == 'skipped') ||
       (needs.test.result == 'success' && needs.web-test.result == 'success' &&
-      needs.architecture.result == 'success' && needs.install-smoke.result == 'success')) &&
+      needs.architecture.result == 'success' && needs.install-smoke.result == 'success' &&
+      (needs.fleet-test.result == 'success' ||
+      (needs.fleet-test.result == 'skipped' && needs.changes.outputs.fleet == 'false')))) &&
       github.event_name == 'pull_request' &&
       github.base_ref == 'dev' &&
       github.event.pull_request.author_association == 'OWNER' &&

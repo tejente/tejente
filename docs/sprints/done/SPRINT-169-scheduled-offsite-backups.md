@@ -1,9 +1,9 @@
 ---
 id: SPRINT-169
-title: "tejente makes nightly encrypted backups in another place"
+title: tejente makes nightly encrypted backups in another place
 slug: scheduled-offsite-backups
-status: queue
-priority: 36
+status: done
+priority: 46
 created_at: 2026-12-29
 depends_on: []
 base_branch: dev
@@ -68,6 +68,7 @@ Tests first in each step.
 - Settled while planning, not asked: it goes in `tejente` and not in the fleet, so that whoever installs one server has it too.
 - Settled while planning, not asked: 3 copies on the server, 03:00 UTC, and the notice as two addresses, which is what the usual services of this kind take.
 - Ricardo, 2026-12-30 (chat): the nightly backups have their own directory, and the timer is tested with a real systemd.
+- Ricardo, 2026-12-30 (chat, during the run): no container with systemd ever starts on a person's computer. A privileged one took the consoles of the machine, closed the desktop session twice and changed `kernel.sysrq` and `kernel.core_pattern`. The real timer is tested only in the disposable runner of CI, and its criterion stays open until there is a pull request; here the timer is tested with stand-ins and `backup-run` on the server without systemd.
 
 ## Preguntas abiertas
 
@@ -76,15 +77,25 @@ Tests first in each step.
 ## Criterios de aceptación
 
 - [ ] A backup made by the timer, started by systemd in the server of the test and not by calling `backup-run`, downloaded and opened with the private key, restores on a clean server with its data — `deploy/recovery_e2e.sh`.
-- [ ] With only what is on the server, the uploaded file cannot be opened — test that looks for a private key and tries.
-- [ ] The application container does not see any variable of `backup.conf` — e2e test.
-- [ ] No secret in the arguments of any program, in the output, in the journal or in `backup.status` — `deploy/tejente_test.sh`, with the recording stand-ins.
-- [ ] With the store down, with a wrong credential and with no room: the application is running again, the run fails, the notice is of failure and nothing half made is left — tests.
-- [ ] With two destinations and one down, the other has its file and the run is failed — test.
-- [ ] `deploy/install_e2e.sh` passes with the server without systemd, as before.
-- [ ] A fourth run leaves 3 of its files, and those made by hand and by `update` are intact — test.
-- [ ] A program whose checksum does not match is not run — test.
-- [ ] `tejente update` keeps the schedule and its configuration — `deploy/recovery_e2e.sh`.
+  - pending: CI. Not run with a real timer; here `recovery_e2e.sh` calls `backup-run` itself and restores that file: `ok   after restoring the backup of the night: search answers, the document has its hash and the work keeps its history`
+- [x] With only what is on the server, the uploaded file cannot be opened — test that looks for a private key and tries.
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   no private key on the server, and neither age nor restore opens the file there`
+- [x] The application container does not see any variable of `backup.conf` — e2e test.
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   no variable of backup.conf in a container, no secret in the journal, the output or backup.status`
+- [x] No secret in the arguments of any program, in the output, in the journal or in `backup.status` — `deploy/tejente_test.sh`, with the recording stand-ins.
+  - `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL): `ok   not in any argument`, `ok     nor in backup.status`. In the journal of systemd: pending CI (never read here; locally the output of `backup-run` stands for it)
+- [x] With the store down, with a wrong credential and with no room: the application is running again, the run fails, the notice is of failure and nothing half made is left — tests.
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   the store down: failed, told, the application runs, nothing half made` (and `a wrong credential`, `no room`); `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL)
+- [x] With two destinations and one down, the other has its file and the run is failed — test.
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   with one destination refused, the other has its file and the run is failed`; `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL): `ok   one destination down: the run fails`
+- [x] `deploy/install_e2e.sh` passes with the server without systemd, as before.
+  - `deploy/install_e2e.sh` (exit 0): `== All checks passed`
+- [x] A fourth run leaves 3 of its files, and those made by hand and by `update` are intact — test.
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   a fourth file leaves 3, and those made by hand and by update are intact`
+- [x] A program whose checksum does not match is not run — test.
+  - `deploy/tejente_test.sh` (exit 0, 1005 ok, 0 FAIL): `ok   a program that does not match its checksum is not run`
+- [x] `tejente update` keeps the schedule and its configuration — `deploy/recovery_e2e.sh`.
+  - `deploy/recovery_e2e.sh` (local, no systemd): `ok   backup.conf, the timer and the service as before` (the files only). That systemd keeps the timer enabled and active after the update: pending CI
 
 ## Verificación
 
@@ -102,7 +113,8 @@ deploy/recovery_e2e.sh
 ## Riesgos y límites
 
 - What could break: `backup`, `update` and `restore`, which share the lock and the stopping of the application.
-- If systemd does not start in the container, here or in the runner of CI, the sprint is blocked and asks: the criterion of the timer is not replaced by a stand-in.
+- `deploy/e2e_server.sh` refuses to start systemd outside GitHub Actions, before creating anything. In CI its image has no getty, `systemd-sysctl`, `systemd-udevd`, `systemd-modules-load` nor `systemd-logind`.
+- The criterion of the timer is not ticked with a stand-in: it waits for CI.
 - The application stops for a moment each night: the guide says so, and how to change the hour.
 - A credential that can also delete lets whoever enters the server delete the copies: the guide asks for one that only writes, or for versions in the bucket.
 - Only SeaweedFS is tested. The guide does not say that another store works until somebody tries it.
@@ -112,13 +124,14 @@ deploy/recovery_e2e.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
+- Start: 2026-12-30T11:35:43+01:00
+- Branch: feat/tejente-fleet
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
+- CI: not run; pending there: the real timer (criterion 1), the journal (4) and the timer enabled after an update (10)
+- Review: 2 blockers (success told with the application down; an unfinished restore backed up as good), fixed in round 1 of 2; the orchestrator read the diff of the fixes
+- Merge (commit): none
 - End:
-- Notes / blockers:
+- Notes / blockers: `member_tool_test.exs` is run at the end of the chain. No systemd container on a person's computer (decision of 2026-12-30).
+- End: 2026-12-30T13:22:54+01:00

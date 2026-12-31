@@ -343,16 +343,22 @@ if config_env() == :prod do
   public_uri =
     URI.parse(env.("TEJENTE_PUBLIC_URL") || "http://localhost:#{env.("PORT") || "4000"}")
 
+  check_origin =
+    cond do
+      # FL7: an address at localhost is reached through a tunnel on whatever port is free
+      env.("TEJENTE_PUBLIC_URL") && public_uri.host == "localhost" ->
+        ["//localhost"]
+
+      env.("TEJENTE_PUBLIC_URL") ->
+        ["#{public_uri.scheme}://#{public_uri.host}:#{public_uri.port}"]
+
+      true ->
+        ["http://localhost:#{public_uri.port}", "http://127.0.0.1:#{public_uri.port}"]
+    end
+
   config :tejente_web, TejenteWeb.Endpoint,
     url: [scheme: public_uri.scheme, host: public_uri.host, port: public_uri.port],
-    check_origin:
-      if(env.("TEJENTE_PUBLIC_URL"),
-        do: ["#{public_uri.scheme}://#{public_uri.host}:#{public_uri.port}"],
-        else: [
-          "http://localhost:#{public_uri.port}",
-          "http://127.0.0.1:#{public_uri.port}"
-        ]
-      )
+    check_origin: check_origin
 
   config :tejente_web, TejenteWeb.Endpoint,
     http: [

@@ -267,6 +267,7 @@ jobs:
           (cd "$out" && sha256sum --check --strict SHA256SUMS)
           # SHA256SUMS goes last: a release that has it has every file
           gh release upload "$RELEASE" "$out/docker-compose.yml" "$out/Caddyfile" "$out/env.example" \
-            "$out/install.sh" "$out/tejente" --repo "$GITHUB_REPOSITORY" --clobber
+            "$out/install.sh" "$out/tejente" "$out/install-fleet.sh" "$out/tejente-fleet-$RELEASE.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE" "$out/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
           echo "- Release files attached to \`${RELEASE}\`" >> "$GITHUB_STEP_SUMMARY"

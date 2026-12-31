@@ -3186,6 +3186,8 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 ### Consequences
 
 - A test must not read files outside `tejente/`: a change there would not run it.
+- **Amended (SPRINT-174, ADR-155):** the jobs `fleet` and `fleet-macos` run only in a pull request to `main`, and
+  `automerge` and `green` do not wait for them.
 - A flaky test that passed is not run again by the last commit.
 - A direct push to `dev` is still not tested; the next pull request that changes `tejente/` tests the result.
 
@@ -5578,3 +5580,81 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - The default privacy text is not legal advice.
 - Migration `20270127100000_create_form_links`: expand only (`form_links`, `form_link_days`,
   `form_submissions.link_id`).
+
+## ADR-154: Nightly backups are encrypted to a public key and sent by the server
+
+- **Date:** 2026-12-30
+- **Status:** Accepted (by the sprint SPRINT-169). Extends ADR-110, which left scheduling, rotation and external
+  destinations out.
+- **Context:** A backup holds the keys that open everything, so it cannot leave the server as it is, and a server
+  that has been entered must not give back the copies already sent. `.env` reaches the application container whole.
+
+### Decision
+
+- **It belongs to `tejente`,** not to a fleet, so that one installation has it too.
+- **`age` with a public key only** on the server. The private key is made and kept elsewhere.
+- **`rclone` to any S3 store.** Credentials reach it by its environment; nothing is an argument.
+- **Both programs are downloaded at a fixed version** and checked against a checksum of the archive and another of
+  the program, the latter before every use. rclone publishes the checksums of its archives; age publishes none.
+- **`/opt/tejente/backup.conf`,** mode 600, read as `.env` is, outside `.env` and outside the backup.
+- **A systemd timer** written by the command. A server without systemd gets no schedule, only the advice.
+- **The minutes are chosen once,** when only an hour is given, and written in the timer. A night the server was off
+  is not made up at boot, which would stop the application at any hour.
+- **The nightly files have their own directory,** unencrypted as the others, so that `tejente restore` takes them
+  and removing the old ones never reaches a backup made by hand or by `update`. The last 3 are kept.
+- **Nothing is removed from the store:** expiry is a rule of the bucket, and the credential may be one that cannot
+  delete. The size is checked when it can read; when it cannot, the status says it was not checked.
+- **The application runs again before the encryption and the uploads,** which hold no lock of the commands. A run
+  waits up to an hour for an update or a restore.
+- **The notice is two requests,** to the address and to the address with `/fail`.
+- **A run is good only if the application runs again.** When it does not, the file is still encrypted and sent, the
+  run is failed and the address is requested with `/fail`.
+- **A restore that did not end is written down** (`/opt/tejente/restore.unfinished`), so that the nights do not take
+  an empty or partial database as good and remove the good copies. Until a restore ends, `backup-run` fails,
+  `update` refuses and `backup` warns. Removing the file by hand is for whoever knows the data is good.
+- **A backup that stops the application writes it down** (`/opt/tejente/backup.stopped`). The next night starts an
+  application that a killed run left stopped; `tejente stop` removes the file, so one stopped by hand stays so.
+- **The test with a real systemd runs in CI only.** A privileged container whose first process is systemd is not
+  isolated from its host: on a person's computer it started getty on the consoles of the machine, closed the desktop
+  session and changed `kernel.sysrq` and `kernel.core_pattern`. `deploy/e2e_server.sh` refuses it outside GitHub
+  Actions before creating anything, and its image masks the units that reach the consoles, the hardware and the
+  kernel. Elsewhere `recovery_e2e.sh` uses the server without systemd, calls `backup-run` itself and says that the
+  timer is not tested.
+
+### Consequences
+
+- The application stops for a moment each night, and a backup needs about twice its size free besides the 3 kept.
+- The server needs `unzip` or `python3` to unpack rclone.
+- Restoring from the store is by hand: download, `age -d`, `tejente restore`.
+- With the vault on S3 the bucket is not copied, as in ADR-110.
+- Only SeaweedFS is tested among the stores.
+- A run killed with SIGKILL or by a power cut tells nobody: it writes no status and requests no address. A watcher
+  of the address sees that the request did not come.
+- A file of `nightly/` dated in the future (a clock that was wrong) keeps one of the 3 places until that date passes
+  or it is removed by hand.
+- An application that was in a crash loop before the backup counts as started when Docker takes the order.
+
+## ADR-155: tejente-fleet is published with each release, and tested for real by hand
+
+- **Date:** 2026-12-30
+- **Status:** Accepted (scope decided by Ricardo, 2026-12-29 and 2026-12-30)
+- **Context:** `tejente-fleet` is for others to create instances. It has to be downloaded without the repository,
+  and it spends money of who runs it. There is no Mac to try it on, and pull requests to `dev` must not get longer.
+
+### Decision
+
+- **One package per release**, `tejente-fleet-<version>.tar.gz`, with the command, the modules and the release files
+  it installs, so that a command creates instances of its own release. `install-fleet.sh`, pinned to the release,
+  installs it for one user. Its line in `SHA256SUMS` shows integrity, not origin.
+- **Linux and WSL.** On macOS it warns that it was not tried there.
+- **Heavy checks only towards `main`:** the jobs `fleet` and `fleet-macos`. `fleet_test.sh` runs in a job
+  of its own, `fleet-test`, beside the others, in the pull requests that change `deploy/`, the guide or the workflow
+  (`scripts/ci_changes.sh`), so that the rest do not get longer.
+- **The test with a real droplet is by hand**, before a release that changes `deploy/fleet/`, and its report goes in
+  the pull request of the release. It is never in CI: it would need a token that spends money in a public
+  repository.
+
+### Consequences
+
+- The format of the fleet folder and the commands are public from here: a change has to read what is there.
+- `fleet-macos` is seen for the first time in the pull request of a release.

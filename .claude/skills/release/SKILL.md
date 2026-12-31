@@ -43,12 +43,18 @@ Change nothing.
 5. Note the new migrations, new or changed environment variables, and `BREAKING CHANGE` commits.
 6. Expected version below 1.0: `feat` or breaking bumps the minor, only `fix` bumps the patch.
 
+7. When `git diff --stat origin/main..origin/dev -- tejente/deploy/fleet` is not empty, ask the user for the
+   report of `tejente/deploy/fleet/droplet_test.sh` (ADR-155), and put it in the pull request of gate 1. It costs
+   money and only the user runs it: never run it, nor ask for its tokens. Without a report, say it at gate 1.
+
 Report: number of commits, expected version and risks.
 
 ## 1. Gate: merge `dev` into `main`
 
 Open the pull request (`--base main --head dev`, title `chore: merge dev into main for release`).
 Wait for CI in the background. Show the pull request, the checks and the head commit, then ask.
+Do not merge it while the check `fleet` or `fleet-macos` is red or did not run (ADR-155): no other job waits for
+them. Say which, and stop.
 
 After "sí": `gh pr merge <n> --merge --match-head-commit <sha>`. Always a merge commit: a squash
 leaves Release Please with one commit.

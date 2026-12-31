@@ -6,7 +6,8 @@
 #
 # About secrets: `.env` is never sourced nor evaluated, only read line by line. A secret is handled with the
 # builtins of the shell, never as the argument of a program, where the process list would show it, and no
-# message repeats a value or what compose says about the file.
+# message repeats a value or what compose says about the file. The same holds for `backup.conf`, the settings of
+# the nightly backups, whose credentials reach rclone by its environment.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -24,8 +25,22 @@ SERVER_FILES="docker-compose.yml Caddyfile env.example"
 COMPOSE_MINIMUM=2.24.0
 ENGINE_MINIMUM=25
 WAIT_SECONDS=600
+QUIET_UP=""
 # how long a second writer of .env waits for the first one
 LOCK_SECONDS="${TEJENTE_LOCK_SECONDS:-30}"
+# the nightly backups: their settings, outside .env and outside the backup, what the last run did, and their own
+# directory, the only one where old files are removed
+BACKUP_CONF="$HOME_DIR/backup.conf"
+STATUS_FILE="$HOME_DIR/backup.status"
+NIGHTLY_DIR="$HOME_DIR/backups/nightly"
+# written before a restore replaces the data and removed when database and files are both in place
+UNFINISHED="$HOME_DIR/restore.unfinished"
+# written before a backup stops the application and removed when it runs again, or the user stops or starts it:
+# found by the next night, it tells a killed run from `tejente stop`
+STOPPED_MARK="$HOME_DIR/backup.stopped"
+# TEJENTE_UNIT_DIR and TEJENTE_SYSTEMD_RUNTIME are for the tests
+UNIT_DIR="${TEJENTE_UNIT_DIR:-/etc/systemd/system}"
+SYSTEMD_RUNTIME="${TEJENTE_SYSTEMD_RUNTIME:-/run/systemd/system}"
 
 # what may be shown and given as an argument; every other variable, known or not, is a secret
 SHOWN="TEJENTE_IMAGE TEJENTE_TAG TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_MAIL_FROM TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_TLS \
@@ -70,6 +85,8 @@ WORK_DIR=""
 # set while this command has the application (or the database) in another state than it found it
 APP_STOPPED=""
 DB_STARTED=""
+# set when the application that this command stopped did not start again
+NOT_BACK=""
 # what a restore that stops has to say: the step, and the copy of the .env it replaced
 RESTORING=""
 KEPT_ENV=""
@@ -80,6 +97,13 @@ SWITCH_PREVIOUS=""
 SWITCH_STUCK=""
 # what to say when the new version is interrupted while it starts
 SWITCH_ADVICE=""
+# set while backup-run has not reported how it ended, with what it reports
+BACKUP_RUN=""
+RUN_STAGE="" RUN_VERSION="" RUN_SIZE="" RUN_FILE="" RUN_RESULTS="" RUN_FAILED=""
+NOTIFY_URL=""
+UPLOAD_DIR=""
+TOOL_DIR=""
+RUN_ENTRY=""
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -99,10 +123,18 @@ cleanup() {
   [ -z "$NEW_FILE" ] || rm -f "$NEW_FILE"
   [ -z "$BACKUP_DIR" ] || rm -rf "${BACKUP_DIR:?}"
   [ -z "$WORK_DIR" ] || rm -rf "${WORK_DIR:?}"
+  [ -z "$UPLOAD_DIR" ] || rm -rf "${UPLOAD_DIR:?}"
+  [ -z "$TOOL_DIR" ] || rm -rf "${TOOL_DIR:?}"
   [ -z "$SWITCH" ] || switch_stopped
   put_back
   [ -z "$RESTORING" ] || restore_stopped
   unlock
+  # after the application is running again
+  [ -z "$BACKUP_RUN" ] || backup_report failed
+  if [ -n "$RUN_ENTRY" ]; then
+    rm -f "${RUN_ENTRY:?}"
+    rmdir "${RUN_ENTRY%/*}" 2>/dev/null
+  fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -215,7 +247,7 @@ born() {
 # Where there is no flock: a directory with one file, named after its writer. A writer that was killed is told
 # apart by its file, and removed; two that create theirs at once both see the other and step back.
 lock_by_directory() {
-  directory="$HOME_DIR/.lock.d"
+  directory="${1:-$HOME_DIR/.lock.d}"
   entry="$directory/$$.$(born $$)"
   for other in "$directory"/*; do
     [ -e "$other" ] || continue
@@ -343,6 +375,9 @@ unfit() {
       { [ "${#2}" -ge 12 ] && [ "${#2}" -le 72 ]; } || say "it needs 12 to 72 characters"
       ;;
     TEJENTE_ADMIN_EMAIL) valid_email "$2" || say "it is not an e-mail address" ;;
+    OPENROUTER_API_KEY)
+      case "$2" in *[[:blank:]]*) say "it has a space, which no key of OpenRouter has: something else may have been pasted" ;; esac
+      ;;
     TEJENTE_MAIL_FROM) case "$2" in *@*) ;; *) say "it has no e-mail address" ;; esac ;;
     TEJENTE_SMTP_HOST)
       case "$2" in *[!A-Za-z0-9._-]*) say "it must be only the name of the server, with no port" ;; esac
@@ -572,10 +607,20 @@ validate() {
 
 # up [--force-recreate]
 up() {
-  compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" || {
+  # quiet: what compose writes, hundreds of lines when it pulls images, is shown only when it fails
+  if [ -n "$QUIET_UP" ]; then
+    u_status=0
+    u_said="$(compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" 2>&1)" || u_status=$?
+    [ "$u_status" -eq 0 ] || say "$u_said" >&2
+  else
+    u_status=0
+    compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" || u_status=$?
+  fi
+  [ "$u_status" -eq 0 ] || {
     compose ps --all || true
     die "the services did not get healthy: see 'tejente logs' (and 'tejente logs caddy' for the certificate)"
   }
+  rm -f "${STOPPED_MARK:?}"
 }
 
 start() {
@@ -1010,7 +1055,8 @@ volumes yourself (docker volume ls) and run this again."
     configure
   fi
   unlock
-  say "Starting Tejente (the first time it downloads the images)..."
+  say "Starting Tejente (the first time it downloads the images, which takes some minutes)..."
+  QUIET_UP=yes
   start
   get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
   say ""
@@ -1131,6 +1177,7 @@ stop_application() {
   # one in a crash loop is between two starts, each of which migrates: it is stopped too
   looping="$(compose ps --status restarting -q app)" || die "cannot ask Docker for the services"
   if [ -n "$application$looping" ]; then
+    : >"$STOPPED_MARK" || die "cannot write in $HOME_DIR: the application was not stopped"
     APP_STOPPED=yes
     [ -z "$looping" ] || APP_STOPPED=looping
     compose stop app || die "the application could not be stopped"
@@ -1145,10 +1192,17 @@ put_back() {
   if [ -n "$APP_STOPPED" ]; then
     printf 'Starting the application again...\n' >&2
     if [ "$APP_STOPPED" = looping ]; then
-      compose start app >/dev/null 2>&1 || warn "the application did not start: see 'tejente logs'"
+      if compose start app >/dev/null 2>&1; then
+        rm -f "${STOPPED_MARK:?}"
+      else
+        NOT_BACK=yes
+        warn "the application did not start: see 'tejente logs'"
+      fi
+    elif compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app >/dev/null 2>&1; then
+      rm -f "${STOPPED_MARK:?}"
     else
-      compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app >/dev/null 2>&1 ||
-        warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
+      NOT_BACK=yes
+      warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
     fi
     APP_STOPPED="" DB_STARTED=""
   elif [ -n "$DB_STARTED" ]; then
@@ -1320,10 +1374,16 @@ backup() {
   need_docker
   need_readable
   lock
+  unfinished=""
+  [ ! -e "$UNFINISHED" ] ||
+    unfinished="a restore did not end: this backup may hold an empty or partial database. Run the restore again,
+and make another backup, before relying on it."
+  [ -z "$unfinished" ] || warn "$unfinished"
   make_backup "${1:-$HOME_DIR/backups}"
   put_back
   unlock
   backup_notes
+  [ -z "$unfinished" ] || warn "$unfinished"
 }
 
 # ── restore ─────────────────────────────────────────────────────────────────────────────────────
@@ -1501,9 +1561,17 @@ restore() {
   NEW_FILE="$ENV_FILE.new"
   cp "$WORK_DIR/files/env" "$ENV_FILE.new" || die "cannot write $ENV_FILE: nothing was changed"
   chmod 600 "$ENV_FILE.new"
-  # from here on the data is being replaced, and there is no version to roll back to
+  # from here on the data is being replaced, and there is no version to roll back to. Written down first, so that
+  # no backup of the night takes what a stopped or killed restore leaves
+  unfinished_before=""
+  [ ! -e "$UNFINISHED" ] || unfinished_before=yes
+  { printf 'since=%s\nfile=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${file##*/}" >"$UNFINISHED" &&
+    chmod 600 "$UNFINISHED"; } || die "cannot write $UNFINISHED: nothing was changed"
   rm -rf "${HOME_DIR:?}/previous"
-  mv -f "$ENV_FILE.new" "$ENV_FILE" || die "cannot write $ENV_FILE: nothing was changed"
+  mv -f "$ENV_FILE.new" "$ENV_FILE" || {
+    [ -n "$unfinished_before" ] || rm -f "${UNFINISHED:?}"
+    die "cannot write $ENV_FILE: nothing was changed"
+  }
   NEW_FILE=""
   RESTORING=stop
   need_readable
@@ -1518,6 +1586,8 @@ restore() {
   RESTORING=files
   compose run --rm --no-deps -T app sh -c 'find /data/vault -mindepth 1 -delete && tar -C /data/vault -xf -' \
     <"$WORK_DIR/files/vault.tar" || die "the stored files could not be copied"
+  # database and files are both in place
+  rm -f "${UNFINISHED:?}"
   RESTORING=start
   up --force-recreate
   RESTORING=""
@@ -1624,6 +1694,10 @@ update() {
   validate
   [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
   lock
+  # it would back up data that may be partial, and start a newer version over it, which migrates it
+  [ ! -e "$UNFINISHED" ] || die "a restore did not end, and the database or the files may be incomplete: nothing was
+changed. Run 'sudo tejente restore <file>' again, until it ends. Only if you know the data is good, remove
+$UNFINISHED and run this again."
   WORK_DIR="$(mktemp -d "$HOME_DIR/.update.XXXXXX")" || die "cannot write in $HOME_DIR"
   release="$WORK_DIR"
   fetch_release "$wanted" "$from"
@@ -1705,6 +1779,7 @@ If the cause is something like a port in use or the network, correct it and run 
 nothing is lost. Otherwise:
 $back"
   fi
+  rm -f "${STOPPED_MARK:?}"
   write_state "$HOME_DIR/previous" "$STATE_VERSION" "$STATE_PIN" "$STATE_BACKUP" "$TARGET" no ||
     warn "could not record that the update to $TARGET works"
   switch_done
@@ -1768,10 +1843,755 @@ $(restore_steps "$previous" "$STATE_BACKUP")"
     die "$previous did not get healthy: see 'tejente logs'. It may not run on the database of the newer version:
 restore the backup made before the update with 'sudo tejente restore $STATE_BACKUP'."
   fi
+  rm -f "${STOPPED_MARK:?}"
   switch_done
   rm -rf "${kept:?}"
   unlock
   say "Tejente is running $previous."
+}
+
+# ── Nightly backups ─────────────────────────────────────────────────────────────────────────────
+
+# backup.conf is read as .env is: line by line, never sourced nor evaluated
+DESTINATION_FIELDS="ENDPOINT REGION BUCKET PREFIX ACCESS_KEY_ID SECRET_ACCESS_KEY"
+# how many destinations backup.conf may name
+DESTINATIONS_MAXIMUM=9
+
+# The programs of the nightly backups, each with the checksum of the archive of its release and that of the program
+# in it. rclone publishes those of its archives (SHA256SUMS); age publishes none, so they were computed on them.
+RCLONE_VERSION=v1.76.1
+RCLONE_AMD64_SHA256=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+RCLONE_AMD64_BINARY_SHA256=61cf690cecc327eb3d9cfa0fcb2555f1a068c580ab59ae2bbd87f15ddd9c2192
+RCLONE_ARM64_SHA256=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698
+RCLONE_ARM64_BINARY_SHA256=80f1eda994a7488173c699743d6cfdb03b163ebd7ca39bb782cf0bd2bec889c0
+AGE_VERSION=v1.4.0
+AGE_AMD64_SHA256=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+AGE_AMD64_BINARY_SHA256=6626cb0c408c915ed7a0142e07a372407b7026acc851ae9850bdfed17f5707af
+AGE_ARM64_SHA256=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
+AGE_ARM64_BINARY_SHA256=e4421cf4609c8a83ed592883e4db33e52749652dd112278acadd86af89cbebec
+
+# matches <file> <checksum>
+matches() { [ -f "$1" ] && [ "$(sha256sum "$1" | awk '{ print $1 }')" = "$2" ]; }
+
+# ensure_program <rclone|age>: sets PROGRAM to it, in $HOME_DIR/bin, downloading it when it is not there. It is
+# checked before every use: one that does not match its checksum is never run.
+ensure_program() {
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=amd64 ;;
+    aarch64 | arm64) arch=arm64 ;;
+    *) die "there is no $1 for the architecture $(uname -m): the nightly backups need amd64 or arm64" ;;
+  esac
+  case "$1-$arch" in
+    rclone-amd64) pin="$RCLONE_AMD64_SHA256" binary_pin="$RCLONE_AMD64_BINARY_SHA256" ;;
+    rclone-arm64) pin="$RCLONE_ARM64_SHA256" binary_pin="$RCLONE_ARM64_BINARY_SHA256" ;;
+    age-amd64) pin="$AGE_AMD64_SHA256" binary_pin="$AGE_AMD64_BINARY_SHA256" ;;
+    age-arm64) pin="$AGE_ARM64_SHA256" binary_pin="$AGE_ARM64_BINARY_SHA256" ;;
+  esac
+  PROGRAM="$HOME_DIR/bin/$1"
+  ! matches "$PROGRAM" "$binary_pin" || return 0
+  [ ! -e "$PROGRAM" ] || warn "$PROGRAM does not match its checksum: it is not run, and is downloaded again"
+
+  command -v curl >/dev/null 2>&1 || die "this server lacks 'curl'"
+  if [ "$1" = rclone ]; then
+    command -v unzip >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 ||
+      die "this server lacks 'unzip': install it (apt-get install unzip) and run this again"
+    archive="rclone-$RCLONE_VERSION-linux-$arch.zip"
+    url="https://github.com/rclone/rclone/releases/download/$RCLONE_VERSION/$archive"
+    member="rclone-$RCLONE_VERSION-linux-$arch/rclone"
+  else
+    archive="age-$AGE_VERSION-linux-$arch.tar.gz"
+    url="https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/$archive"
+    member=age/age
+  fi
+  mkdir -p "$HOME_DIR/bin" || die "cannot create $HOME_DIR/bin"
+  TOOL_DIR="$(mktemp -d "$HOME_DIR/bin/.download.XXXXXX")" || die "cannot write in $HOME_DIR/bin"
+  say "Downloading $archive..."
+  https_get -o "$TOOL_DIR/$archive" "$url" || die "cannot download $url"
+  matches "$TOOL_DIR/$archive" "$pin" || die "$archive does not match its checksum: it is not used"
+  if [ "$1" = age ]; then
+    tar -xzf "$TOOL_DIR/$archive" -C "$TOOL_DIR" "$member" || die "cannot unpack $archive"
+  elif command -v unzip >/dev/null 2>&1; then
+    unzip -q "$TOOL_DIR/$archive" "$member" -d "$TOOL_DIR" || die "cannot unpack $archive"
+  else
+    python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract(sys.argv[2], sys.argv[3])' \
+      "$TOOL_DIR/$archive" "$member" "$TOOL_DIR" || die "cannot unpack $archive"
+  fi
+  matches "$TOOL_DIR/$member" "$binary_pin" || die "the program of $archive does not match its checksum: it is not used"
+  chmod 700 "$TOOL_DIR/$member"
+  mv -f "$TOOL_DIR/$member" "$PROGRAM" || die "cannot write $PROGRAM"
+  rm -rf "${TOOL_DIR:?}"
+  TOOL_DIR=""
+}
+
+# field_problem <name of backup.conf> <value>: why it cannot be that; empty when it can. Never repeats the value.
+field_problem() {
+  f_reason="$(unrepresentable "$2")"
+  if [ -n "$f_reason" ]; then
+    say "$f_reason"
+    return 0
+  fi
+  case "$1" in
+    BACKUP_AT) parse_at "$2" || say "it is not an hour of the day, HH or HH:MM in UTC" ;;
+    BACKUP_AGE_RECIPIENT)
+      case "$2" in
+        '') say "it is required: the public key of age that the backups are encrypted to (age1...)" ;;
+        *AGE-SECRET-KEY* | *age-secret-key*)
+          say "it is the private key: keep it away from this server, and give the public one (age1...)"
+          ;;
+        age1*[!0-9a-z]*) say "it is not a public key of age (age1...)" ;;
+        age1?*) ;;
+        *) say "it is not a public key of age (age1...)" ;;
+      esac
+      ;;
+    BACKUP_NOTIFY_URL)
+      case "$2" in
+        '') ;;
+        *[\ \"\\?#]*) say "it has a space, a quote, a backslash, '?' or '#': give an address that '/fail' can follow" ;;
+        https://?* | http://?*) ;;
+        *) say "it must start with https:// or http://" ;;
+      esac
+      ;;
+    *_ENDPOINT)
+      case "$2" in
+        '') ;;
+        *[\ @?#]*) say "it must be only the address of the store, with no user nor query" ;;
+        https://?* | http://?*) ;;
+        *) say "it must start with https:// or http:// (empty for Amazon S3)" ;;
+      esac
+      ;;
+    *_REGION) case "$2" in *[!A-Za-z0-9._-]*) say "it is not the name of a region" ;; esac ;;
+    *_BUCKET)
+      case "$2" in
+        '') say "it is required" ;;
+        . | .. | *[!A-Za-z0-9._-]*) say "it is not the name of a bucket" ;;
+      esac
+      ;;
+    *_PREFIX)
+      case "/$2/" in
+        *[!A-Za-z0-9._/-]* | */../*) say "it may only have letters, digits, '.', '_', '-' and '/'" ;;
+      esac
+      ;;
+    *) [ -n "$2" ] || say "it is required" ;;
+  esac
+}
+
+# parse_at <HH or HH:MM or empty>: sets AT_HOUR and AT_MINUTE (empty when only the hour is given)
+parse_at() {
+  AT_MINUTE=""
+  case "$1" in
+    '') AT_HOUR=3 ;;
+    [0-9] | [0-9][0-9]) AT_HOUR="$1" ;;
+    [0-9]:[0-5][0-9] | [0-9][0-9]:[0-5][0-9]) AT_HOUR="${1%:*}" AT_MINUTE="${1#*:}" ;;
+    *) return 1 ;;
+  esac
+  # no leading zero, which arithmetic reads as octal
+  AT_HOUR="${AT_HOUR#0}"
+  AT_HOUR="${AT_HOUR:-0}"
+  [ "$AT_HOUR" -le 23 ]
+}
+
+# chosen_at <HH or HH:MM or empty>: sets AT to HH:MM; without minutes, random ones, so that not every server
+# reaches the store at once
+chosen_at() {
+  parse_at "$1" || die "BACKUP_AT: it is not an hour of the day, HH or HH:MM in UTC"
+  if [ -z "$AT_MINUTE" ]; then
+    random="$(od -An -N2 -tu2 /dev/urandom | tr -d ' \n')"
+    AT_MINUTE="$(printf '%02d' "$((random % 60))")"
+  fi
+  AT="$(printf '%02d' "$AT_HOUR"):$AT_MINUTE"
+}
+
+# count_destinations <file>: sets DESTINATIONS to the last number that any variable of a destination has
+count_destinations() {
+  DESTINATIONS=0
+  n=1
+  while [ "$n" -le "$DESTINATIONS_MAXIMUM" ]; do
+    for field in $DESTINATION_FIELDS; do
+      get_value "$1" "BACKUP_${n}_$field"
+      [ -z "$PRESENT" ] || DESTINATIONS="$n"
+    done
+    n=$((n + 1))
+  done
+}
+
+# conf_problem <file>: what is wrong with a backup.conf, or nothing. Every destination from 1 is checked.
+conf_problem() {
+  number=0
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    number=$((number + 1))
+    parse_line "$raw"
+    if [ -n "$OPEN$TRAILING" ]; then
+      say "line $number opens a quote that does not close, or has text after one"
+      return 0
+    fi
+    case "$KEY" in
+      BACKUP_AT | BACKUP_AGE_RECIPIENT | BACKUP_NOTIFY_URL | BACKUP_[1-9]_ENDPOINT | BACKUP_[1-9]_REGION | \
+        BACKUP_[1-9]_BUCKET | BACKUP_[1-9]_PREFIX | BACKUP_[1-9]_ACCESS_KEY_ID | BACKUP_[1-9]_SECRET_ACCESS_KEY) ;;
+      '')
+        case "${raw#"${raw%%[! "$TAB"]*}"}" in
+          '' | '#'*) ;;
+          *)
+            say "line $number is not NAME=value"
+            return 0
+            ;;
+        esac
+        ;;
+      *)
+        # only a name of ours is repeated: anything else may be a secret on a line of its own
+        case "$KEY" in *[!A-Z0-9_]*) KEY="" ;; BACKUP_*) ;; *) KEY="" ;; esac
+        say "line $number: ${KEY:-its name} is not a setting of the nightly backups"
+        return 0
+        ;;
+    esac
+  done <"$1"
+  count_destinations "$1"
+  [ "$DESTINATIONS" -gt 0 ] || DESTINATIONS=1
+  checked="BACKUP_AT BACKUP_AGE_RECIPIENT BACKUP_NOTIFY_URL"
+  n=1
+  while [ "$n" -le "$DESTINATIONS" ]; do
+    for field in $DESTINATION_FIELDS; do checked="$checked BACKUP_${n}_$field"; done
+    n=$((n + 1))
+  done
+  for name in $checked; do
+    get_value "$1" "$name"
+    why="$(field_problem "$name" "$FOUND")"
+    if [ -n "$why" ]; then
+      say "$name: $why"
+      return 0
+    fi
+  done
+}
+
+# conf_line <name> <value>
+conf_line() {
+  quote_value "$2"
+  printf '%s=%s\n' "$1" "$QUOTED"
+}
+
+# copy_conf <file> <hour>: the settings of a checked file, in one order, with that hour and the prefixes without
+# slashes around
+copy_conf() {
+  conf_line BACKUP_AT "$2"
+  for name in BACKUP_AGE_RECIPIENT BACKUP_NOTIFY_URL; do
+    get_value "$1" "$name"
+    conf_line "$name" "$FOUND"
+  done
+  count_destinations "$1"
+  n=1
+  while [ "$n" -le "$DESTINATIONS" ]; do
+    for field in $DESTINATION_FIELDS; do
+      get_value "$1" "BACKUP_${n}_$field"
+      if [ "$field" = PREFIX ]; then
+        while :; do
+          case "$FOUND" in
+            /*) FOUND="${FOUND#/}" ;;
+            */) FOUND="${FOUND%/}" ;;
+            *) break ;;
+          esac
+        done
+      fi
+      conf_line "BACKUP_${n}_$field" "$FOUND"
+    done
+    n=$((n + 1))
+  done
+}
+
+# ask_field <name> <question> [hidden]: asks until the value can be that, and adds it to WORK_FILE
+ask_field() {
+  tries=0
+  while :; do
+    ask "$2" "${3:-}"
+    why="$(field_problem "$1" "$REPLY")"
+    [ -n "$why" ] || break
+    printf '%s: %s\n' "$1" "$why" >/dev/tty
+    tries=$((tries + 1))
+    [ "$tries" -lt 3 ] || die "nothing was changed"
+  done
+  conf_line "$1" "$REPLY" >>"$WORK_FILE"
+}
+
+ask_schedule() {
+  say "Every night the database, the stored files and .env are copied, encrypted to a public key of age and sent to"
+  say "one or more S3 stores. Make the key pair on another machine (age-keygen) and keep the private one there."
+  ask_field BACKUP_AT "Hour of the backup in UTC, HH or HH:MM (Enter for 03 and some random minutes)"
+  ask_field BACKUP_AGE_RECIPIENT "Public key of age"
+  count=1
+  while :; do
+    say "Destination $count. Give it a credential that can only write, where the store has them."
+    ask_field "BACKUP_${count}_ENDPOINT" "S3 endpoint (https://...; Enter for Amazon S3)"
+    ask_field "BACKUP_${count}_REGION" "Region (Enter if the store needs none)"
+    ask_field "BACKUP_${count}_BUCKET" "Bucket"
+    ask_field "BACKUP_${count}_PREFIX" "Prefix, a folder inside the bucket (Enter for none)"
+    ask_field "BACKUP_${count}_ACCESS_KEY_ID" "Access key id" hidden
+    ask_field "BACKUP_${count}_SECRET_ACCESS_KEY" "Secret access key" hidden
+    [ "$count" -lt "$DESTINATIONS_MAXIMUM" ] || break
+    ask "Another destination? [y/N]"
+    case "$REPLY" in y | Y | yes | Yes | YES) count=$((count + 1)) ;; *) break ;; esac
+  done
+  ask_field BACKUP_NOTIFY_URL "Address to notify after each backup, with /fail when it fails (Enter for none)" hidden
+}
+
+has_systemd() { command -v systemctl >/dev/null 2>&1 && [ -d "$SYSTEMD_RUNTIME" ]; }
+
+# write_unit <name>: the unit from stdin, written in one step
+write_unit() {
+  NEW_FILE="$UNIT_DIR/$1.new"
+  cat >"$NEW_FILE" || die "cannot write $UNIT_DIR/$1"
+  chmod 644 "$NEW_FILE"
+  mv -f "$NEW_FILE" "$UNIT_DIR/$1" || die "cannot write $UNIT_DIR/$1"
+  NEW_FILE=""
+}
+
+# apply_timer <HH:MM>
+apply_timer() {
+  mkdir -p "$UNIT_DIR" || die "cannot create $UNIT_DIR"
+  write_unit tejente-backup.service <<UNIT
+[Unit]
+Description=Nightly encrypted backup of Tejente
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=$COMMAND_FILE backup-run
+# stopping it starts the application again and tells the address: longer than the wait for it
+TimeoutStopSec=$((WAIT_SECONDS + 300))
+Nice=10
+UNIT
+  write_unit tejente-backup.timer <<UNIT
+[Unit]
+Description=Nightly encrypted backup of Tejente
+
+[Timer]
+OnCalendar=*-*-* $1:00 UTC
+
+[Install]
+WantedBy=timers.target
+UNIT
+  { systemctl daemon-reload && systemctl enable tejente-backup.timer && systemctl restart tejente-backup.timer; } ||
+    die "the configuration is written but systemd did not take the timer: see 'systemctl status tejente-backup.timer'"
+}
+
+need_systemd() {
+  has_systemd ||
+    die "this server does not run systemd, so nothing was scheduled. Schedule by hand, with cron for example,
+'tejente backup <directory>' every night, and encrypt each file and copy it to another machine."
+}
+
+# clear_leftovers <file to keep>: the settings that a killed `set` left beside backup.conf, by their exact names
+clear_leftovers() {
+  for left in "$BACKUP_CONF".tmp-?????? "$BACKUP_CONF.new"; do
+    if [ -f "$left" ] && [ ! -L "$left" ] && [ "$left" != "$1" ]; then
+      rm -f "${left:?}" || warn "could not remove $left"
+    fi
+  done
+}
+
+# install_conf <file with checked settings> <HH:MM>
+install_conf() {
+  lock
+  clear_leftovers "$1"
+  NEW_FILE="$BACKUP_CONF.new"
+  copy_conf "$1" "$2" >"$NEW_FILE"
+  chmod 600 "$NEW_FILE"
+  mv -f "$NEW_FILE" "$BACKUP_CONF" || die "cannot write $BACKUP_CONF"
+  NEW_FILE=""
+  apply_timer "$2"
+  unlock
+  say "Every day at $2 UTC a backup is made, encrypted and sent. To try it now: sudo tejente backup-run"
+}
+
+schedule_set() {
+  usage="usage: tejente backup-schedule set [--stdin | --at HH[:MM]] (no value of a destination is given as an argument)"
+  source=ask
+  case "${1:-}" in
+    '') [ $# -eq 0 ] || die "$usage" ;;
+    --stdin)
+      [ $# -eq 1 ] || die "$usage"
+      source=stdin
+      ;;
+    --at)
+      [ $# -eq 2 ] || die "$usage"
+      source=hour
+      ;;
+    *) die "$usage" ;;
+  esac
+  need_env
+  need_systemd
+  [ -w "$HOME_DIR" ] || die "cannot write in $HOME_DIR: run this command with sudo"
+  [ ! -L "$BACKUP_CONF" ] || die "$BACKUP_CONF is a symbolic link, which this command does not replace"
+
+  if [ "$source" = hour ]; then
+    [ -f "$BACKUP_CONF" ] || die "no nightly backups are scheduled yet: run 'sudo tejente backup-schedule set'"
+    chosen_at "$2"
+    why="$(conf_problem "$BACKUP_CONF")"
+    [ -z "$why" ] || die "$BACKUP_CONF: $why"
+    install_conf "$BACKUP_CONF" "$AT"
+    return 0
+  fi
+
+  [ "$source" = stdin ] || have_terminal ||
+    die "there is no terminal to ask on: give the settings on standard input with --stdin (see the guide)"
+  WORK_FILE="$(mktemp "$BACKUP_CONF.tmp-XXXXXX")" || die "cannot write in $HOME_DIR"
+  if [ "$source" = stdin ]; then
+    cat >"$WORK_FILE" || die "cannot write in $HOME_DIR"
+  else
+    ask_schedule
+  fi
+  why="$(conf_problem "$WORK_FILE")"
+  [ -z "$why" ] || die "$why. Nothing was changed."
+  get_value "$WORK_FILE" BACKUP_AT
+  chosen_at "$FOUND"
+
+  ensure_program rclone
+  ensure_program age
+  get_value "$WORK_FILE" BACKUP_AGE_RECIPIENT
+  "$PROGRAM" -r "$FOUND" </dev/null >/dev/null 2>&1 ||
+    die "BACKUP_AGE_RECIPIENT: age does not take it as a public key. Nothing was changed."
+  install_conf "$WORK_FILE" "$AT"
+  rm -f "${WORK_FILE:?}"
+  WORK_FILE=""
+}
+
+schedule_show() {
+  if [ ! -f "$BACKUP_CONF" ]; then
+    say "No nightly backups are scheduled. To schedule them: sudo tejente backup-schedule set"
+    return 0
+  fi
+  [ -r "$BACKUP_CONF" ] || die "cannot read $BACKUP_CONF: run this command with sudo"
+  check_lines "$BACKUP_CONF"
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    parse_line "$raw"
+    case "$KEY" in '' | *[!A-Z0-9_]* | [0-9]*) continue ;; esac
+    hidden=yes
+    case "$KEY" in
+      BACKUP_AT | BACKUP_[1-9]_REGION | BACKUP_[1-9]_BUCKET | BACKUP_[1-9]_PREFIX) hidden="" ;;
+      BACKUP_AGE_RECIPIENT) case "$VALUE" in age1*) hidden="" ;; esac ;;
+      BACKUP_[1-9]_ENDPOINT) case "$VALUE" in *@*) ;; *) hidden="" ;; esac ;;
+    esac
+    if [ -z "$VALUE" ]; then
+      say "$KEY="
+    elif [ -z "$hidden" ]; then
+      say "$KEY=$VALUE"
+    else
+      say "$KEY=(set, hidden)"
+    fi
+  done <"$BACKUP_CONF"
+}
+
+schedule_off() {
+  need_env
+  [ -w "$HOME_DIR" ] || die "cannot write in $HOME_DIR: run this command with sudo"
+  lock
+  if [ -e "$UNIT_DIR/tejente-backup.timer" ]; then
+    if has_systemd; then
+      systemctl disable --now tejente-backup.timer || die "systemd did not stop the timer: nothing was removed"
+    fi
+    rm -f "${UNIT_DIR:?}/tejente-backup.timer" "${UNIT_DIR:?}/tejente-backup.service"
+    ! has_systemd || systemctl daemon-reload || warn "systemd was not reloaded"
+  fi
+  rm -f "${BACKUP_CONF:?}"
+  clear_leftovers ""
+  unlock
+  say "No nightly backups are scheduled. The files already made, here and in the stores, are kept."
+}
+
+backup_schedule() {
+  action="${1:-show}"
+  [ $# -eq 0 ] || shift
+  case "$action" in
+    set) schedule_set "$@" ;;
+    show) schedule_show ;;
+    off) schedule_off ;;
+    *) die "usage: tejente backup-schedule [show | set [--stdin | --at HH[:MM]] | off]" ;;
+  esac
+}
+
+# ── backup-run ──────────────────────────────────────────────────────────────────────────────────
+
+# one run at a time, apart from the lock of the commands, which is released while the file is sent
+run_lock() {
+  if command -v flock >/dev/null 2>&1; then
+    exec 8>>"$HOME_DIR/.backup-run.lock"
+    flock -n 8 || die "another backup-run is running"
+  else
+    lock_by_directory "$HOME_DIR/.backup-run.lock.d" || die "another backup-run is running"
+    RUN_ENTRY="$LOCK_ENTRY"
+    LOCK_ENTRY=""
+  fi
+}
+
+# a file of backup-run or of `tejente backup`: tejente-backup-<UTC date>[-N].tar; prints "<date> <N>"
+backup_name_key() {
+  key="${1#tejente-backup-}"
+  [ "$key" != "$1" ] || return 1
+  [ "${key%.tar}" != "$key" ] || return 1
+  key="${key%.tar}"
+  number=1
+  case "$key" in
+    *-*)
+      number="${key#*-}"
+      key="${key%%-*}"
+      case "$number" in '' | 0* | *[!0-9]*) return 1 ;; esac
+      ;;
+  esac
+  case "$key" in
+    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z) ;;
+    *) return 1 ;;
+  esac
+  printf '%s %s\n' "$key" "$number"
+}
+
+# keeps the 3 newest files of the nightly directory, the one just made among them. Only regular files with the name
+# of a backup, in that directory: nothing else is ever removed.
+prune_nightly() {
+  others=""
+  for found in "$NIGHTLY_DIR"/tejente-backup-*.tar; do
+    { [ -f "$found" ] && [ ! -L "$found" ] && [ "$found" != "$BACKUP" ]; } || continue
+    name="${found##*/}"
+    key="$(backup_name_key "$name")" || continue
+    others="$others$key $name$NEWLINE"
+  done
+  [ -n "$others" ] || return 0
+  # newest first: the first two stay
+  old="$(printf '%s' "$others" | sort -k1,1r -k2,2nr | sed '1,2d')"
+  [ -n "$old" ] || return 0
+  while read -r _ _ name; do
+    rm -f "${NIGHTLY_DIR:?}/${name:?}" || warn "could not remove $NIGHTLY_DIR/$name"
+  done <<OLD
+$old
+OLD
+}
+
+# with_destination <number> <command...>: with the store as the remote DEST of rclone, its credentials in the
+# environment, never in an argument
+with_destination() {
+  (
+    get_value "$BACKUP_CONF" "BACKUP_${1}_ENDPOINT"
+    endpoint="$FOUND"
+    case "$endpoint" in
+      '') provider=AWS ;;
+      *storage.googleapis.com*) provider=GCS ;;
+      *) provider=Other ;;
+    esac
+    get_value "$BACKUP_CONF" "BACKUP_${1}_REGION"
+    region="$FOUND"
+    get_value "$BACKUP_CONF" "BACKUP_${1}_ACCESS_KEY_ID"
+    access="$FOUND"
+    get_value "$BACKUP_CONF" "BACKUP_${1}_SECRET_ACCESS_KEY"
+    shift
+    export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER="$provider" \
+      RCLONE_CONFIG_DEST_ENDPOINT="$endpoint" RCLONE_CONFIG_DEST_REGION="$region" \
+      RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$access" RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY="$FOUND"
+    "$@"
+  )
+}
+
+# what a failed rclone said, as one of the words of the stores: its message is not shown, which may name the key
+error_reason() {
+  for code in AccessDenied Forbidden InvalidAccessKeyId SignatureDoesNotMatch NoSuchBucket QuotaExceeded \
+    EntityTooLarge RequestTimeTooSkewed "connection refused" "no such host" certificate timeout; do
+    if grep -q "$code" "$1"; then
+      say "$code"
+      return 0
+    fi
+  done
+  say "rclone failed"
+}
+
+RCLONE_FLAGS="--s3-no-check-bucket --retries 2 --low-level-retries 3 --contimeout 30s --timeout 5m"
+
+# upload_to <number> <file>: sends it and, when the credential can read, checks the size the store says it has.
+# Adds its lines to RUN_RESULTS.
+upload_to() {
+  get_value "$BACKUP_CONF" "BACKUP_${1}_ENDPOINT"
+  endpoint="$FOUND"
+  get_value "$BACKUP_CONF" "BACKUP_${1}_BUCKET"
+  place="$FOUND"
+  get_value "$BACKUP_CONF" "BACKUP_${1}_PREFIX"
+  [ -z "$FOUND" ] || place="$place/$FOUND"
+  place="$place/${2##*/}"
+  outcome=ok reason=""
+  # shellcheck disable=SC2086  # the flags are words
+  if ! with_destination "$1" "$RCLONE" copyto $RCLONE_FLAGS --no-check-dest --s3-no-head "$2" "DEST:$place" \
+    >/dev/null 2>"$UPLOAD_DIR/error"; then
+    outcome=failed
+    reason="$(error_reason "$UPLOAD_DIR/error")"
+  elif listed="$(with_destination "$1" "$RCLONE" lsf $RCLONE_FLAGS --files-only --format s "DEST:$place" \
+    2>"$UPLOAD_DIR/error")"; then
+    [ "$listed" = "$RUN_SIZE" ] || { outcome=failed reason="the store does not have it with its size"; }
+  else
+    reason="$(error_reason "$UPLOAD_DIR/error")"
+    case "$reason" in
+      AccessDenied | Forbidden) outcome=ok-unchecked reason="the credential cannot read" ;;
+      *) outcome=failed reason="not checked: $reason" ;;
+    esac
+  fi
+  where="${endpoint:-Amazon S3}: $place"
+  RUN_RESULTS="${RUN_RESULTS}destination_$1=$where${NEWLINE}destination_${1}_result=$outcome${NEWLINE}"
+  [ -z "$reason" ] || RUN_RESULTS="${RUN_RESULTS}destination_${1}_reason=$reason$NEWLINE"
+  say "$where: $outcome${reason:+ ($reason)}"
+  [ "$outcome" != failed ] || RUN_FAILED=yes
+}
+
+# notify <'' or /fail>: the address goes on the standard input of curl, never in an argument
+notify() {
+  [ -n "$NOTIFY_URL" ] || return 0
+  address="$NOTIFY_URL"
+  [ -z "$1" ] || address="${address%/}$1"
+  printf 'url = "%s"\n' "$address" |
+    curl -q --config - --globoff -fsS --max-time 30 --retry 2 -o /dev/null >/dev/null 2>&1 ||
+    warn "the notice could not be sent to its address"
+}
+
+# backup_report <ok|failed>: backup.status, with no secret, and the notice
+backup_report() {
+  BACKUP_RUN=""
+  # the application down is what matters most
+  [ -z "$NOT_BACK" ] || RUN_STAGE=restart
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  last_ok=""
+  if [ -f "$STATUS_FILE" ]; then
+    get_value "$STATUS_FILE" last_ok
+    last_ok="$FOUND"
+  fi
+  [ "$1" != ok ] || last_ok="$now"
+  if WORK_FILE="$(mktemp "$STATUS_FILE.XXXXXX")" && {
+    printf 'date=%s\nresult=%s\n' "$now" "$1"
+    [ "$1" = ok ] || printf 'failed_at=%s\n' "$RUN_STAGE"
+    printf 'version=%s\nsize=%s\nfile=%s\n' "$RUN_VERSION" "$RUN_SIZE" "$RUN_FILE"
+    printf '%slast_ok=%s\n' "$RUN_RESULTS" "$last_ok"
+  } >"$WORK_FILE" && mv -f "$WORK_FILE" "$STATUS_FILE"; then
+    WORK_FILE=""
+  else
+    warn "could not write $STATUS_FILE"
+  fi
+  if [ "$1" = ok ]; then notify ""; else notify /fail; fi
+}
+
+# the application that a killed or failed backup left stopped is started, under the lock
+start_left_stopped() {
+  [ -f "$STOPPED_MARK" ] && [ ! -e "$UNFINISHED" ] || return 0
+  application="$(compose ps --status running -q app)" || die "cannot ask Docker for the services"
+  looping="$(compose ps --status restarting -q app)" || die "cannot ask Docker for the services"
+  if [ -n "$application$looping" ]; then
+    rm -f "${STOPPED_MARK:?}"
+    return 0
+  fi
+  say "The application was left stopped by a backup that did not end: starting it."
+  APP_STOPPED=yes
+  put_back
+}
+
+backup_run() {
+  [ $# -eq 0 ] || die "usage: tejente backup-run"
+  [ -f "$BACKUP_CONF" ] || die "no nightly backups are scheduled: run 'sudo tejente backup-schedule set'"
+  [ -w "$HOME_DIR" ] || die "cannot write in $HOME_DIR: run this command with sudo"
+  run_lock
+
+  # read first, so that whatever fails from here on is told to it
+  get_value "$BACKUP_CONF" BACKUP_NOTIFY_URL
+  [ -n "$(field_problem BACKUP_NOTIFY_URL "$FOUND")" ] || NOTIFY_URL="$FOUND"
+  BACKUP_RUN=yes
+  LOCK_SECONDS="${TEJENTE_BACKUP_LOCK_SECONDS:-3600}"
+  # before anything that can fail
+  if [ -f "$STOPPED_MARK" ] && [ ! -e "$UNFINISHED" ]; then
+    RUN_STAGE=lock
+    lock
+    RUN_STAGE=restart
+    need_docker
+    need_readable
+    start_left_stopped
+    unlock
+  fi
+  RUN_STAGE=configuration
+  why="$(conf_problem "$BACKUP_CONF")"
+  [ -z "$why" ] || die "$BACKUP_CONF: $why"
+  [ -z "$(find "$BACKUP_CONF" -perm /077)" ] || warn "$BACKUP_CONF can be read by others: chmod 600 $BACKUP_CONF"
+
+  RUN_STAGE=programs
+  ensure_program rclone
+  RCLONE="$PROGRAM"
+  ensure_program age
+  age="$PROGRAM"
+
+  # an update or a restore under way at the hour of the backup is waited for, not given up on
+  RUN_STAGE=lock
+  lock
+  RUN_STAGE=restore
+  [ ! -e "$UNFINISHED" ] || die "a restore did not end, and the database or the files may be incomplete: no backup
+is made and none is removed. Run 'sudo tejente restore <file>' again, until it ends. Only if you know the data is
+good, remove $UNFINISHED."
+  RUN_STAGE=backup
+  [ ! -L "$NIGHTLY_DIR" ] || die "$NIGHTLY_DIR is a symbolic link, which this command does not write into"
+  # the parts, keys included, of a backup that was killed
+  for left in "$NIGHTLY_DIR"/.tejente-backup.??????; do
+    if [ -d "$left" ] && [ ! -L "$left" ]; then rm -rf "${left:?}"; fi
+  done
+  need_docker
+  need_readable
+  make_backup "$NIGHTLY_DIR"
+  RUN_VERSION="$version"
+  # running again before the file is encrypted and sent, and other commands may go on
+  put_back
+  unlock
+  bucket_note "$ENV_FILE"
+  prune_nightly
+
+  RUN_STAGE=encryption
+  # what a run that was killed left
+  rm -rf "${NIGHTLY_DIR:?}"/.upload.*
+  UPLOAD_DIR="$(mktemp -d "$NIGHTLY_DIR/.upload.XXXXXX")" || die "cannot write in $NIGHTLY_DIR"
+  sealed="$UPLOAD_DIR/${BACKUP##*/}.age"
+  get_value "$BACKUP_CONF" BACKUP_AGE_RECIPIENT
+  "$age" -r "$FOUND" -o "$sealed" "$BACKUP" ||
+    die "the backup could not be encrypted: check the free space of $NIGHTLY_DIR (df -h $NIGHTLY_DIR)"
+  RUN_SIZE="$(($(wc -c <"$sealed") + 0))"
+  RUN_FILE="${sealed##*/}"
+
+  RUN_STAGE=upload
+  count_destinations "$BACKUP_CONF"
+  total="$DESTINATIONS"
+  number_sent=1
+  while [ "$number_sent" -le "$total" ]; do
+    upload_to "$number_sent" "$sealed"
+    number_sent=$((number_sent + 1))
+  done
+  rm -rf "${UPLOAD_DIR:?}"
+  UPLOAD_DIR=""
+  if [ -n "$RUN_FAILED" ]; then
+    backup_report failed
+    die "the backup was not sent everywhere. The copy of this server is $BACKUP"
+  fi
+  if [ -n "$NOT_BACK" ]; then
+    backup_report failed
+    die "the application did not start again after the copy: run 'sudo tejente start' and see 'tejente logs'.
+The backup was made and sent. The copy of this server is $BACKUP"
+  fi
+  backup_report ok
+  say "Backup sent: $RUN_FILE. The last 3 are kept in $NIGHTLY_DIR."
+}
+
+# what `tejente status` says of them
+nightly_status() {
+  if [ -f "$BACKUP_CONF" ]; then
+    get_value "$BACKUP_CONF" BACKUP_AT
+    say "Nightly backups: every day at $FOUND UTC"
+  else
+    say "Nightly backups: not scheduled (sudo tejente backup-schedule set)"
+  fi
+  [ -f "$STATUS_FILE" ] || return 0
+  last="Last nightly backup"
+  [ -f "$BACKUP_CONF" ] || last="$last, before they were removed"
+  get_value "$STATUS_FILE" date
+  when="$FOUND"
+  get_value "$STATUS_FILE" result
+  if [ "$FOUND" = ok ]; then
+    say "$last: $when, ok"
+  else
+    get_value "$STATUS_FILE" last_ok
+    say "$last: $when, FAILED (the last good one: ${FOUND:-none}): journalctl -u tejente-backup"
+  fi
 }
 
 help() {
@@ -1792,6 +2612,10 @@ tejente: configure and operate this installation of Tejente (run it with sudo)
   tejente restore [--yes] <file>   replace the data of this installation with that of a backup
   tejente update [vX.Y.Z]          back up and move to a newer release (--from <directory> takes its files)
   tejente rollback                 undo the last update, keeping the data, unless it skipped releases
+  tejente backup-schedule [show]   the nightly encrypted backups, secrets hidden
+  tejente backup-schedule set      ask and schedule them (--stdin reads the settings, --at HH[:MM] the hour alone)
+  tejente backup-schedule off      stop them and remove their settings
+  tejente backup-run               one of them now: back up, encrypt, send (what the timer runs)
   tejente help
 HELP
 }
@@ -1813,11 +2637,14 @@ case "$command" in
     need_readable
     lock
     compose stop
+    # an application stopped by hand stays stopped
+    rm -f "${STOPPED_MARK:?}"
     ;;
   status)
     need_readable
     get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
     say "Address: $FOUND"
+    nightly_status
     compose ps --all
     ;;
   logs) logs "$@" ;;
@@ -1826,6 +2653,8 @@ case "$command" in
   restore) restore "$@" ;;
   update) update "$@" ;;
   rollback) rollback "$@" ;;
+  backup-schedule) backup_schedule "$@" ;;
+  backup-run) backup_run "$@" ;;
   help | -h | --help) help ;;
   *)
     help >&2

@@ -29,7 +29,7 @@ wait_for() {
 }
 fresh() {
   rm -rf "${WORK:?}/opt"
-  rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,rpc_output,stall,holding}
+  rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,up_output,rpc_output,stall,holding}
   : >"$WORK/calls"
   mkdir -p "$HOME_DIR"
   cp "$WORK/release/docker-compose.yml" "$WORK/release/Caddyfile" "$WORK/release/env.example" "$HOME_DIR/"
@@ -57,7 +57,7 @@ run_stdin() {
 # shellcheck disable=SC2016  # literal characters that compose would alter
 PASSWORD='p4ss $word #x '\''q'\'' "d" \n ${HOME} $$ end'
 # shellcheck disable=SC2016
-KEY='sk-or-$abc #def'
+KEY='sk-or-$abc#def'
 URL=https://tejente.localhost
 unattended() {
   run TEJENTE_PUBLIC_URL="$URL" TEJENTE_ADMIN_EMAIL=owner@example.com \
@@ -75,6 +75,19 @@ secret_of() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$ENV_FILE" 2>/dev/null || true; }
 written() { if [ -e "$ENV_FILE" ]; then echo written; fi; }
 unchanged() { cmp -s "$WORK/first.env" "$ENV_FILE" && echo same || echo changed; }
 
+echo "== the pull of the images is quiet"
+fresh
+printf ' app Pulling \n 4f4fb700ef54 Downloading [==>  ]  1MB/9MB\n app Pulled \n' >"$WORK/up_output"
+unattended
+check "FL13 an install that goes well shows no line of the pull" "$STATUS:$(grep -c -e Pull -e Downloading <<<"$OUT")" 0:0
+contains "  and says what it is doing" "$OUT" "downloads the images"
+fresh
+printf ' app Pulling \n error: manifest unknown \n' >"$WORK/up_output"
+echo 1 >"$WORK/up_status"
+unattended
+check "  one that fails stops" "$STATUS" 1
+contains "  and shows why" "$OUT" "manifest unknown"
+rm -f "$WORK/up_output" "$WORK/up_status"
 echo "== install, unattended"
 fresh
 unattended
@@ -364,13 +377,19 @@ run -- config set "OPENROUTER_API_KEY=sk-argument-secret"
 check "name=value is refused" "$STATUS" 1
 lacks "without repeating it either" "$OUT" sk-argument-secret
 # shellcheck disable=SC2016
-NEW='n3w $key #1 it'\''s \d ${X}'
+NEW='n3w$key#1it'\''s\d${X}'
 run_stdin "$NEW" config set OPENROUTER_API_KEY --stdin
 check "from stdin it is set" "$STATUS" 0
 check "and arrives as typed" "$(compose_value OPENROUTER_API_KEY)" "$NEW"
 check "the other lines are kept" "$(grep -v '^OPENROUTER_API_KEY=' "$ENV_FILE")" \
   "$(grep -v '^OPENROUTER_API_KEY=' "$WORK/first.env")"
 check ".env stays private" "$(stat -c %a "$ENV_FILE")" 600
+# no key has a space: it is something else that was pasted
+run_stdin 'sudo tejente restart' config set OPENROUTER_API_KEY --stdin
+check "FL12 a key with a space inside is refused" "$STATUS:$(compose_value OPENROUTER_API_KEY)" "1:$NEW"
+contains "  saying why" "$OUT" "space"
+run_stdin "$(printf 'sk-or-a\tb')" config set OPENROUTER_API_KEY --stdin
+check "  a tab too" "$STATUS:$(compose_value OPENROUTER_API_KEY)" "1:$NEW"
 run_stdin "$(printf 'one\ntwo')" config set OPENROUTER_API_KEY --stdin
 check "a line break is refused" "$STATUS" 1
 run_stdin '' config set OPENROUTER_API_KEY --stdin
@@ -715,7 +734,8 @@ fresh
 unattended
 
 # ── backup, restore, update and rollback (INS13-INS16) ──────────────────────────────────────────
-STATE_FILES="dump_status tar_status check_status restore_status vault_status pull_status up_status app_state image sql
+STATE_FILES="dump_status tar_status check_status restore_status vault_status pull_status up_status db_status
+  psql_status stall_restore app_state image sql
   restored_dump restored_vault.tar volumes"
 reset_state() {
   local file
@@ -1430,6 +1450,596 @@ reset_state
 
 run -- help
 for word in backup restore update rollback; do contains "help names $word" "$OUT" "tejente $word"; done
+
+echo "== nightly backups: the schedule (INS18)"
+tool_path "$WORK/bin"
+docker_stub "$WORK/bin" "$WORK"
+backup_stubs "$WORK/bin" "$WORK" "$DEPLOY_DIR/tejente"
+RECIPIENT=age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
+NOTICE=https://notice.example/ping/n0tice-s3cret
+# shellcheck disable=SC2016  # a secret with what a shell would expand
+SECRET1='sk1-$ecret #one'
+ID1=AKIDONE7s3cret ID2=AKIDTWO7s3cret SECRET2='sk2/s3cret+two'
+BACKUP_CONF="$HOME_DIR/backup.conf"
+UNITS="$WORK/units"
+NIGHTLY="$HOME_DIR/backups/nightly"
+STATUS_FILE="$HOME_DIR/backup.status"
+nightly_env() {
+  printf 'TEJENTE_UNIT_DIR=%s\nTEJENTE_SYSTEMD_RUNTIME=%s\n' "$UNITS" "$WORK/systemd"
+}
+# run with the directories of systemd of the test
+sched() {
+  local vars=()
+  mapfile -t vars < <(nightly_env)
+  run "${vars[@]}" -- "$@"
+}
+sched_stdin() {
+  local text="$1"
+  shift
+  STATUS=0
+  # shellcheck disable=SC2046  # two assignments without spaces
+  OUT="$(printf '%s\n' "$text" | env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" $(nightly_env) \
+    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" "$@" 2>&1)" || STATUS=$?
+  printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+}
+# one_destination [endpoint]
+one_destination() {
+  printf '%s\n' "BACKUP_AGE_RECIPIENT=$RECIPIENT" "BACKUP_NOTIFY_URL=$NOTICE" \
+    "BACKUP_1_ENDPOINT=${1:-https://one.example}" "BACKUP_1_BUCKET=copies" "BACKUP_1_PREFIX=acme" \
+    "BACKUP_1_ACCESS_KEY_ID=$ID1" "BACKUP_1_SECRET_ACCESS_KEY='$SECRET1'"
+}
+two_destinations() {
+  one_destination
+  printf '%s\n' "BACKUP_2_ENDPOINT=https://two.example" "BACKUP_2_REGION=eu-west-1" "BACKUP_2_BUCKET=other" \
+    "BACKUP_2_ACCESS_KEY_ID=$ID2" "BACKUP_2_SECRET_ACCESS_KEY=$SECRET2"
+}
+set_schedule() { sched_stdin "$1" backup-schedule set --stdin; }
+clean_nightly() {
+  installed
+  rm -rf "${UNITS:?}" "${WORK:?}/store" "${WORK:?}"/{down,badkey,writeonly,short}_* "${WORK:?}/age_status" \
+    "${WORK:?}/notices" "${WORK:?}/notice_status" "${WORK:?}/download_status" "${WORK:?}/downloads" \
+    "${WORK:?}/rclone_env" "${WORK:?}/machine" "${WORK:?}/systemctl_status" "${WORK:?}/app_state_at_notice" \
+    "${WORK:?}/app_state_at_encryption"
+  mkdir -p "$WORK/systemd"
+  : >"$WORK/notices"
+}
+notices() { paste -sd' ' "$WORK/notices"; }
+calendar() { sed -n 's/^OnCalendar=//p' "$UNITS/tejente-backup.timer" 2>/dev/null || true; }
+status_of() { sed -n "s/^$1=//p" "$STATUS_FILE" 2>/dev/null || true; }
+# the parts of an upload or of a backup that did not end
+half_made() { find "$HOME_DIR/backups" -name '.*' 2>/dev/null | wc -l; }
+uploaded() { find "$WORK/store/$1" -type f 2>/dev/null | wc -l; }
+SECRETS_OF_SCHEDULE=("$ID1" "$SECRET1" "$ID2" "$SECRET2" n0tice-s3cret)
+
+clean_nightly
+set_schedule "$(one_destination)"
+check "set from stdin" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  the configuration is readable only by its owner" "$(stat -c %a "$BACKUP_CONF" 2>/dev/null || true)" 600
+check "  at 03 and some minutes" "$(calendar | grep -cE '^\*-\*-\* 03:[0-5][0-9]:00 UTC$' || true)" 1
+contains "  the service runs backup-run" "$(cat "$UNITS/tejente-backup.service" 2>/dev/null || true)" " backup-run"
+lacks "  the units hold no secret" "$(cat "$UNITS"/* 2>/dev/null || true)" s3cret
+check "  the units can be read by systemd" "$(stat -c %a "$UNITS/tejente-backup.timer" 2>/dev/null || true)" 644
+contains "  the timer is enabled" "$(cat "$WORK/calls")" "systemctl enable tejente-backup.timer"
+contains "  and started" "$(cat "$WORK/calls")" "systemctl restart tejente-backup.timer"
+contains "  the programs are downloaded from their releases" "$(cat "$WORK/downloads")" \
+  "https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-linux-amd64.zip"
+contains "  age too" "$(cat "$WORK/downloads")" \
+  "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz"
+for secret in "${SECRETS_OF_SCHEDULE[@]}"; do lacks "  set does not print a secret" "$OUT" "$secret"; done
+
+sched backup-schedule show
+check "show" "$STATUS" 0
+contains "  the hour" "$OUT" "BACKUP_AT=03:"
+contains "  the destination" "$OUT" "BACKUP_1_ENDPOINT=https://one.example"
+contains "  hiding the secret" "$OUT" "BACKUP_1_SECRET_ACCESS_KEY=(set, hidden)"
+contains "  the id" "$OUT" "BACKUP_1_ACCESS_KEY_ID=(set, hidden)"
+contains "  and the address of the notice" "$OUT" "BACKUP_NOTIFY_URL=(set, hidden)"
+for secret in "${SECRETS_OF_SCHEDULE[@]}"; do lacks "  show does not print it" "$OUT" "$secret"; done
+
+minute="$(calendar)"
+sched backup-schedule set --at 22:05
+check "set --at changes the hour alone" "$STATUS:$(calendar)" "0:*-*-* 22:05:00 UTC"
+contains "  keeping the destinations" "$(cat "$BACKUP_CONF")" "BACKUP_1_BUCKET='copies'"
+check "  and it was another before" "$([ "$minute" != "$(calendar)" ] && echo other)" other
+sched status
+contains "status says when the nightly backups run" "$OUT" "22:05 UTC"
+
+sched backup-schedule off
+check "off" "$STATUS" 0
+check "  removes the units and the configuration" \
+  "$([ -e "$UNITS/tejente-backup.timer" ] || [ -e "$UNITS/tejente-backup.service" ] || [ -e "$BACKUP_CONF" ] || echo gone)" gone
+contains "  and disables the timer" "$(cat "$WORK/calls")" "systemctl disable --now tejente-backup.timer"
+sched backup-schedule show
+contains "  show says there is none" "$OUT" "No nightly backups"
+sched backup-run
+check "  and backup-run refuses" "$STATUS" 1
+
+echo "== refusals of the schedule"
+# refused_schedule <name> <text> [expected words]
+refused_schedule() {
+  clean_nightly
+  set_schedule "$2"
+  check "refused: $1" "$STATUS:$([ -e "$BACKUP_CONF" ] || [ -e "$UNITS/tejente-backup.timer" ] || echo nothing)" 1:nothing
+  [ -z "${3:-}" ] || contains "  saying why" "$OUT" "$3"
+  lacks "  without the secret" "$OUT" s3cret
+}
+refused_schedule "no destination" "BACKUP_AGE_RECIPIENT=$RECIPIENT" BACKUP_1_BUCKET
+refused_schedule "no public key" "$(one_destination | grep -v RECIPIENT)" BACKUP_AGE_RECIPIENT
+refused_schedule "the private key instead of the public one" \
+  "$(one_destination | sed "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=AGE-SECRET-KEY-1S3CRET/")" private
+lacks "  and it is not repeated" "$OUT" AGE-SECRET-KEY-1S3CRET
+refused_schedule "a key that age does not take" \
+  "$(one_destination | sed "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=age1$(printf 'z%.0s' $(seq 58))/")" BACKUP_AGE_RECIPIENT
+refused_schedule "an hour that is not one" "$(one_destination; echo BACKUP_AT=24)" BACKUP_AT
+refused_schedule "an unknown name" "$(one_destination; echo BACKUP_1_BUKET=x)" BACKUP_1_BUKET
+refused_schedule "a gap between destinations" "$(one_destination | sed 's/BACKUP_1_/BACKUP_2_/')" BACKUP_1_BUCKET
+refused_schedule "an endpoint with a user" "$(one_destination https://u:s3cret@one.example)" BACKUP_1_ENDPOINT
+refused_schedule "no secret key" "$(one_destination | grep -v SECRET_ACCESS)" BACKUP_1_SECRET_ACCESS_KEY
+refused_schedule "a notice with a query" \
+  "$(one_destination | sed 's|^BACKUP_NOTIFY_URL=.*|BACKUP_NOTIFY_URL=https://n.example/x?k=s3cret|')" BACKUP_NOTIFY_URL
+refused_schedule "a line that opens a quote" "$(one_destination; echo "BACKUP_1_REGION='eu")"
+clean_nightly
+sched backup-schedule set --stdin extra-s3cret
+check "refused: a value as an argument" "$STATUS" 1
+lacks "  which is not repeated" "$OUT" extra-s3cret
+sched backup-schedule set
+check "refused: no terminal and no --stdin" "$STATUS" 1
+contains "  naming --stdin" "$OUT" "--stdin"
+clean_nightly
+rmdir "$WORK/systemd"
+set_schedule "$(one_destination)"
+check "without systemd it refuses" "$STATUS:$([ -e "$BACKUP_CONF" ] || [ -e "$UNITS" ] || echo nothing)" 1:nothing
+contains "  and says what to schedule by hand" "$OUT" "tejente backup "
+
+echo "== the questions of the schedule, on a terminal"
+clean_nightly
+# as long as the post-quantum ones that age-keygen makes
+LONG_RECIPIENT="age1pq1$(printf 'q%.0s' $(seq 1952))"
+STATUS=0
+answers="$(printf '%s\t%s\n' \
+  "Hour" '' "Public key" "$LONG_RECIPIENT" \
+  "S3 endpoint" https://one.example "Region" '' "Bucket" copies "Prefix" /acme/ \
+  "Access key id" "$ID1" "Secret access key" "$SECRET1" "Another destination" y \
+  "S3 endpoint" '' "Region" eu-west-1 "Bucket" other "Prefix" '' \
+  "Access key id" "$ID2" "Secret access key" "$SECRET2" "Another destination" n \
+  "Address to notify" "$NOTICE")"
+# shellcheck disable=SC2046
+OUT="$(on_tty "$answers" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" $(nightly_env) \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" backup-schedule set 2>&1)" || STATUS=$?
+printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+check "set asks and succeeds" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  the prefix without its slashes" "$(cat "$BACKUP_CONF" 2>/dev/null)" "BACKUP_1_PREFIX='acme'"
+contains "  both destinations" "$(cat "$BACKUP_CONF" 2>/dev/null)" "BACKUP_2_BUCKET='other'"
+contains "  the whole of a long public key" "$(cat "$BACKUP_CONF" 2>/dev/null)" "BACKUP_AGE_RECIPIENT='$LONG_RECIPIENT'"
+for secret in "${SECRETS_OF_SCHEDULE[@]}"; do lacks "  typed without echo" "$OUT" "$secret"; done
+
+echo "== backup-run (INS19)"
+clean_nightly
+set_schedule "$(two_destinations)"
+: >"$WORK/calls"
+sched backup-run
+check "backup-run succeeds" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+file="$(find "$NIGHTLY" -name 'tejente-backup-*.tar' 2>/dev/null)"
+name="${file##*/}"
+check "  one file in its own directory" "$(printf '%s' "$name" | grep -cE '^tejente-backup-[0-9]{8}T[0-9]{6}Z\.tar$' || true)" 1
+check "  and none beside it" "$(find "$HOME_DIR/backups" -maxdepth 1 -type f | wc -l)" 0
+check "  uploaded to the first destination" \
+  "$([ -f "$WORK/store/one.example/copies/acme/$name.age" ] && echo there)" there
+check "  and to the second, with no prefix" "$([ -f "$WORK/store/two.example/other/$name.age" ] && echo there)" there
+contains "  encrypted to the public key" "$(cat "$WORK/calls")" "age -r $RECIPIENT"
+contains "  what is uploaded is the encrypted file" \
+  "$(head -n 1 "$WORK/store/one.example/copies/acme/$name.age" 2>/dev/null)" "age-encryption.org"
+check "  the application is running while it is encrypted" "$(cat "$WORK/app_state_at_encryption" 2>/dev/null)" running
+check "  no half made file is left" "$(half_made)" 0
+check "  and the application runs" "$(app_state)" running
+contains "  the credentials reach rclone by its environment" "$(cat "$WORK/rclone_env")" \
+  "RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY=$SECRET1"
+contains "  the provider of another store" "$(cat "$WORK/rclone_env")" "RCLONE_CONFIG_DEST_PROVIDER=Other"
+check "  the status" "$(status_of result):$(status_of destination_1_result):$(status_of destination_2_result)" ok:ok:ok
+check "  with its version" "$(status_of version)" v9.8.7
+check "  and the size of what was sent" "$(status_of size)" \
+  "$(wc -c <"$WORK/store/one.example/copies/acme/$name.age" 2>/dev/null | tr -d ' ')"
+check "  and date" "$(status_of date | grep -cE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$' || true)" 1
+check "  readable only by its owner" "$(stat -c %a "$STATUS_FILE" 2>/dev/null || true)" 600
+check "  one notice, of success" "$(notices)" "$NOTICE"
+for secret in "${SECRETS_OF_SCHEDULE[@]}"; do
+  lacks "  no secret in the output" "$OUT" "$secret"
+  lacks "  nor in backup.status" "$(cat "$STATUS_FILE" 2>/dev/null)" "$secret"
+done
+sched status
+contains "status shows the last one" "$OUT" "ok"
+
+echo 1 >"$WORK/notice_status"
+: >"$WORK/notices"
+sched backup-run
+check "a notice that fails does not change the result" "$STATUS:$(status_of result)" 0:ok
+contains "  but it is said" "$OUT" "notice"
+rm -f "${WORK:?}/notice_status"
+
+# failed_run <name>: after arming the failure
+failed_run() {
+  : >"$WORK/notices"
+  rm -rf "${WORK:?}/store"
+  sched backup-run
+  check "$1: the run fails" "$STATUS" 1
+  check "  the status says so" "$(status_of result)" failed
+  check "  the notice is of failure" "$(notices)" "$NOTICE/fail"
+  check "  the application runs again" "$(app_state)" running
+  check "  nothing half made is left" "$(half_made)" 0
+  for secret in "${SECRETS_OF_SCHEDULE[@]}"; do
+    lacks "  no secret in the output" "$OUT" "$secret"
+    lacks "  nor in backup.status" "$(cat "$STATUS_FILE" 2>/dev/null)" "$secret"
+  done
+}
+
+touch "$WORK/down_one.example"
+failed_run "one destination down"
+check "  the other has its file" "$(uploaded two.example)" 1
+check "  by destination" "$(status_of destination_1_result):$(status_of destination_2_result)" failed:ok
+contains "  with the reason" "$(status_of destination_1_reason)" "connection refused"
+check "  and keeps when one went well" "$(status_of last_ok | grep -c T || true)" 1
+touch "$WORK/down_two.example"
+failed_run "the store down"
+check "  by destination" "$(status_of destination_1_result):$(status_of destination_2_result)" failed:failed
+rm -f "${WORK:?}"/down_*
+
+touch "$WORK/badkey_one.example"
+failed_run "a wrong credential"
+contains "  with the reason" "$(status_of destination_1_reason)" SignatureDoesNotMatch
+rm -f "${WORK:?}"/badkey_*
+
+touch "$WORK/short_one.example"
+failed_run "a store that received something else"
+check "  that destination" "$(status_of destination_1_result)" failed
+rm -f "${WORK:?}"/short_*
+
+echo 1 >"$WORK/age_status"
+failed_run "no room to encrypt"
+check "  nothing was uploaded" "$(uploaded one.example)" 0
+contains "  where it stopped" "$(status_of failed_at)" encryption
+rm -f "${WORK:?}/age_status"
+
+for failure in dump_status tar_status; do
+  echo 1 >"$WORK/$failure"
+  count="$(find "$NIGHTLY" -type f | wc -l)"
+  failed_run "no room for the backup ($failure)"
+  check "  no file more" "$(find "$NIGHTLY" -type f | wc -l)" "$count"
+  contains "  where it stopped" "$(status_of failed_at)" backup
+  rm -f "${WORK:?}/$failure"
+done
+
+touch "$WORK/writeonly_one.example"
+: >"$WORK/notices"
+sched backup-run
+check "a credential that only writes: the run is good" "$STATUS" 0
+check "  and it is said that nothing was checked" "$(status_of destination_1_result)" ok-unchecked
+rm -f "${WORK:?}"/writeonly_*
+
+# a signal, as systemd stopping the service
+: >"$WORK/notices"
+: >"$WORK/stall_dump"
+rm -f "${WORK:?}/holding"
+# shellcheck disable=SC2046
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" $(nightly_env) "$(command -v setsid)" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" backup-run >>"$ALL_OUTPUT" 2>&1 &
+interrupted=$!
+wait_for "$WORK/holding"
+sched backup-run
+check "a second run at once is refused" "$STATUS:$(notices)" "1:"
+kill -TERM -- "-$interrupted" 2>/dev/null || true
+STATUS=0
+wait "$interrupted" || STATUS=$?
+rm -f "${WORK:?}/stall_dump"
+check "an interrupted run fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+check "  with its notice, the application running and nothing half made" \
+  "$(notices):$(app_state):$(half_made)" "$NOTICE/fail:running:0"
+
+echo "== when another command holds the lock"
+: >"$WORK/notices"
+exec 7>>"$HOME_DIR/.lock"
+flock 7
+sched_env=()
+mapfile -t sched_env < <(nightly_env)
+run "${sched_env[@]}" TEJENTE_BACKUP_LOCK_SECONDS=1 -- backup-run
+check "after the wait it fails" "$STATUS:$(status_of result)" 1:failed
+check "  with the notice" "$(notices)" "$NOTICE/fail"
+: >"$WORK/notices"
+rm -f "${WORK:?}/waited"
+( sched_env+=(TEJENTE_BACKUP_LOCK_SECONDS=60); run "${sched_env[@]}" -- backup-run
+  printf '%s:%s\n' "$STATUS" "$OUT" >"$WORK/waited" ) &
+waiting=$!
+sleep 2
+check "while an update runs it waits" "$([ -e "$WORK/waited" ] || echo waiting)" waiting
+flock -u 7
+exec 7>&-
+wait "$waiting"
+check "  and runs when it ends" "$(head -n 1 "$WORK/waited" | cut -d: -f1)" 0
+
+echo "== only the nightly files are removed (INS20)"
+clean_nightly
+set_schedule "$(one_destination)"
+mkdir -p "$NIGHTLY"
+touch "$HOME_DIR/backups/tejente-backup-20200101T000000Z.tar" "$HOME_DIR/backups/tejente-backup-20200102T000000Z.tar" \
+  "$HOME_DIR/backups/tejente-backup-20200103T000000Z.tar" "$HOME_DIR/backups/tejente-backup-20200104T000000Z.tar"
+others="tejente-backup-20200101T000000Z.tar.keep tejente-backup-old.tar notes.tar tejente-backup-20200101T000000Z-x.tar"
+for other in $others; do touch "$NIGHTLY/$other"; done
+ln -s "$HOME_DIR/backups/tejente-backup-20200101T000000Z.tar" "$NIGHTLY/tejente-backup-20190101T000000Z.tar"
+kept() { find "$NIGHTLY" -type f -name 'tejente-backup-????????T??????Z*.tar' ! -name '*-x.tar' -printf '%f\n' | LC_ALL=C sort; }
+for number in 1 2 3 4; do
+  touch "$NIGHTLY/tejente-backup-2021010${number}T000000Z.tar"
+done
+touch "$NIGHTLY/tejente-backup-20210104T000000Z-2.tar" "$NIGHTLY/tejente-backup-20210104T000000Z-10.tar"
+sched backup-run
+check "the run succeeds" "$STATUS" 0
+check "  3 nightly files are left" "$(kept | wc -l)" 3
+check "  the newest ones, the one just made among them" "$(kept | head -n 2 | tr '\n' ' ')" \
+  "tejente-backup-20210104T000000Z-10.tar tejente-backup-20210104T000000Z-2.tar "
+check "  those made by hand and by update are intact" "$(find "$HOME_DIR/backups" -maxdepth 1 -type f | wc -l)" 4
+for other in $others; do check "  $other is not touched" "$([ -e "$NIGHTLY/$other" ] && echo there)" there; done
+check "  nor a link" "$([ -L "$NIGHTLY/tejente-backup-20190101T000000Z.tar" ] && echo there)" there
+for number in 1 2 3; do sched backup-run; done
+check "after a fourth run of its own, 3 files" "$STATUS:$(kept | wc -l)" 0:3
+
+echo "== a run that leaves the application down is not a good one (INS19)"
+clean_nightly
+set_schedule "$(one_destination)"
+: >"$WORK/notices"
+echo 1 >"$WORK/up_status"
+sched backup-run
+check "the application does not come back: the run fails" "$STATUS" 1
+check "  the status says where" "$(status_of result):$(status_of failed_at)" failed:restart
+check "  the notice is of failure" "$(notices)" "$NOTICE/fail"
+check "  the backup is sent all the same" "$(uploaded one.example)" 1
+check "  and it is not the last good one" "$(status_of last_ok)" ""
+contains "  saying what to do" "$OUT" "sudo tejente start"
+rm -f "${WORK:?}/up_status"
+: >"$WORK/notices"
+sched backup-run
+check "the next run starts it again" "$STATUS:$(app_state):$(notices)" "0:running:$NOTICE"
+contains "  and says so" "$OUT" "left stopped by a backup"
+installed
+echo 1 >"$WORK/up_status"
+run -- backup
+check "backup by hand still ends well, with its warning" "$STATUS" 0
+contains "  the warning" "$OUT" "did not come back"
+
+echo "== a restore that stopped half way (INS19)"
+UNFINISHED="$HOME_DIR/restore.unfinished"
+# seeded_nightly: a schedule and three nightly files that must survive
+seeded_nightly() {
+  clean_nightly
+  rm -f "${WORK:?}"/{db_status,psql_status,stall_restore}
+  set_schedule "$(one_destination)"
+  mkdir -p "$NIGHTLY"
+  for number in 1 2 3; do echo good >"$NIGHTLY/tejente-backup-2020010${number}T000000Z.tar"; done
+}
+nightly_list() { find "$NIGHTLY" -mindepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' '; }
+# after_stopped_restore <stage>: what the commands do then, and that repeating the restore clears it
+after_stopped_restore() {
+  check "$1: it is written down" "$(stat -c %a "$UNFINISHED" 2>/dev/null || true)" 600
+  lacks "  with no secret" "$(cat "$UNFINISHED" 2>/dev/null || true)" "$(secret_of POSTGRES_PASSWORD)"
+  before="$(nightly_list)"
+  : >"$WORK/calls"
+  : >"$WORK/notices"
+  sched backup-run
+  check "  backup-run fails" "$STATUS:$(status_of result):$(status_of failed_at)" 1:failed:restore
+  check "  with its notice" "$(notices)" "$NOTICE/fail"
+  check "  stopping and copying nothing" "$(grep -cE ' stop |pg_dump| up ' "$WORK/calls" || true)" 0
+  check "  making and removing no file" "$(nightly_list)" "$before"
+  contains "  saying what to do" "$OUT" "tejente restore"
+  cp "$DEPLOY_DIR/tejente" "$WORK/cmd/tejente"
+  : >"$WORK/calls"
+  upd update --from "$WORK/next"
+  check "  update refuses, with nothing changed" \
+    "$STATUS:$(grep -cE ' stop |pg_dump|pull' "$WORK/calls" || true):$(same "$WORK/release/Caddyfile" "$HOME_DIR/Caddyfile")" 1:0:same
+  contains "  saying why" "$OUT" "restore"
+  rm -rf "${WORK:?}/by_hand" "${WORK:?}"/{db_status,psql_status,restore_status,vault_status,stall_restore}
+  run -- backup "$WORK/by_hand"
+  check "  backup by hand is made" "$STATUS" 0
+  contains "  with a warning" "$OUT" "restore did not end"
+  rm -rf "${WORK:?}/by_hand"
+  run -- restore --yes "$WORK/good.tar"
+  check "  repeating the restore works" "$STATUS" 0
+  check "  and clears it" "$([ -e "$UNFINISHED" ] || echo gone)" gone
+  sched backup-run
+  check "  and the nights are good again" "$STATUS:$(status_of result)" 0:ok
+}
+for stage in database:db_status prepare:psql_status load:restore_status files:vault_status; do
+  seeded_nightly
+  echo 1 >"$WORK/${stage#*:}"
+  run -- restore --yes "$WORK/good.tar"
+  check "restore stopped at ${stage%:*}" "$STATUS" 1
+  after_stopped_restore "${stage%:*}"
+done
+seeded_nightly
+: >"$WORK/stall_restore"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
+  "$DEPLOY_DIR/tejente" restore --yes "$WORK/good.tar" >>"$ALL_OUTPUT" 2>&1 &
+killed=$!
+wait_for "$WORK/holding"
+kill -KILL -- "-$killed" 2>/dev/null || true
+wait "$killed" 2>/dev/null || true
+rm -f "${WORK:?}/stall_restore"
+after_stopped_restore "killed while the database loads"
+seeded_nightly
+echo 1 >"$WORK/up_status"
+run -- restore --yes "$WORK/good.tar"
+check "when only the start fails, nothing is left written" "$([ -e "$UNFINISHED" ] || echo gone)" gone
+seeded_nightly
+echo 1 >"$WORK/check_status"
+run -- restore --yes "$WORK/good.tar"
+check "nor when the file is refused" "$([ -e "$UNFINISHED" ] || echo gone)" gone
+rm -f "${WORK:?}/check_status"
+
+echo "== a run that was killed (INS19)"
+STOPPED_MARK="$HOME_DIR/backup.stopped"
+# killed_run: SIGKILL while the database is copied
+killed_run() {
+  : >"$WORK/stall_dump"
+  rm -f "${WORK:?}/holding"
+  # shellcheck disable=SC2046
+  env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" $(nightly_env) "$(command -v setsid)" \
+    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" backup-run >>"$ALL_OUTPUT" 2>&1 &
+  killed=$!
+  wait_for "$WORK/holding"
+  kill -KILL -- "-$killed" 2>/dev/null || true
+  wait "$killed" 2>/dev/null || true
+  rm -f "${WORK:?}/stall_dump"
+}
+clean_nightly
+set_schedule "$(one_destination)"
+killed_run
+check "the application is left stopped" "$(app_state):$(half_made)" stopped:1
+mkdir -p "$WORK/elsewhere"
+echo keep >"$WORK/elsewhere/keep"
+ln -s "$WORK/elsewhere" "$NIGHTLY/.tejente-backup.link01"
+echo keep >"$NIGHTLY/.tejente-backup.file01"
+: >"$WORK/notices"
+sched backup-run
+check "the next run starts it again" "$STATUS:$(app_state):$(notices)" "0:running:$NOTICE"
+contains "  and says so" "$OUT" "left stopped by a backup"
+check "  what the killed one left is removed" \
+  "$(find "$NIGHTLY" -maxdepth 1 -type d -name '.tejente-backup.*' | wc -l)" 0
+check "  but no link, what it leads to, nor a file" \
+  "$([ -L "$NIGHTLY/.tejente-backup.link01" ] && cat "$WORK/elsewhere/keep" "$NIGHTLY/.tejente-backup.file01" | tr '\n' ' ')" "keep keep "
+check "  and nothing says it is still stopped" "$([ -e "$STOPPED_MARK" ] || echo gone)" gone
+run -- stop
+: >"$WORK/calls"
+sched backup-run
+check "an application the user stopped stays stopped" "$STATUS:$(app_state)" 0:stopped
+check "  and is not started" "$(grep -cE ' (up|start) (.* )?app$' "$WORK/calls" || true)" 0
+run -- start
+killed_run
+run -- stop
+sched backup-run
+check "  also when stopped after a killed run" "$STATUS:$(app_state)" 0:stopped
+
+echo "== the settings a killed command left (INS18)"
+clean_nightly
+set_schedule "$(one_destination)"
+# left <directory of the home>: what a killed `set` leaves, and what only looks like it
+left() {
+  echo s >"$BACKUP_CONF.tmp-Ab3dE9"
+  echo s >"$BACKUP_CONF.new"
+  echo mine >"$BACKUP_CONF.backup"
+  ln -sfn "$HOME_DIR/.env" "$BACKUP_CONF.tmp-link01"
+}
+left_now() { find "$HOME_DIR" -maxdepth 1 -name 'backup.conf*' -printf '%f\n' | LC_ALL=C sort | tr '\n' ' '; }
+left
+set_schedule "$(one_destination)"
+check "set removes them" "$STATUS:$(left_now)" "0:backup.conf backup.conf.backup backup.conf.tmp-link01 "
+left
+sched backup-schedule off
+check "off removes them" "$STATUS:$(left_now)" "0:backup.conf.backup backup.conf.tmp-link01 "
+check "  and nothing through a link" "$([ -f "$ENV_FILE" ] && echo there)" there
+
+echo "== the service, the nightly directory and small things (INS18-INS20)"
+clean_nightly
+set_schedule "$(one_destination)"
+stop_after="$(sed -n 's/^TimeoutStopSec=//p' "$UNITS/tejente-backup.service")"
+check "systemd waits longer than starting the application and the notice take" \
+  "$([ "${stop_after:-0}" -ge 750 ] && echo yes)" yes
+mkdir -p "$WORK/other_disk" "$HOME_DIR/backups"
+ln -s "$WORK/other_disk" "$NIGHTLY"
+: >"$WORK/calls"
+: >"$WORK/notices"
+sched backup-run
+check "a nightly directory that is a link is refused" "$STATUS:$(status_of result):$(notices)" "1:failed:$NOTICE/fail"
+check "  with nothing written there, nor the application stopped" \
+  "$(find "$WORK/other_disk" -mindepth 1 | wc -l):$(grep -c ' stop ' "$WORK/calls" || true)" 0:0
+rm -f "${NIGHTLY:?}"
+sched backup-run
+sched backup-schedule off
+sched status
+contains "status after off says there is no schedule" "$OUT" "Nightly backups: not scheduled"
+contains "  and that the last run is of before" "$OUT" "Last nightly backup, before they were removed"
+refused_schedule "a bucket that is a dot" "$(one_destination | sed 's/^BACKUP_1_BUCKET=.*/BACKUP_1_BUCKET=./')" BACKUP_1_BUCKET
+refused_schedule "a bucket that is two dots" "$(one_destination | sed 's/^BACKUP_1_BUCKET=.*/BACKUP_1_BUCKET=../')" BACKUP_1_BUCKET
+
+echo "== the programs (INS21)"
+clean_nightly
+echo aarch64 >"$WORK/machine"
+set_schedule "$(one_destination)"
+contains "arm64 takes its own archives" "$(cat "$WORK/downloads" 2>/dev/null)" "rclone-v1.76.1-linux-arm64.zip"
+check "  and works" "$STATUS" 0
+clean_nightly
+mv "$WORK/bin/unzip" "$WORK/unzip.shim"
+set_schedule "$(one_destination)"
+check "without unzip, python3 unpacks" "$STATUS:$([ -x "$HOME_DIR/bin/rclone" ] && echo there)" 0:there
+mv "$WORK/unzip.shim" "$WORK/bin/unzip"
+clean_nightly
+echo riscv64 >"$WORK/machine"
+set_schedule "$(one_destination)"
+check "another architecture is refused" "$STATUS" 1
+rm -f "${WORK:?}/machine"
+clean_nightly
+cp "$WORK/fixtures/rclone-v1.76.1-linux-amd64.zip" "$WORK/rclone.zip"
+echo tampered >>"$WORK/fixtures/rclone-v1.76.1-linux-amd64.zip"
+set_schedule "$(one_destination)"
+check "an archive that does not match its checksum is refused" \
+  "$STATUS:$([ -e "$HOME_DIR/bin/rclone" ] || [ -e "$BACKUP_CONF" ] || echo nothing)" 1:nothing
+contains "  saying so" "$OUT" "checksum"
+cp "$WORK/rclone.zip" "$WORK/fixtures/rclone-v1.76.1-linux-amd64.zip"
+set_schedule "$(one_destination)"
+check "the right one is taken" "$STATUS" 0
+# a program changed on the disk: were it run, it would leave its mark
+printf '#!/bin/sh\ntouch %s\n' "$WORK/tampered" >"$HOME_DIR/bin/rclone"
+: >"$WORK/notices"
+touch "$WORK/download_status"
+echo 7 >"$WORK/download_status"
+sched backup-run
+check "a program that does not match its checksum is not run" \
+  "$STATUS:$([ -e "$WORK/tampered" ] || echo not-run)" 1:not-run
+check "  and the run fails with its notice" "$(notices)" "$NOTICE/fail"
+rm -f "${WORK:?}/download_status"
+sched backup-run
+check "  it is downloaded again, and checked" "$STATUS:$([ -e "$WORK/tampered" ] || echo not-run)" 0:not-run
+contains "  saying so" "$OUT" "checksum"
+
+echo "== nothing secret reached the arguments of a program"
+argv="$(cat "$WORK/argv" 2>/dev/null || true)"
+output="$(cat "$ALL_OUTPUT")"
+for secret in "${SECRETS_OF_SCHEDULE[@]}"; do
+  lacks "not in any argument" "$argv" "$secret"
+  lacks "not in any output" "$output" "$secret"
+done
+contains "  the recordings are those of these runs" "$argv" "rclone "
+
+run -- help
+for word in backup-schedule backup-run; do contains "help names $word" "$OUT" "tejente $word"; done
+
+rm -f "${WORK:?}/bin/curl" "${WORK:?}/bin/systemctl" "${WORK:?}/bin/uname"
+tool_path "$WORK/bin"
+reset_state
+
+echo "== the server with systemd starts only in GitHub Actions"
+# a PATH with stand-ins that record and nothing that reaches Docker: even with no refusal, nothing would start
+mkdir "$WORK/no-docker"
+for tool in head od tr mktemp rm sed seq sleep; do ln -s "$(PATH=/usr/bin:/bin command -v "$tool")" "$WORK/no-docker/$tool"; done
+for tool in docker curl; do
+  printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$tool" "$WORK/server_calls" >"$WORK/no-docker/$tool"
+  chmod +x "$WORK/no-docker/$tool"
+done
+# outside_ci <label> [assignment of GITHUB_ACTIONS]: env -i, so that the one of the runner does not arrive
+outside_ci() {
+  local label="$1"
+  shift
+  : >"$WORK/server_calls"
+  STATUS=0
+  # shellcheck disable=SC2016  # expanded by that shell
+  OUT="$(env -i PATH="$WORK/no-docker" HOME="$WORK" "$@" SERVER_SYSTEMD=yes E2E_IMAGE=any:image "$BASH" -c \
+    'set -euo pipefail; DEPLOY_DIR="$1"; . "$DEPLOY_DIR/e2e_server.sh"; e2e_start refused' _ "$DEPLOY_DIR" 2>&1)" ||
+    STATUS=$?
+  check "$label: refused before any image, network or container" "$STATUS:$(wc -l <"$WORK/server_calls")" 1:0
+  contains "  saying why" "$OUT" "only in GitHub Actions"
+}
+outside_ci "on a person's computer"
+outside_ci "with GITHUB_ACTIONS=false" GITHUB_ACTIONS=false
+outside_ci "with CI=true alone" CI=true
 
 echo "== no secret in output or process arguments"
 argv="$(cat "$WORK/argv" 2>/dev/null || true)"

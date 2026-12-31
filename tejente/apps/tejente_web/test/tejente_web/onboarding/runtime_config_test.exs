@@ -42,4 +42,50 @@ defmodule TejenteWeb.Onboarding.RuntimeConfigTest do
     assert mail[:adapter] == TejenteWeb.Mail.None
     assert mail[:from] == "a@example.com"
   end
+
+  # whether Phoenix takes a websocket with that Origin, with the check the release was given
+  defp takes?(config, handler, origin) do
+    check = config[:tejente_web][TejenteWeb.Endpoint][:check_origin]
+
+    endpoint_table()
+
+    conn =
+      Plug.Test.conn(:get, "/live/websocket")
+      |> Plug.Conn.put_req_header("origin", origin)
+      |> Phoenix.Socket.Transport.check_origin(
+        handler,
+        __MODULE__,
+        [check_origin: check],
+        fn conn ->
+          conn
+        end
+      )
+
+    not conn.halted
+  end
+
+  # asked by check_origin as the endpoint, for the value that the option replaces
+  def config(_key), do: nil
+
+  # Phoenix keeps the parsed origins in the table of the endpoint; no endpoint is started here
+  defp endpoint_table do
+    if :ets.whereis(__MODULE__) == :undefined, do: :ets.new(__MODULE__, [:named_table, :public])
+  end
+
+  test "FL14 a release at localhost takes the web from any port of localhost, and from no other host" do
+    config = release(%{"TEJENTE_PUBLIC_URL" => "http://localhost"})
+
+    assert takes?(config, :local_80, "http://localhost")
+    assert takes?(config, :local_4180, "http://localhost:4180")
+    refute takes?(config, :local_other, "http://127.0.0.1:4180")
+    refute takes?(config, :local_far, "http://localhost.example.com")
+  end
+
+  test "FL14 a release with a domain refuses another port of it" do
+    config = release(%{"TEJENTE_PUBLIC_URL" => "https://red.example.com"})
+
+    assert takes?(config, :domain, "https://red.example.com")
+    refute takes?(config, :domain_port, "https://red.example.com:4180")
+    refute takes?(config, :domain_local, "http://localhost:4180")
+  end
 end
