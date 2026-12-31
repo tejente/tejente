@@ -32,6 +32,8 @@ Read first `docs/fleet-design.md`: the whole design, the folder and the rules th
 
 The pull of the images also wrote hundreds of lines.
 
+To rebuild that instance on another server, Ricardo used a clone of the first virtual machine. Both had the same host key, with which `create --from-backup` takes the old server as alive and refuses.
+
 ## Alcance
 
 ### Dentro
@@ -42,6 +44,8 @@ The pull of the images also wrote hundreds of lines.
   - with one `ssh` whose password is asked by `ssh` and `sudo` themselves, adds the key to `authorized_keys` and, for a user that is not root, writes `/etc/sudoers.d/tejente-fleet`, checked with `visudo -c` before it is put in place. It first says what that permission means and asks;
   - by that key, checks what `install.sh` needs: system, architecture, memory, disk, ports, systemd, and no Tejente already there;
   - with less than 10 GB free, and free space in the volume group of `/`, says how much and asks before growing it;
+  - when the host key is one the folder keeps for another instance, archived ones too, says that the server is a copy of
+    that one, and offers to make new host keys; the new key is read over the open session, shown and kept;
   - run again, it changes only what is missing.
 - **`prepare --undo <host>`** removes the sudoers file and that key from the server, and nothing else. It refuses while an instance of the folder uses the server, saying what would stop working.
 - **The key is remembered** by this computer and used by every command. `TEJENTE_FLEET_SSH_IDENTITY` still wins. `create` offers `prepare` when it cannot enter or has no `sudo`.
@@ -86,6 +90,7 @@ Tests first in each step.
 - [ ] With the host key not confirmed, nothing is sent; run twice, `prepare` leaves one key and one sudoers file — tests.
 - [ ] A sudoers file that `visudo` refuses is not put in place, and `sudo` still works — test.
 - [ ] The disk grows only after a yes, and nothing is touched without LVM or without free space — tests with stand-ins.
+- [ ] A server with the host key of another instance is told, gets new host keys only after a yes, and `create --from-backup` then takes it — tests.
 - [ ] `--undo` leaves the other keys and files as they were, and refuses with an instance on that server — tests.
 - [ ] `open` on a port that is not 80 signs in and the websocket connects; with a domain, the origin of another port is refused — e2e and a test of the configuration.
 - [ ] A command pasted as the key, one of another provider and one that OpenRouter refuses are not saved, and the instance keeps the one it had — tests with a stand-in of OpenRouter.
