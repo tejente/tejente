@@ -46,12 +46,13 @@ random_word() { head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 step "The files of a release"
 release="$WORK/release"
 "$DEPLOY_DIR/release_assets.sh" v0.1.0 "$release"
-# as released, but for two lines: the image of this run, and no way to a model
+# as released, but for two lines: the image of this run, and no way to a model nor to Resend
 sed -i 's#^TEJENTE_IMAGE=.*#TEJENTE_IMAGE=registry:5000/tejente#' "$release/env.example"
-sed -i '0,/^    restart: unless-stopped$/s//    restart: unless-stopped\n    extra_hosts: ["openrouter.ai:127.0.0.1"]/' \
+sed -i '0,/^    restart: unless-stopped$/s//    restart: unless-stopped\n    extra_hosts: ["openrouter.ai:127.0.0.1", "api.resend.com:127.0.0.1"]/' \
   "$release/docker-compose.yml"
 grep -q '^TEJENTE_IMAGE=registry:5000/tejente$' "$release/env.example" || fail "the image was not set"
 grep -q 'openrouter.ai:127.0.0.1' "$release/docker-compose.yml" || fail "the model provider was not blocked"
+grep -q 'api.resend.com:127.0.0.1' "$release/docker-compose.yml" || fail "Resend was not blocked"
 (cd "$release" && sha256sum Caddyfile docker-compose.yml env.example install.sh tejente >SHA256SUMS)
 publish "$IMAGE" tejente:v0.1.0
 clean_server --publish 127.0.0.1::22
@@ -64,13 +65,22 @@ printf '#!/bin/sh\nexec %s -o IdentityFile=none -o IdentityAgent=none "$@"\n' "$
 # and its browser only says what it was asked to open
 printf '#!/bin/sh\necho "$1" >>"%s"\n' "$WORK/browser" >"$PC/bin/xdg-open"
 chmod +x "$PC/bin/ssh" "$PC/bin/xdg-open"
-# the OpenRouter of the test
+# the OpenRouter and the Resend of the test: nothing of it is sent anywhere
 cat >"$WORK/openrouter.py" <<'PYTHON'
 import http.server, sys
 
 
 class Key(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/domains?limit=100":
+            ok = "refused" not in self.headers.get("Authorization", "refused")
+            body = (b'{"object":"list","has_more":false,"data":[{"name":"example.com","status":"verified"}]}' if ok
+                    else b'{"statusCode":400,"name":"validation_error","message":"API key is invalid"}')
+            self.send_response(200 if ok else 400)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         ok = self.path == "/api/v1/key" and "refused" not in self.headers.get("Authorization", "refused")
         self.send_response(200 if ok else 401)
         self.send_header("Content-Length", "0")
@@ -126,7 +136,8 @@ fleet_environment() {
   PC_ENV=(env -i PATH="$PC/bin:/usr/local/bin:/usr/bin:/bin" HOME="$PC/home" XDG_CONFIG_HOME="$PC/config"
     XDG_CACHE_HOME="$PC/cache" XDG_DATA_HOME="$PC/data" GIT_CONFIG_SYSTEM=/dev/null
     GIT_CONFIG_GLOBAL="$PC/home/.gitconfig" GIT_TERMINAL_PROMPT=0 TEJENTE_FLEET_DIR="$PC/fleet"
-    TEJENTE_FLEET_RELEASE="$release" TEJENTE_FLEET_OPENROUTER_API="$OPENROUTER" TMPDIR="$PC/tmp")
+    TEJENTE_FLEET_RELEASE="$release" TEJENTE_FLEET_OPENROUTER_API="$OPENROUTER"
+    TEJENTE_FLEET_RESEND_API="$OPENROUTER" TMPDIR="$PC/tmp")
 }
 # fleet <input> [arguments of tejente-fleet]: sets OUT and STATUS
 fleet() {
@@ -222,6 +233,11 @@ ok "the credential of the server writes, and cannot list, read nor delete"
 
 ADMIN=fleet-admin@example.com
 KEY="sk-or-fleet-$(random_word)"
+RESEND_KEY="re_fleet_$(random_word)"
+SENDER='Tejente <red@example.com>'
+env_has_mail() { # <key> <sender>
+  server grep -qx "RESEND_API_KEY='$1'" /opt/tejente/.env && server grep -qx "TEJENTE_MAIL_FROM='$2'" /opt/tejente/.env
+}
 env_sum() { server sha256sum /opt/tejente/.env | cut -c1-64; }
 step_of() { jq -r .step "$PC/fleet/instances/acme/instance.json"; }
 password_shown() { sed -n 's/^  Password       //p' <<<"$OUT" | head -n 1; }
@@ -258,12 +274,19 @@ prepare
 ok "prepare again changes nothing and asks no password"
 
 step "create, from a clean server, not yet saying that the secrets are stored"
-input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" y y no)"
+input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" "$RESEND_KEY" "$SENDER" y y no)"
 fleet "${input%.}" create acme
 echo "$OUT" | grep -v -e '^  Password' -e '^  Recovery key'
 [ "$STATUS" = 1 ] && [ "$(step_of)" = recovery ] || fail "it did not stop at the showing: $STATUS $(step_of)"
 ! grep -qE 'Pulling|Pulled|Pull complete|Downloading \[|Extracting' <<<"$OUT" || fail "create showed the pull"
 ok "no line of the pull of the images"
+env_has_mail "$RESEND_KEY" "$SENDER" || fail "the .env has not the key and the sender"
+app="$(server docker ps --quiet --filter label=com.docker.compose.project=tejente-prod \
+  --filter label=com.docker.compose.service=app)"
+[ "$(server docker inspect --format '{{.RestartCount}}' "$app")" = 0 ] || fail "the application was started again"
+server docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$app" | grep -q '^RESEND_API_KEY=.' ||
+  fail "the application has not the key"
+ok "the first .env has the key of Resend and the sender, and the application started once with them"
 shown_host="$(sed -n 's/^  \(SHA256:[^ ]*\) .*/\1/p' <<<"$OUT")"
 real_host="$(server ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{ print $2 }')"
 [ "$shown_host" = "$real_host" ] || fail "the host key shown is not that of the server: $shown_host"
@@ -367,6 +390,26 @@ healthy
 ENV_SUM="$(env_sum)"
 ok "the refused one is not saved, the other one is and Tejente is healthy"
 
+step "config resend: a key that is refused, --clear, and set again"
+fleet "$(printf 'y\nre_refused_%s\n%s' "$(random_word)" "$SENDER")"$'\n' config acme resend
+{ [ "$STATUS" = 1 ] && [ "$(env_sum)" = "$ENV_SUM" ]; } || { echo "$OUT"; fail "a refused key was saved"; }
+fleet $'y\ny\n' config acme resend --clear
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "config resend --clear"
+env_has_mail '' '' || fail "the mail is still in .env"
+healthy
+ok "without mail again, it starts and is healthy"
+FIRST_RESEND_KEY="$RESEND_KEY"
+RESEND_KEY="re_fleet_$(random_word)"
+fleet "$(printf 'y\n%s\n%s' "$RESEND_KEY" "$SENDER")"$'\n' config acme resend
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "config resend"
+env_has_mail "$RESEND_KEY" "$SENDER" || fail "the key and the sender are not in .env"
+healthy
+server test ! -e /opt/tejente/.env.before-mail || fail "a copy of .env stays"
+ENV_SUM="$(env_sum)"
+ok "both set, one restart, healthy: the backup and the restore that follow keep them"
+
 step "The first backup is in the store, and opens with the recovery key alone"
 status_of() { server sed -n "s/^$1=//p" /opt/tejente/backup.status; }
 [ "$(status_of result)" = ok ] || fail "the first backup: $(status_of result)"
@@ -408,7 +451,7 @@ fleet 'echo "in $(hostname) as $(id -un)"' ssh acme
 ok "ssh opens a session on its server"
 
 step "A server with Tejente that is not in the folder"
-input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" y y)"
+input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" '' y y)"
 fleet "${input%.}" create other
 { [ "$STATUS" = 1 ] && grep -q 'already installed' <<<"$OUT"; } || { echo "$OUT"; fail "it was not refused"; }
 [ "$(env_sum)" = "$ENV_SUM" ] && [ ! -e "$PC/fleet/instances/other" ] || fail "something was touched"
@@ -420,7 +463,7 @@ grep -v -e '^  Password ' -e '^  Recovery key ' "$WORK/outputs.log" >"$WORK/outp
   git -C "$WORK/fleet.git" log --all -p
   find "$PC/fleet" -path "$PC/fleet/.git" -prune -o -type f -exec cat {} +
 } >"$WORK/folder.all"
-for secret in "$KEY" "$SERVER_PASSWORD" "$PASSWORD" "$RECOVERY" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" \
+for secret in "$KEY" "$RESEND_KEY" "$FIRST_RESEND_KEY" "$SERVER_PASSWORD" "$PASSWORD" "$RECOVERY" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" \
   "$READ_SECRET"; do
   ! grep -qF -- "$secret" "$WORK/output.but" "$WORK/folder.all" || fail "a secret is in the folder or the output"
 done
@@ -644,7 +687,7 @@ left="$(server sh -c 'grep -l provisional-until-restore /opt/tejente/.env* 2>/de
     -o -name "tejente-fleet.*"')"
 [ -z "$left" ] || fail "left on the server: $left"
 ok "no provisional value in .env, and nothing decrypted left on the server"
-for secret in "$PASSWORD" "$provisional" "$KEY" "$RECOVERY" "$READ_SECRET" "$WRITE_SECRET"; do
+for secret in "$PASSWORD" "$provisional" "$KEY" "$RESEND_KEY" "$RECOVERY" "$READ_SECRET" "$WRITE_SECRET"; do
   ! grep -qF -- "$secret" <<<"$OUT" || fail "the last output shows a secret"
 done
 ! grep -v -e '^  Password ' -e '^  Recovery key ' "$WORK/outputs.log" | grep -qF -e "$provisional" -e "$PASSWORD" ||
