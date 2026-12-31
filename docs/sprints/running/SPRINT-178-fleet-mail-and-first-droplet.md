@@ -1,8 +1,8 @@
 ---
 id: SPRINT-178
-title: "tejente-fleet asks for the mail of an instance, and what the first real droplet found"
+title: tejente-fleet asks for the mail of an instance, and what the first real droplet found
 slug: fleet-mail-and-first-droplet
-status: queue
+status: running
 priority: 41
 created_at: 2026-12-31
 depends_on: [SPRINT-177]
@@ -109,3 +109,5 @@ deploy/fleet/fleet_e2e.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-31T14:08:24+01:00
+- Branch: feat/tejente-fleet
