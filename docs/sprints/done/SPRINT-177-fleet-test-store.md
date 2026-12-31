@@ -2,7 +2,7 @@
 id: SPRINT-177
 title: tejente-fleet has a test store and checks a destination when it is added
 slug: fleet-test-store
-status: running
+status: done
 priority: 39
 created_at: 2026-12-31
 depends_on: [SPRINT-176]
@@ -152,11 +152,12 @@ Left as they are:
 - Branch:
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
+- PR: none, not pushed
+- CI: not run
+- Review: 2 blockers (`store remove` claimed copies that did not exist; `destroy` and `backup` did not say TEST STORE) and suggestions; 1 round of fixes, whose diff the orchestrator read
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: `mix test --stale` with 2 CPUs and the lowest priority, before the fix round: all passed but 7 tests of no_leak_test.exs, over the limit of 60 s; that file alone with a longer limit, 17 passed (the 7 took 62 to 81 s). member_tool_test.exs after the fix round: 11 passed. To do by hand with Ricardo: "Try it first" of the guide, whole
 - Start: 2026-12-31T04:35:12+01:00
 - Branch: feat/tejente-fleet
+- End: 2026-12-31T08:02:07+01:00
