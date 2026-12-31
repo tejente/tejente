@@ -110,6 +110,7 @@ python3 -I "$WORK/openrouter.py" "$WORK/openrouter.port" &
 OPENROUTER_PID=$!
 OPEN_PID=""
 # what this test starts on this computer ends with it
+# shellcheck disable=SC2154  # `last` is set in the trap itself
 trap 'last=$?; set +e; kill "$OPENROUTER_PID" $OPEN_PID 2>/dev/null; (exit "$last"); e2e_cleanup' EXIT
 for attempt in $(seq 50); do [ -s "$WORK/openrouter.port" ] && break; sleep 0.1; done
 [ -s "$WORK/openrouter.port" ] || fail "the stand-in of OpenRouter did not start"

@@ -52,9 +52,14 @@ defmodule TejenteWeb.Onboarding.RuntimeConfigTest do
     conn =
       Plug.Test.conn(:get, "/live/websocket")
       |> Plug.Conn.put_req_header("origin", origin)
-      |> Phoenix.Socket.Transport.check_origin(handler, __MODULE__, [check_origin: check], fn conn ->
-        conn
-      end)
+      |> Phoenix.Socket.Transport.check_origin(
+        handler,
+        __MODULE__,
+        [check_origin: check],
+        fn conn ->
+          conn
+        end
+      )
 
     not conn.halted
   end
