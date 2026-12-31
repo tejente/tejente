@@ -3906,7 +3906,7 @@ alive."
   esac
   found="$(remote root hostkeys_script </dev/null)" || die "$SERVER_HOST: the new host keys could not be made. Run
 prepare again: it shows the key the server has then"
-  n_keys="$(printf '%s\n' "$found" | sed -n 's/^hostkey=//p' | tr -d '\001-\037\177')"
+  n_keys="$(printf '%s\n' "$found" | sed -n 's/^hostkey=//p' | tr -d '\001-\011\013-\037\177')"
   n_key=""
   for n_type in ssh-ed25519 ecdsa-sha2- ssh-rsa; do
     n_key="$(printf '%s\n' "$n_keys" | awk -v type="$n_type" 'index($1, type) == 1 { print $1 " " $2; exit }')"

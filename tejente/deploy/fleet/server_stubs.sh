@@ -340,6 +340,16 @@ prepare_stubs() { # <server>
   echo header >"$s/proc/net/udp"
   cp "$s/state/hostkey" "$s/etc/ssh/ssh_host_ed25519_key"
   cp "$s/state/hostkey.pub" "$s/etc/ssh/ssh_host_ed25519_key.pub"
+  # a server has a key of each type
+  # one of each type for every server of the test: making an RSA key each time is slow
+  [ -f "$WORK/spare_rsa" ] || {
+    ssh-keygen -q -t ecdsa -N '' -C '' -f "$WORK/spare_ecdsa"
+    ssh-keygen -q -t rsa -b 2048 -N '' -C '' -f "$WORK/spare_rsa"
+  }
+  cp "$WORK/spare_ecdsa" "$s/etc/ssh/ssh_host_ecdsa_key"
+  cp "$WORK/spare_ecdsa.pub" "$s/etc/ssh/ssh_host_ecdsa_key.pub"
+  cp "$WORK/spare_rsa" "$s/etc/ssh/ssh_host_rsa_key"
+  cp "$WORK/spare_rsa.pub" "$s/etc/ssh/ssh_host_rsa_key.pub"
   cat >"$s/bin/sudo" <<'STUB'
 #!/bin/sh
 echo "sudo $*" >>"$SERVER/argv"
