@@ -61,7 +61,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Installer and `tejente` command | INS8–12 (checked by `deploy/tejente_test.sh`, `deploy/install_test.sh` and `deploy/install_e2e.sh`) | 109 |  |
 | Backup, restore, update and rollback | INS13–17 (checked by `deploy/tejente_test.sh` and `deploy/recovery_e2e.sh`) | 110 |  |
 | Nightly encrypted backups in another place | INS18–22 (checked by `deploy/tejente_test.sh` and `deploy/recovery_e2e.sh`) | 150 |  |
-| tejente-fleet: published with each release, its guide and its real test | FL1–14 (checked by the scripts in `deploy/`) | 151 |  |
+| tejente-fleet: published with each release, its guide and its real test | FL1–18 (checked by the scripts in `deploy/`) | 151 |  |
 | Release files and multi-architecture image | INS6–7, IMG1–2 (checked by `deploy/*_test.sh`, `deploy/smoke.sh` and `image.yml`) | 107 |  |
 | AI metering, budgets and credit | AI1–9, AIK1–11 | 048, 120, 128 | knowledge, networks, web |
 | Open registration | OR1–21 | 121, 128 | accounts, networks, knowledge, web |

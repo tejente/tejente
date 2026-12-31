@@ -31,6 +31,7 @@ nothing from this command.
 | `open <name>` | Opens its web: the domain, or a tunnel when it is `localhost` |
 | `config <name> openrouter` | Changes its OpenRouter key, checked first, and restarts |
 | `create <name> [--from-backup latest\|<file>]` | Server, address, Tejente, nightly backups. Run again, it goes on from the step it reached |
+| `store start\|stop\|remove` | A store on this computer to try backups, never for real use; see [The test store](#the-test-store) |
 | `list` | Each instance with its address, version, health and last backup; after a failed one, the last good one too |
 | `ssh <name>` | Opens a session on its server |
 | `backup <name> [--download <directory> [--decrypt]]` | Makes a backup now, and may download it |
@@ -241,6 +242,27 @@ key. That is why the first version keeps the documents on the disk of the server
 
 The nightly ones have a directory of their own on the server, so that removing the old ones never reaches a backup
 made by hand or by `update`.
+
+## The test store
+
+To try backups, `verify` and a rebuild with no store hired (SPRINT-177). It is a SeaweedFS container of a fixed version
+on the computer of the administrator: lost with it, and not reachable at night by itself. Every command of an account
+that has one says `TEST STORE`.
+
+- **What it made.** The account holds the destination with `test_store` (an identifier) and `test_computer`; the
+  record of an instance holds `test_store`, the address its server sends to. The computer keeps the port, chosen when
+  the store is made, and the file of credentials under its configuration, outside the folder. The container and volume
+  are named after the identifier and carry it in the label `org.tejente.fleet.store`: nothing without both is stopped
+  or removed, and the identifier read from the folder has to be 16 hexadecimal digits.
+- **Credentials.** The server's may only `PutObject` in the bucket (an action `Write` of SeaweedFS can also delete, so
+  it is given by a policy). They reach the container by a file of mode 600 mounted read only.
+- **Network.** Every port of SeaweedFS listens on the loopback of its container, since the gRPC port of its S3 takes
+  orders with no credential; a forward publishes the S3 port alone, on `127.0.0.1`.
+- **The tunnel.** `ssh -R 127.0.0.1:PORT:127.0.0.1:PORT`, the same address on the server and on the computer, on the
+  connection that makes the backup: nothing is left to close. The nightly backup needs `store start --keep-open`,
+  which holds one to each server until it is stopped. No service is installed.
+
+The check of `init` (a listing with the credential that reads) is for every destination, not only for this one.
 
 ## Rules that hold in every sprint
 

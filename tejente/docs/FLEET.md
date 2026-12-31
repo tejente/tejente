@@ -18,6 +18,8 @@ tejente-fleet open acme
 On the server you type one command at most, at its console: the one that shows the host key to compare.
 [The first instance](#the-first-instance) says what each one does.
 
+To see it work from end to end without hiring a store for the backups, follow [Try it first](#try-it-first).
+
 To run a single instance you do not need it: see the [installation guide](../../docs/INSTALL.md). It is not a
 service that watches your instances, it has no web panel, it does not update Tejente for you and it does not
 monitor anything. Each instance has its own server.
@@ -50,6 +52,139 @@ given release, and `--from <directory>` takes `SHA256SUMS` and the package from 
 
 A `tejente-fleet` of a release installs that release of Tejente on the servers it creates. It does not change the
 instances that already run.
+
+## Try it first
+
+A whole round, from an empty server to the same instance rebuilt from its backup, with the backups kept on your own
+computer. **It is only for trying**: everything that is kept there is lost with your computer.
+
+**You need:**
+
+- your computer, with `tejente-fleet` [installed](#install) and Docker running (`docker ps` prints a table and no
+  error);
+- a server with Ubuntu Server or Debian, installed from zero with SSH, with 2 GB of memory and 10 GB free. It can be
+  a virtual machine. You need its address (four numbers, such as `192.168.1.50`), a user and its password;
+- a second server like it for the last step, or the same one installed again from zero;
+- an [OpenRouter](https://openrouter.ai/keys) key.
+
+In what follows, replace `user@192.168.1.50` with your user and address. When a command asks something, type the
+answer and press Enter.
+
+**1. Make the folder and an account.**
+
+```bash
+tejente-fleet init my-trial
+cd my-trial
+```
+
+Answer `trial` for the name and `server` for the type. Press Enter alone for the base domain, for the SSH key and
+for the bucket. You see `The account trial is in .../my-trial`, a warning that there are no backups yet, and a
+command that shows the fleet key: keep a copy of the key.
+
+**2. Start the test store.**
+
+```bash
+tejente-fleet store start trial
+```
+
+The first time it downloads SeaweedFS. You see `The test store of the account trial runs on this computer` and
+`TEST STORE: it is on this computer`.
+
+**3. Get the server ready.**
+
+```bash
+tejente-fleet prepare user@192.168.1.50
+```
+
+It shows the host key of the server: compare it with what `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` shows
+on the server's own screen, and answer `y` when they are the same. Type the password of the server when `ssh` or
+`sudo` asks. It ends without an error.
+
+**4. Create the instance.**
+
+```bash
+tejente-fleet create acme
+```
+
+Give the address of the server and its user, `localhost` as the domain, your e-mail and the OpenRouter key, and
+answer `y` to start (and to the host key, when it asks). It takes some minutes. Then it shows **once** the
+administrator's password and the recovery key: copy both and type `yes`. It ends with the first backup made, and says
+`TEST STORE` again.
+
+**5. Sign in.**
+
+```bash
+tejente-fleet open acme
+```
+
+Your browser opens the sign-in page: use the address of the administrator and the password of step 4. Make something
+that you can recognise later, such as a network. Ctrl-C in the terminal closes the connection.
+
+**6. Make a backup and check it.**
+
+```bash
+tejente-fleet backup acme
+tejente-fleet verify acme
+tejente-fleet list
+```
+
+`verify` ends with a line that has `: ok: tejente-backup-` and says that it opens and its parts match. `list` shows
+the instance, healthy, with the time of its last backup.
+
+**7. Keep the nightly backup working (only if you leave the instance running).**
+
+```bash
+tejente-fleet store start --keep-open trial
+```
+
+The server has no other way to your computer: while this command runs, you see `The tunnel is open to acme` and the
+nightly backup arrives. Ctrl-C ends it. **A night without it, that backup fails.** It cannot ask for the passphrase of
+an SSH key: the key that `prepare` makes has none.
+
+**8. Destroy it, and rebuild it from its backup.**
+
+```bash
+tejente-fleet destroy acme
+```
+
+It makes a last backup, says that it `is in the store, opens and its checksums match`, and asks you to type `acme`.
+Now **turn the first server off** (two copies of one instance must never run at once). Install the second one, or the
+first one again from zero, then:
+
+```bash
+tejente-fleet prepare user@192.168.1.51
+tejente-fleet create acme --from-backup latest
+```
+
+Type `the old server is gone` when it asks, then the address and user of the new server and `localhost` as the domain.
+When it ends, `tejente-fleet open acme` shows what you made in step 5, with the same password.
+
+**9. Tidy up, or go on to a real store.**
+
+```bash
+tejente-fleet store stop trial
+tejente-fleet store start trial
+tejente-fleet store remove trial
+```
+
+`stop` keeps what the store holds and `start` takes it up again. `remove` says how many backups it holds, and which
+instances have no other copy, asks, and deletes the store. It touches nothing else of your Docker.
+
+### From the test store to a real one
+
+To keep an instance that you made while trying, give it a real [S3 destination](#s3-destinations) **before** removing
+the test one:
+
+1. `tejente-fleet init`, with the name of the account: answer `y` to add a destination, and give the real one.
+2. `tejente-fleet store remove trial`.
+3. `tejente-fleet create acme`, which schedules the nightly backups again, to the real one, and makes a first one.
+4. `tejente-fleet verify acme`.
+
+The backups made in the test store are not copied to the real one.
+
+If something stops you: `the test store of the account trial is not running` means that step 2 has to be run again
+(after a restart of your computer, for example). `does not let the tunnel listen` means that the SSH of the server
+has `AllowTcpForwarding` off.
 
 ## The fleet folder and the fleet key
 
@@ -108,6 +243,13 @@ credentials:
 Set up in the bucket what your store offers against removal (versioning, object lock) and how long it keeps old
 backups: nothing removes them from the store. **The only store tried is SeaweedFS.** With any other, run
 `tejente-fleet verify acme` after the first backup, and try to restore one, before you rely on it.
+
+`init` asks each destination as you add it, by listing it with the credential that reads: it tells wrong credentials,
+a bucket that is not there and a store that does not answer apart, and saves such a destination only if you say yes.
+It asks nothing with the credential that writes: the first backup proves that one.
+
+For trying only, `tejente-fleet store start` makes a store on your computer instead: see [Try it
+first](#try-it-first).
 
 ## The first instance
 
