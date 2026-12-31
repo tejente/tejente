@@ -86,17 +86,28 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] From a clean server with a user, a password and nothing else, `prepare` and `create` leave an instance, with no other command on the server — `deploy/fleet/fleet_e2e.sh`.
-- [ ] With the host key not confirmed, nothing is sent; run twice, `prepare` leaves one key and one sudoers file — tests.
-- [ ] A sudoers file that `visudo` refuses is not put in place, and `sudo` still works — test.
-- [ ] The disk grows only after a yes, and nothing is touched without LVM or without free space — tests with stand-ins.
-- [ ] A server with the host key of another instance is told, gets new host keys only after a yes, and `create --from-backup` then takes it — tests.
-- [ ] `--undo` leaves the other keys and files as they were, and refuses with an instance on that server — tests.
-- [ ] `open` on a port that is not 80 signs in and the websocket connects; with a domain, the origin of another port is refused — e2e and a test of the configuration.
-- [ ] A command pasted as the key, one of another provider and one that OpenRouter refuses are not saved, and the instance keeps the one it had — tests with a stand-in of OpenRouter.
-- [ ] No password nor key in an argument, output, log or the fleet folder — tests.
-- [ ] A `create` that goes well shows no line of the pull; one that fails shows why — test.
-- [ ] Instances created by the release before still work with every command — test with a record of that release.
+- [x] From a clean server with a user, a password and nothing else, `prepare` and `create` leave an instance, with no other command on the server — `deploy/fleet/fleet_e2e.sh`.
+  - Evidence: `fleet_e2e.sh` against a real Debian server with sshd and sudo: "the key added and sudo with no password, each password asked once by ssh and sudo", "created, installed once: the same .env byte for byte", "All checks passed" (42 ok, 370 s).
+- [x] With the host key not confirmed, nothing is sent; run twice, `prepare` leaves one key and one sudoers file — tests.
+  - Evidence: `PART=prepare`: "with the host key not confirmed, it stops / and nothing was sent", "run again, it changes nothing"; e2e: "prepare again changes nothing and asks no password". Caught by mutation (host key not asked: 9 FAIL).
+- [x] A sudoers file that `visudo` refuses is not put in place, and `sudo` still works — test.
+  - Evidence: `PART=prepare`, stand-ins of `visudo` and `su`: "visudo_refuses / su_fails / visudo_refuses_all: no file of sudoers is left in place, and sudo is as before", "and one that was there comes back". Caught by mutation (no `visudo -cf`: 1 FAIL).
+- [x] The disk grows only after a yes, and nothing is touched without LVM or without free space — tests with stand-ins.
+  - Evidence: `PART=prepare`: "the disk is not grown without a yes", "and grown after it", and no_lvm, fstype, dmount, vgfree: "nothing is grown, only said". Stand-ins of LVM only. Caught by mutation.
+- [x] A server with the host key of another instance is told, gets new host keys only after a yes, and `create --from-backup` then takes it — tests.
+  - Evidence: `PART=prepare`: told, kept without a yes, new and shown with one. `fleet_e2e.sh`: a second server with the host key of the first: "new host keys after a yes", "restored and finished" (`create --from-backup latest`). Caught by mutation.
+- [x] `--undo` leaves the other keys and files as they were, and refuses with an instance on that server — tests.
+  - Evidence: `PART=prepare`: "with an instance on the server it refuses" (also by another name), "without it, it takes its key and its line", other keys and files kept. Caught by mutation (4 FAIL).
+- [x] `open` on a port that is not 80 signs in and the websocket connects; with a domain, the origin of another port is refused — e2e and a test of the configuration.
+  - Evidence: `fleet_e2e.sh`: "signed in and the websocket connects on port 4180; another host is refused". `runtime_config_test.exs` FL14, with a domain another port is refused: red 3/4 before, 4 passed after (run without the database).
+- [x] A command pasted as the key, one of another provider and one that OpenRouter refuses are not saved, and the instance keeps the one it had — tests with a stand-in of OpenRouter.
+  - Evidence: `PART=open`: `sudo tejente restart`, `sk-ant-...` and a refused `sk-or-` key "is not saved, and the instance keeps the one it had"; no answer asks. `tejente_test.sh` FL12 (space, tab). e2e: refused key leaves `.env` byte for byte.
+- [x] No password nor key in an argument, output, log or the fleet folder — tests.
+  - Evidence: `PART=prepare` and `open`: private key and OpenRouter keys in no argument, output nor file of the folder; "no secret in a folder, its history, an argument or the output". e2e "neither", which includes the password of the server.
+- [x] A `create` that goes well shows no line of the pull; one that fails shows why — test.
+  - Evidence: `tejente_test.sh` FL13: "an install that goes well shows no line of the pull" (red `0:3` before), a failing one shows "manifest unknown". e2e: "no line of the pull of the images" with real Docker.
+- [x] Instances created by the release before still work with every command — test with a record of that release.
+  - Evidence: One-off run on a copy where every `create` is made by the script of before this sprint and the rest by the new one: `backup` 91 ok 0 FAIL, `destroy` 47 ok 0 FAIL, `open` part (list, ssh, open, config, create, unlock) all ok but the two checks of the new key check inside `create`. The suite keeps the check that an instance with no remembered key works (`PART=open`).
 
 ## Verificación
 
@@ -122,6 +133,38 @@ MIX_ENV=test mix test --stale
 - The address that OpenRouter gives to check a key is to be read in its documentation before writing it.
 - The time of `fleet_test.sh` (about 6 minutes) must not grow by more than 10 %.
 - The rules of portability of `docs/fleet-design.md` hold. Migrations and schema: no.
+
+## Decisions taken while executing
+
+- `sudo` is proved inside the session that writes the file (`visudo -c` and `su <user> -c "sudo -k -n true"`, with
+  the old state put back when it fails), and the key is proved afterwards in a new connection, which says how to go
+  back. No second connection is held open during the first one.
+- No file of `sudoers` is written for a user that already has `sudo` with no password. A file of that name without
+  the marker line of `prepare` is left as it is; one rule per user.
+- A server without systemd is a warning of `prepare`, not a refusal. One with neither `unzip` nor `python3` is
+  offered `apt-get install unzip`, after a yes, so that no command is needed on the server.
+- The remembered key is per `user@host:port`, used with `IdentitiesOnly`; if the file is gone, the keys of the user
+  are used. `TEJENTE_FLEET_SSH_IDENTITY` wins.
+- `prepare` needs a fleet folder: that is where it looks for the host keys of other instances.
+- A server with a kept host key is not a copy when it is at the same address and either carries the claim of that
+  instance with Tejente installed, or that instance is not installed yet.
+- `prepare --undo` refuses by address or by host key.
+- `open` does not ask before it connects, like `ssh` and `list`; `config` asks, as it sends a secret.
+- An older release is detected by trying its websocket (403), not by its version.
+- `//localhost` in `check_origin` accepts any scheme and port of `localhost`.
+- The pull is quiet at install only; the output of the installation of Docker is left.
+- The key of OpenRouter is checked with `GET https://openrouter.ai/api/v1/key` (401 is a refusal; its
+  documentation does not state a cost). `TEJENTE_FLEET_OPENROUTER_API` is for tests and takes only
+  `http://127.0.0.1:<port>`.
+- No ADR: nothing here is a decision of its own.
+
+### Not proved
+
+- `fleet_e2e.sh` runs without systemd: the timer of the backups and `systemctl reload ssh` after new host keys were
+  not tried for real (a `HUP` to sshd was).
+- Growing a volume was tried only against stand-ins of LVM; nothing was tried with `sudo-rs`, on macOS, with a real
+  virtual machine, with a droplet or with the real OpenRouter.
+- `MIX_ENV=test mix test --stale` was not run: the database of the machine was not started.
 
 ## Registro de ejecución
 
