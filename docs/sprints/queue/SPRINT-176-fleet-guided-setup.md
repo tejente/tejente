@@ -1,0 +1,134 @@
+---
+id: SPRINT-176
+title: "tejente-fleet prepares the server, opens the web and checks the OpenRouter key"
+slug: fleet-guided-setup
+status: queue
+priority: 40
+created_at: 2026-12-31
+depends_on: [SPRINT-174]
+base_branch: dev
+target_branch: dev
+executor_model: sonnet
+auto_merge: false
+max_fix_rounds: 2
+estimated_size: M
+tags: [fleet, shell, ssh]
+---
+
+# SPRINT-176 — tejente-fleet prepares the server, opens the web and checks the OpenRouter key
+
+## Objetivo
+
+Whoever has a new server of their own reaches a working Tejente with `tejente-fleet` alone: no SSH, `sudo`, LVM or tunnel command written by hand.
+
+## Contexto
+
+Read first `docs/fleet-design.md`: the whole design, the folder and the rules that hold in every sprint. Asked by Ricardo in the chat of 2026-12-31, after installing a first real instance (Ubuntu Server 26.04 in a virtual machine). By hand they had to:
+
+- make an SSH key, copy it, allow `sudo` without a password, and name the key in `TEJENTE_FLEET_SSH_IDENTITY` in every command;
+- grow the disk: the installer of Ubuntu leaves half of the volume group unassigned, and `install.sh` asks for 10 GB free;
+- open a tunnel with `sudo ssh -L 80:...`: with `TEJENTE_PUBLIC_URL=http://localhost`, `config/runtime.exs` accepts a websocket only from port 80;
+- change the OpenRouter key with `tejente config set` and restart. A command pasted in place of the key was accepted (`secret_problem` only refuses control characters and spaces at the ends), and nothing said that the key did not work.
+
+The pull of the images also wrote hundreds of lines.
+
+## Alcance
+
+### Dentro
+
+- **`prepare [user@]host[:port]`**, for a server of one's own with Debian or Ubuntu:
+  - shows the host key and asks, as `create` does; nothing is sent before;
+  - makes an SSH key of this computer, once, outside the fleet folder and with mode 600, or uses the one of `TEJENTE_FLEET_SSH_IDENTITY`; its public half is added to the account;
+  - with one `ssh` whose password is asked by `ssh` and `sudo` themselves, adds the key to `authorized_keys` and, for a user that is not root, writes `/etc/sudoers.d/tejente-fleet`, checked with `visudo -c` before it is put in place. It first says what that permission means and asks;
+  - by that key, checks what `install.sh` needs: system, architecture, memory, disk, ports, systemd, and no Tejente already there;
+  - with less than 10 GB free, and free space in the volume group of `/`, says how much and asks before growing it;
+  - run again, it changes only what is missing.
+- **`prepare --undo <host>`** removes the sudoers file and that key from the server, and nothing else. It refuses while an instance of the folder uses the server, saying what would stop working.
+- **The key is remembered** by this computer and used by every command. `TEJENTE_FLEET_SSH_IDENTITY` still wins. `create` offers `prepare` when it cannot enter or has no `sudo`.
+- **`open <name>`:** with a domain, says the address and opens it. With `localhost`, opens a tunnel on a free port of 127.0.0.1, opens the browser when there is one, says the address, and closes it at Ctrl-C.
+- **The application** accepts a websocket from any port of `localhost` when the host of `TEJENTE_PUBLIC_URL` is `localhost`, and only then.
+- **`config <name> openrouter`:** asks for the key hidden, checks it, passes it by the input to `tejente config set OPENROUTER_API_KEY --stdin`, restarts saying that the web stops for some seconds, and says whether it is healthy.
+- **Check of the key**, there and in `create`: its shape, and a question to OpenRouter that costs nothing. A refused key is not saved. With no answer, it says so and asks whether to go on.
+- `tejente config set` and `install.sh` refuse an OpenRouter key with a space inside, which no key has.
+- The pull of the images is quiet: what is being done, and the whole output only when it fails.
+- `docs/FLEET.md` begins with `prepare`, `create` and `open`; `help`, `docs/fleet-design.md`, `FL` requirements.
+
+### Fuera
+
+- Making the virtual machine, partitions without LVM, other distributions, a firewall. Other settings in `config`. The test store (SPRINT-177). DigitalOcean, which needs no `prepare`.
+
+## Plan de implementación
+
+Tests first in each step.
+
+1. The key of this computer and `prepare`, with the stand-ins of the server.
+2. Disk and `--undo`.
+3. The origin of the web, and `open`.
+4. The check of the OpenRouter key, `config` and the quiet pull.
+5. The path from a clean server in `fleet_e2e.sh`, and the guide.
+
+## Decisiones ya tomadas
+
+- Ricardo, 2026-12-31 (chat): what was done by hand goes into `tejente-fleet`, as far as possible; the plans are reviewed before any code.
+- Settled while planning, and approved by Ricardo on 2026-12-31 (chat):
+  - `sudo` without a password stays while the instance is managed: `backup`, `destroy` and the restore need it. Whoever has the key of the computer has the server.
+  - The key has no passphrase, as each command opens several connections. Who wants one names their own key and an agent.
+  - The passwords of the server are typed to `ssh` and `sudo`, never read nor kept by `tejente-fleet`.
+  - Any port of `localhost` is accepted as origin rather than asking for `sudo` to use port 80. Pages of other ports of the same computer already share its cookies. An instance with a domain does not change.
+
+## Preguntas abiertas
+
+- (ninguna)
+
+## Criterios de aceptación
+
+- [ ] From a clean server with a user, a password and nothing else, `prepare` and `create` leave an instance, with no other command on the server — `deploy/fleet/fleet_e2e.sh`.
+- [ ] With the host key not confirmed, nothing is sent; run twice, `prepare` leaves one key and one sudoers file — tests.
+- [ ] A sudoers file that `visudo` refuses is not put in place, and `sudo` still works — test.
+- [ ] The disk grows only after a yes, and nothing is touched without LVM or without free space — tests with stand-ins.
+- [ ] `--undo` leaves the other keys and files as they were, and refuses with an instance on that server — tests.
+- [ ] `open` on a port that is not 80 signs in and the websocket connects; with a domain, the origin of another port is refused — e2e and a test of the configuration.
+- [ ] A command pasted as the key, one of another provider and one that OpenRouter refuses are not saved, and the instance keeps the one it had — tests with a stand-in of OpenRouter.
+- [ ] No password nor key in an argument, output, log or the fleet folder — tests.
+- [ ] A `create` that goes well shows no line of the pull; one that fails shows why — test.
+- [ ] Instances created by the release before still work with every command — test with a record of that release.
+
+## Verificación
+
+From `tejente/`:
+
+```bash
+shellcheck -x deploy/*.sh deploy/tejente deploy/fleet/tejente-fleet deploy/fleet/*.sh
+deploy/fleet/fleet_test.sh
+deploy/tejente_test.sh
+deploy/install_test.sh
+deploy/fleet/fleet_e2e.sh
+mix format --check-formatted && mix compile --warnings-as-errors && mix credo --strict
+MIX_ENV=test mix test --stale
+```
+
+- By hand, with Ricardo: a virtual machine just installed, from `prepare` to signing in.
+
+## Riesgos y límites
+
+- A wrong sudoers file can leave a server without `sudo`: it is checked before, and the session that writes it stays open until it is proved.
+- Growing the volume cannot be undone easily: it only takes free space, and asks.
+- `open` without port 80 needs a release with the change of the origin; with an older one it says so and gives the command with `sudo`.
+- The address that OpenRouter gives to check a key is to be read in its documentation before writing it.
+- The time of `fleet_test.sh` (about 6 minutes) must not grow by more than 10 %.
+- The rules of portability of `docs/fleet-design.md` hold. Migrations and schema: no.
+
+## Registro de ejecución
+
+> This section is filled by the orchestrator, not by the sprint author.
+
+- Start:
+- Branch:
+- Worktree:
+- Executor agent:
+- PR:
+- CI:
+- Review:
+- Merge (commit):
+- End:
+- Notes / blockers:
