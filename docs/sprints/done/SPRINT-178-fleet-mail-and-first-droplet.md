@@ -2,7 +2,7 @@
 id: SPRINT-178
 title: tejente-fleet asks for the mail of an instance, and what the first real droplet found
 slug: fleet-mail-and-first-droplet
-status: running
+status: done
 priority: 41
 created_at: 2026-12-31
 depends_on: [SPRINT-177]
@@ -143,3 +143,4 @@ Results (2026-12-31, after fix round 1):
 - Notes / blockers:
 - Start: 2026-12-31T14:08:24+01:00
 - Branch: feat/tejente-fleet
+- End: 2026-12-31T17:09:14+01:00
