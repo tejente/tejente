@@ -66,14 +66,24 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] `store start`, `create`, `backup` and `verify` end well with the server unable to reach the computer but by the tunnel — `deploy/fleet/fleet_e2e.sh`.
-- [ ] The store answers on 127.0.0.1 and on no other address, and without credentials gives nothing — e2e.
-- [ ] The credential of the server cannot list, read or delete — e2e.
-- [ ] `store remove` asks, removes what it made, and leaves another container, volume and destination as they were — tests.
-- [ ] The tunnel is closed when the command ends, fails or is stopped by a signal — tests.
-- [ ] An account with the test store is said to be so in `init`, `create`, `list` and `verify` — tests.
-- [ ] `init` tells apart wrong credentials, no bucket and no answer, and does not save the destination without a yes — tests.
-- [ ] No credential in an argument, output, log or the fleet folder — tests.
+- [x] `store start`, `create`, `backup` and `verify` end well with the server unable to reach the computer but by the tunnel — `deploy/fleet/fleet_e2e.sh`.
+  - From `tejente/`, `E2E_IMAGE=<built from this branch> deploy/fleet/fleet_e2e.sh`, exit 0, `== All checks passed`. The store is on `127.0.0.1` of the computer and the server is a container with no other way to it: `ok   with nothing held, the backup of the night fails`; `ok   made by hand with backup-run (no timer) through the tunnel held, opened with the same recovery key`; `destination 1 (http://127.0.0.1:24332, backups/acme): ok: tejente-backup-20261231T045153Z.tar.age`; `ok   verify, list and backup; no tunnel is left`; `ok   restored and finished`.
+- [x] The store answers on 127.0.0.1 and on no other address, and without credentials gives nothing — e2e.
+  - e2e: `ok   on 127.0.0.1 and no other address, only its S3 port, and nothing without a credential` (`docker port`, the other addresses of the computer, seven ports of the container, and GET, PUT and DELETE with no credential: 403).
+- [x] The credential of the server cannot list, read or delete — e2e.
+  - e2e: `ok   the credential of the server writes, and cannot list, read nor delete` (with `rclone`; the object is read back afterwards).
+- [x] `store remove` asks, removes what it made, and leaves another container, volume and destination as they were — tests.
+  - `fleet_test.sh`, part `store`: `without a yes nothing is removed`, `it says how many backups it holds`, `a container without its label is not removed, nor anything else`, `nor a volume without it`, `by their exact names, and no other`, `the other destination stays`, `the store of the other account and what was never its own stay`. With the label check taken out, the first of the label tests fails.
+  - e2e: `ok   it says whose only backups are there, asks, and removes its container, volume and destination`.
+- [x] The tunnel is closed when the command ends, fails or is stopped by a signal — tests.
+  - `fleet_test.sh`: `FL16 the tunnel is closed when the command ends`, `FL16 a backup that fails leaves no tunnel`, `FL16 INT|TERM|HUP during a backup: the tunnel is closed`, `FL16 stopped, it closes its tunnels and ends well`, `FL16 even killed, no tunnel is left` (stand-in of `ssh`). e2e, with a real `sshd`: nothing listens on the port of the server after `backup` and after `store start --keep-open` is stopped.
+- [x] An account with the test store is said to be so in `init`, `create`, `list` and `verify` — tests.
+  - `fleet_test.sh`: `FL17 store start says what it is`, `FL17 and says it` (`init`), `FL17 create says what it is`, `FL17 verify` / `says what it is`, `FL17 list says what it is`. With the warning taken out, five tests fail.
+- [x] `init` tells apart wrong credentials, no bucket and no answer, and does not save the destination without a yes — tests.
+  - `fleet_test.sh`: for `SignatureDoesNotMatch`, `InvalidAccessKeyId`, `AccessDenied`, `NoSuchBucket`, `directory not found`, `connection refused` and an unknown error: `without a yes it is not saved` and its message; `a store that never answers: the check ends by itself`; `with a yes it is saved all the same`. With the check taken out, 22 tests fail. The texts of `rclone` 1.76.1 for wrong secret, unknown key, missing bucket and nobody listening were seen against a real SeaweedFS while developing.
+- [x] No credential in an argument, output, log or the fleet folder — tests.
+  - `fleet_test.sh`: `no credential of the store in the folders, their history, the arguments nor the output` and the final `no secret in a folder, its history, an argument or the output`.
+  - e2e: `ok   docker inspect shows no credential`, and no output shows the secrets of the store.
 
 ## Verificación
 
@@ -93,6 +103,30 @@ deploy/fleet/fleet_e2e.sh
 - A port that is taken on the computer or on the server: another is chosen when the store is made, and is kept.
 - `ssh -R` may be forbidden by the server (`AllowTcpForwarding`): it says so.
 - The user's own containers are never touched. Migrations, schema or public API changes: no.
+
+## Decisions taken while executing
+
+- **In the account** the test destination carries `test_store` (16 hex digits) and `test_computer`, has bucket `backups` and no prefix, and stays last. `init` neither asks about it nor drops it. Its credentials are kept by the identifier of the store, not by the number of the destination, and have no environment variable.
+- **Instances made before the store** do not send to it: their record has no `test_store`, and `backup`, `verify` and `destroy` leave it out. `store start` names them.
+- **Moving to a real store:** `init`, `store remove`, `create <name>`; `create` replaces the nightly settings only when they point at a test store that the account no longer has.
+- **The credential of the server** is a policy with `s3:PutObject` alone: the action `Write` of SeaweedFS can also delete.
+- **The network of the container:** the gRPC port of the S3 of SeaweedFS takes orders with no credential and cannot be bound apart, so every port listens on the loopback of the container and `nc` forwards to the S3 port. It runs as root there with `DAC_OVERRIDE` only, to read the mode 600 file.
+- **The image** is pinned by tag (`chrislusf/seaweedfs:4.58`), as the rest of the repository does; no digest.
+- **The port** is one of 20000 to 31999, chosen when the store is made and kept.
+- **The tunnel** is `-R` on the connection that makes the backup, not a process of its own.
+- **The check of `init`** is for every destination. One that fails can be saved with a yes; a computer that cannot get `rclone` saves it saying that it was not checked.
+- **Not asked** of an account that has only the test store: who hosts the server and who runs the store.
+- **`init` of an account with no real destination** asks "Add a backup destination?" instead of "Replace the 0 backup destinations?".
+- **The real test** runs with an image built from this branch: `v0.6.1` is older than `tejente-fleet open`.
+
+## Verification results
+
+- `shellcheck -x deploy/*.sh deploy/tejente deploy/fleet/tejente-fleet deploy/fleet/*.sh`: exit 0.
+- `deploy/fleet/fleet_test.sh`: exit 0; `with dash: 1461 ok, 0 FAIL`, `with bash: 1461 ok, 0 FAIL`.
+- `deploy/fleet/fleet_e2e.sh`: exit 0, `== All checks passed`, on the server without systemd (the timer was not tried).
+- `deploy/release_assets_test.sh`: exit 0, 262 ok.
+- Time of the suite on 2 processors: 853 s, against 770 s for `f88b965` measured the same day in the same way: +10.8 %, a little over the 10 % asked for (746 s was the earlier measure).
+- Not tried: "Try it first" by hand, a server behind a real NAT, the timer of systemd with `--keep-open`, Docker Desktop (macOS, WSL), a real server that forbids the tunnel or has the port taken (stand-ins only).
 
 ## Registro de ejecución
 
