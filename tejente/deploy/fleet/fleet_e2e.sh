@@ -78,7 +78,6 @@ docker exec "$RUN-s3" sh -c "echo 's3.bucket.create -name backups' | weed shell"
 ok "SeaweedFS with its bucket"
 
 step "SSH on the server, for a user who has a password and nothing else"
-ssh-keygen -q -t ed25519 -N '' -C fleet-e2e -f "$PC/id"
 SERVER_PASSWORD="$(random_word)"
 # the ssh of the test offers no key of the real user, whose home ssh takes from the system and not from HOME
 mkdir "$PC/bin"
@@ -161,11 +160,14 @@ prepare() {
   printf '%s\n' "$OUT" >>"$WORK/outputs.log"
 }
 passwords_asked() { grep -c "$1" <<<"$OUT" || true; }
-input="$(lines own server '' "$PC/id.pub" '' backups http://s3:8333 '' fleet "$WRITE_ID" "$WRITE_SECRET" \
+# no key to type: the account takes the one of the computer, which `prepare` then uses
+input="$(lines own server '' '' backups http://s3:8333 '' fleet "$WRITE_ID" "$WRITE_SECRET" \
   "$READ_ID" "$READ_SECRET" '')"
 fleet "${input%.}" init
 [ "$STATUS" = 0 ] || { echo "$OUT"; fail "init"; }
-ok "account of a server of one's own"
+[ "$(jq -r '.ssh_keys[]' "$PC/fleet/accounts/own.json" | cut -d' ' -f1,2)" = \
+  "$(cut -d' ' -f1,2 "$PC/config/tejente-fleet/ssh/id_ed25519.pub")" ] || fail "not the key of the computer"
+ok "account of a server of one's own, with the key of this computer"
 
 ADMIN=fleet-admin@example.com
 KEY="sk-or-fleet-$(random_word)"
