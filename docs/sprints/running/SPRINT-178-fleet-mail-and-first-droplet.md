@@ -104,6 +104,8 @@ Results (2026-12-31, after fix round 1):
 - `deploy/release_assets_test.sh`: exit 0, 262 ok.
 - `deploy/fleet/fleet_e2e.sh` (server without systemd, the timer not tested): 55 ok, "All checks passed".
 - Part `mail` with `tejente` of v0.6.1 behind the stand-in: dash 136 ok, bash 136 ok.
+- After the last fix (the undo with the connection lost): part `mail` 137 ok in dash and in bash, shellcheck exit 0; the whole suite and the end to end were not repeated.
+- `member_tool_test.exs`: 11 passed, before fix round 1.
 - `deploy/tejente_test.sh` and `install_test.sh`: not run, their files did not change.
 - Not proved: the real answers of Resend, a real droplet, `config resend` on the server of v0.6.1, macOS.
 
@@ -133,9 +135,9 @@ Results (2026-12-31, after fix round 1):
 - Branch:
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
+- PR: none, not pushed
+- CI: not run
+- Review: 1 blocker (a failed `config resend` put back an old copy of the whole `.env`) and suggestions; 1 round of fixes, whose diff the orchestrator read. That reading found that a lost connection ended the script before the undo: fixed by the orchestrator, test red then green
 - Merge (commit):
 - End:
 - Notes / blockers:

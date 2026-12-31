@@ -160,7 +160,10 @@ in_server() {
     TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
     TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" TUNNEL="$reverse" "$@"
 }
-if [ -z "${run:-}" ]; then
+if [ "$cut" = lost ]; then
+  # the connection goes while the script runs, which goes on: what it writes fails
+  in_server sh -s <"$server/script" 2>&1 | :
+elif [ -z "${run:-}" ]; then
   in_server sh -s <"$server/script" || status=$?
 elif [ "$cut" = half ]; then
   # the connection goes while the data is being sent

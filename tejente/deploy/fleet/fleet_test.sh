@@ -5306,6 +5306,10 @@ check "  with no restart" "$(grep -c '^tejente restart' "$M/state/calls" || true
 check "  and the sender put back by tejente, with no copy of .env" \
   "$(grep -c '^tejente config set TEJENTE_MAIL_FROM' "$M/state/calls"):$(find "$M/opt" -name '*before-mail*' | wc -l | tr -d ' ')" 2:0
 contains "  saying that the mail did not change" "$OUT" "the mail was not changed"
+echo lost >"$M/state/cut_mail"
+config "$(printf 'y\n%s\n%s' re_new_1 other@example.org)"
+check "  also when the connection was lost meanwhile" "$STATUS:$(env_now)" "1:$kept_env"
+rm "$M/state/cut_mail"
 
 # a sender with what a shell and .env treat apart
 odd='Téjente '"'"'la red'"'"' "x" $HOME `id` # 1 <red@example.org>'

@@ -4502,7 +4502,8 @@ if [ -z "$exact" ]; then
 fi
 if ! said="$(put TEJENTE_MAIL_FROM "$from")"; then printf "%s\n" "$said" >&2; exit 3; fi
 if ! said="$(put RESEND_API_KEY "$key")"; then
-  printf "%s\n" "$said" >&2
+  # with the connection lost this fails, and the sender is put back all the same
+  printf "%s\n" "$said" >&2 || :
   if [ -n "$old" ]; then
     said="$(put TEJENTE_MAIL_FROM "$old")" && exit 3
   else
