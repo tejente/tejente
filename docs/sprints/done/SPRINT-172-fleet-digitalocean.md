@@ -121,7 +121,7 @@ deploy/fleet/fleet_e2e.sh
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run; `fleet_test.sh` takes 213 s on the computer of the work, against the 160 s that were asked; to be measured in the CI of the pull request
 - Review: two fix rounds: 5 blockers in the first review and 3 in the second, all fixed; a third check by the second reviewer found none (801 ok, 0 FAIL with each shell; `tofu_test.sh` 46 ok). Left for SPRINT-173: a reserved IP on no droplet is warned of and "destroyed" is still said, and the stand-in gives `region` with another shape
 - Merge (commit): none

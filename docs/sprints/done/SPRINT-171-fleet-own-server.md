@@ -135,7 +135,7 @@ deploy/fleet/fleet_e2e.sh
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run; pending: one run of `create` with the real timer (criterion 1). `fleet_e2e.sh` enters CI in SPRINT-174
 - Review: no blockers; a short round fixed its important points; the orchestrator read the diff and ran `fleet_test.sh` again (494 ok, 0 FAIL with each shell)
 - Merge (commit): none

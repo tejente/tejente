@@ -183,7 +183,7 @@ MIX_ENV=test mix test --stale
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run
 - Review: 1 blocker (a clone that carries Tejente was called ready) and 10 suggestions; 1 round of fixes, whose diff the orchestrator read. S8 (open does not ask before connecting) stays as designed
 - Merge (commit):

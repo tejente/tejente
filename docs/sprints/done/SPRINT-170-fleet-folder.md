@@ -142,7 +142,7 @@ deploy/fleet/fleet_test.sh
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run; pending there: `fleet_test.sh` and `shellcheck` in `install-smoke`
 - Review: 2 blockers (`unlock` after a run killed while writing; a link that made `init` overwrite a file), fixed in round 1 of 2 with the other points; the orchestrator read the diff and ran the tests again (364 ok, 0 FAIL with each shell)
 - Merge (commit): none

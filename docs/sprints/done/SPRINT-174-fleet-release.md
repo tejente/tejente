@@ -120,7 +120,7 @@ deploy/fleet/fleet_e2e.sh
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run (local chain); the jobs `fleet` and `fleet-macos` are seen for the first time in the pull request of the release
 - Review: of the sprint and of the whole chain; two blockers (droplet_test.sh could say that nothing was left while a reserved IP was billed; the tests could not pass on macOS), fixed in round 1; the diff of the fixes was read by the orchestrator, without a second reviewer
 - Merge (commit): none

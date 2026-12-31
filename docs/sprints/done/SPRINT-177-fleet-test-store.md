@@ -152,7 +152,7 @@ Left as they are:
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run
 - Review: 2 blockers (`store remove` claimed copies that did not exist; `destroy` and `backup` did not say TEST STORE) and suggestions; 1 round of fixes, whose diff the orchestrator read
 - Merge (commit):

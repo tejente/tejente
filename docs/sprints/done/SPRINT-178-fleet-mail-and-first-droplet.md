@@ -136,7 +136,7 @@ Results (2026-12-31, after fix round 1):
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run
 - Review: 1 blocker (a failed `config resend` put back an old copy of the whole `.env`) and suggestions; 1 round of fixes, whose diff the orchestrator read. That reading found that a lost connection ended the script before the undo: fixed by the orchestrator, test red then green
 - Merge (commit):

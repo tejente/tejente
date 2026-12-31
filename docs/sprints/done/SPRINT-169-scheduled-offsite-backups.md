@@ -128,7 +128,7 @@ deploy/recovery_e2e.sh
 - Branch: feat/tejente-fleet
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run; pending there: the real timer (criterion 1), the journal (4) and the timer enabled after an update (10)
 - Review: 2 blockers (success told with the application down; an unfinished restore backed up as good), fixed in round 1 of 2; the orchestrator read the diff of the fixes
 - Merge (commit): none

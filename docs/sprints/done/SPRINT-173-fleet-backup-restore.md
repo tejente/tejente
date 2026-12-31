@@ -147,7 +147,7 @@ Narrowest and most reversible option in each doubt.
 - Branch:
 - Worktree:
 - Executor agent:
-- PR: none, not pushed
+- PR: one for the whole chain, from `feat/tejente-fleet` to `dev`, opened on 2026-12-31
 - CI: not run (local chain); `fleet_test.sh` 1084 ok 0 FAIL with dash and with bash, repeated by the orchestrator
 - Review: one blocker (a destroyed droplet could not be restored) and four other points, fixed in round 1; the diff of the fixes was read by the orchestrator, without a second reviewer
 - Merge (commit): none
