@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# `tejente-fleet` for real (INS23-INS29): from a clean server with SSH, one command leaves Tejente installed, with
-# a first backup in a store; it is filled with a network, a claim, a document and a work, its server is destroyed
-# and removed, and another clean server is rebuilt from the backup. One server at a time. The server is the one of e2e_server.sh with sshd added, the store is SeaweedFS and
+# `tejente-fleet` for real (INS23-INS29, FL7, FL10, FL12-FL14): from a server with a user and its password and
+# nothing else, `prepare` and `create` leave Tejente installed, with a first backup in a store; it is opened through
+# a tunnel, filled with a network, a claim, a document and a work, its server is destroyed
+# and removed, and another one, which has the host key of the first as a clone does, is rebuilt from the backup. One server at a
+# time. The server is the one of e2e_server.sh with sshd added, the store is SeaweedFS and
 # the fleet folder is shared through a bare Git repository of this computer.
 #
 #   deploy/fleet/fleet_e2e.sh
@@ -11,7 +13,8 @@
 # and THE TIMER IS NOT TESTED.
 #
 # The computer of the test has its own HOME, XDG directories, git configuration, SSH key and known hosts, all
-# made for the run; no SSH agent reaches it, and the only server it connects to is the container of the run, on
+# made for the run; no SSH agent reaches it, no key of the real user is read, OpenRouter is a stand-in on this
+# computer, and the only server it connects to is the container of the run, on
 # 127.0.0.1. The domain is `localhost`: DNS and certificates are not tested. No model is called: the embeddings are
 # computed by a stand-in set inside the running application, as in recovery_e2e.sh.
 #
@@ -74,18 +77,54 @@ docker exec "$RUN-s3" sh -c "echo 's3.bucket.create -name backups' | weed shell"
   fail "the bucket was not made"
 ok "SeaweedFS with its bucket"
 
-step "SSH on the server, for a user with sudo"
+step "SSH on the server, for a user who has a password and nothing else"
 ssh-keygen -q -t ed25519 -N '' -C fleet-e2e -f "$PC/id"
+SERVER_PASSWORD="$(random_word)"
+# the ssh of the test offers no key of the real user, whose home ssh takes from the system and not from HOME
+mkdir "$PC/bin"
+printf '#!/bin/sh\nexec %s -o IdentityFile=none -o IdentityAgent=none "$@"\n' "$(command -v ssh)" >"$PC/bin/ssh"
+# and its browser only says what it was asked to open
+printf '#!/bin/sh\necho "$1" >>"%s"\n' "$WORK/browser" >"$PC/bin/xdg-open"
+chmod +x "$PC/bin/ssh" "$PC/bin/xdg-open"
+# the OpenRouter of the test
+cat >"$WORK/openrouter.py" <<'PYTHON'
+import http.server, sys
+
+
+class Key(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.path == "/api/v1/key" and "refused" not in self.headers.get("Authorization", "refused")
+        self.send_response(200 if ok else 401)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.HTTPServer(("127.0.0.1", 0), Key)
+open(sys.argv[1], "w").write(str(server.server_port))
+server.serve_forever()
+PYTHON
+python3 -I "$WORK/openrouter.py" "$WORK/openrouter.port" &
+OPENROUTER_PID=$!
+OPEN_PID=""
+# what this test starts on this computer ends with it
+trap 'last=$?; set +e; kill "$OPENROUTER_PID" $OPEN_PID 2>/dev/null; (exit "$last"); e2e_cleanup' EXIT
+for attempt in $(seq 50); do [ -s "$WORK/openrouter.port" ] && break; sleep 0.1; done
+[ -s "$WORK/openrouter.port" ] || fail "the stand-in of OpenRouter did not start"
+OPENROUTER="http://127.0.0.1:$(cat "$WORK/openrouter.port")"
 # sets PORT, where the sshd of the server is on this computer
-ssh_on_server() {
-  # unzip is what the nightly backups ask of a server
+ssh_on_server() { # [host key of another server, its public half beside it]
   server sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    openssh-server sudo unzip >/dev/null' </dev/null || fail "sshd was not installed"
-  server sh -c 'useradd -m -s /bin/sh ops && install -d -m 700 -o ops -g ops /home/ops/.ssh && mkdir -p /run/sshd &&
-    echo "ops ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/ops && chmod 440 /etc/sudoers.d/ops &&
-    echo "PasswordAuthentication no" >/etc/ssh/sshd_config.d/e2e.conf'
-  docker exec -i "$RUN-server" sh -c 'umask 077; cat >/home/ops/.ssh/authorized_keys &&
-    chown ops:ops /home/ops/.ssh/authorized_keys' <"$PC/id.pub"
+    openssh-server sudo >/dev/null' </dev/null || fail "sshd was not installed"
+  server sh -c 'useradd -m -s /bin/sh -G sudo ops && mkdir -p /run/sshd &&
+    echo "PasswordAuthentication yes" >/etc/ssh/sshd_config.d/e2e.conf'
+  printf 'ops:%s\n' "$SERVER_PASSWORD" | docker exec -i "$RUN-server" chpasswd
+  if [ -n "${1:-}" ]; then
+    docker exec -i "$RUN-server" sh -c 'cat >/etc/ssh/ssh_host_ed25519_key' <"$1"
+    docker exec -i "$RUN-server" sh -c 'cat >/etc/ssh/ssh_host_ed25519_key.pub' <"$1.pub"
+  fi
   server /usr/sbin/sshd
   PORT="$(docker port "$RUN-server" 22/tcp | head -n 1 | sed 's/.*://')"
   ok "sshd on 127.0.0.1:$PORT"
@@ -95,20 +134,32 @@ ssh_on_server
 step "A fleet folder, shared by a bare repository"
 git init -q --bare "$WORK/fleet.git"
 git clone -q "$WORK/fleet.git" "$PC/fleet" 2>/dev/null
+fleet_environment() {
+  PC_ENV=(env -i PATH="$PC/bin:/usr/local/bin:/usr/bin:/bin" HOME="$PC/home" XDG_CONFIG_HOME="$PC/config"
+    XDG_CACHE_HOME="$PC/cache" XDG_DATA_HOME="$PC/data" GIT_CONFIG_SYSTEM=/dev/null
+    GIT_CONFIG_GLOBAL="$PC/home/.gitconfig" GIT_TERMINAL_PROMPT=0 TEJENTE_FLEET_DIR="$PC/fleet"
+    TEJENTE_FLEET_RELEASE="$release" TEJENTE_FLEET_OPENROUTER_API="$OPENROUTER" TMPDIR="$PC/tmp")
+}
 # fleet <input> [arguments of tejente-fleet]: sets OUT and STATUS
 fleet() {
   local input="$1"
   shift
   STATUS=0
-  OUT="$(printf '%s' "$input" | timeout 1800 env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$PC/home" \
-    XDG_CONFIG_HOME="$PC/config" XDG_CACHE_HOME="$PC/cache" GIT_CONFIG_SYSTEM=/dev/null \
-    GIT_CONFIG_GLOBAL="$PC/home/.gitconfig" GIT_TERMINAL_PROMPT=0 TEJENTE_FLEET_DIR="$PC/fleet" \
-    TEJENTE_FLEET_RELEASE="$release" TEJENTE_FLEET_SSH_IDENTITY="$PC/id" TMPDIR="$PC/tmp" \
-    "$FLEET_DIR/tejente-fleet" "$@" 2>&1)" || STATUS=$?
+  fleet_environment
+  OUT="$(printf '%s' "$input" | timeout 1800 "${PC_ENV[@]}" "$FLEET_DIR/tejente-fleet" "$@" 2>&1)" || STATUS=$?
   printf '%s\n' "$OUT" >>"$WORK/outputs.log"
   [ -z "$(ls -A "$PC/tmp")" ] || fail "tejente-fleet $* left files in the temporary directory of the computer"
 }
 lines() { printf '%s\n' "$@"; printf .; }
+# prepare on a terminal, where ssh and sudo of the server ask its password: sets OUT and STATUS
+prepare() {
+  fleet_environment
+  STATUS=0
+  OUT="$(TERMINAL_PASSWORD="$SERVER_PASSWORD" python3 -I "$FLEET_DIR/terminal.py" \
+    "${PC_ENV[@]}" "$FLEET_DIR/tejente-fleet" prepare "ops@127.0.0.1:$PORT" 2>&1)" || STATUS=$?
+  printf '%s\n' "$OUT" >>"$WORK/outputs.log"
+}
+passwords_asked() { grep -c "$1" <<<"$OUT" || true; }
 input="$(lines own server '' "$PC/id.pub" '' backups http://s3:8333 '' fleet "$WRITE_ID" "$WRITE_SECRET" \
   "$READ_ID" "$READ_SECRET" '')"
 fleet "${input%.}" init
@@ -127,11 +178,28 @@ stand_in_systemd() {
     >/usr/local/bin/systemctl && chmod 755 /usr/local/bin/systemctl'
 }
 
+step "prepare, with the password of the user and nothing else"
+prepare
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "prepare did not end"
+{ [ "$(passwords_asked "'s password:")" = 1 ] && [ "$(passwords_asked "password for ops")" = 1 ]; } ||
+  fail "the passwords were not asked once each"
+[ "$(server grep -c . /home/ops/.ssh/authorized_keys)" = 1 ] || fail "not one key"
+[ "$(server stat -c '%a %U' /etc/sudoers.d/tejente-fleet)" = "440 root" ] || fail "no file of sudoers"
+server visudo -c >/dev/null || fail "sudoers is broken"
+ok "the key added and sudo with no password, each password asked once by ssh and sudo"
+prepare
+{ [ "$STATUS" = 0 ] && [ "$(passwords_asked "password:\|password for")" = 0 ]; } || { echo "$OUT"; fail "prepare again"; }
+[ "$(server grep -c . /home/ops/.ssh/authorized_keys)" = 1 ] || fail "a second key"
+ok "prepare again changes nothing and asks no password"
+
 step "create, from a clean server, not yet saying that the secrets are stored"
 input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" containers seaweedfs y y no)"
 fleet "${input%.}" create acme
 echo "$OUT" | grep -v -e '^  Password' -e '^  Recovery key'
 [ "$STATUS" = 1 ] && [ "$(step_of)" = recovery ] || fail "it did not stop at the showing: $STATUS $(step_of)"
+! grep -qE 'Pulling|Pulled|Pull complete|Downloading \[|Extracting' <<<"$OUT" || fail "create showed the pull"
+ok "no line of the pull of the images"
 shown_host="$(sed -n 's/^  \(SHA256:[^ ]*\) .*/\1/p' <<<"$OUT")"
 real_host="$(server ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{ print $2 }')"
 [ "$shown_host" = "$real_host" ] || fail "the host key shown is not that of the server: $shown_host"
@@ -183,6 +251,57 @@ step "Sign in as the administrator"
 code="$(sign_in "$PASSWORD")"
 [ "$code" = 200 ] || fail "cannot sign in with the password shown: $code"
 ok "signed in with the password shown"
+
+step "open: a tunnel, the web on another port of localhost, and its end"
+fleet_environment
+"${PC_ENV[@]}" DISPLAY=:0 "$FLEET_DIR/tejente-fleet" open acme </dev/null >"$WORK/open.log" 2>&1 &
+OPEN_PID=$!
+for attempt in $(seq 60); do
+  [ -s "$WORK/browser" ] && break
+  kill -0 "$OPEN_PID" 2>/dev/null || break
+  sleep 1
+done
+cat "$WORK/open.log"
+address="$(cat "$WORK/browser" 2>/dev/null)" || address=""
+[[ "$address" =~ ^http://localhost:([0-9]+)/log-in$ ]] || fail "open did not open an address: $address"
+port="${BASH_REMATCH[1]}"
+[ "$port" != 80 ] || fail "port 80"
+token="$(curl -fsS -c "$WORK/jar" -b "$WORK/jar" "http://localhost:$port/log-in" |
+  sed -n 's/.*name="_csrf_token"[^>]*value="\([^"]*\)".*/\1/p' | head -n 1)"
+printf '%s' "$PASSWORD" >"$WORK/jar.password"
+curl -sS -o /dev/null -c "$WORK/jar" -b "$WORK/jar" --data-urlencode "_csrf_token=$token" \
+  --data-urlencode "user[email]=$ADMIN" --data-urlencode "user[password]@$WORK/jar.password" \
+  "http://localhost:$port/log-in"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -b "$WORK/jar" "http://localhost:$port/admin/networks")" = 200 ] ||
+  fail "cannot sign in through the tunnel"
+# websocket <origin>: what the application answers to the upgrade
+websocket() {
+  curl -sS -o /dev/null -w '%{http_code}' --max-time 5 -b "$WORK/jar" -H "Origin: $1" -H 'Connection: Upgrade' \
+    -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+    "http://localhost:$port/live/websocket?vsn=2.0.0" 2>/dev/null || true
+}
+[ "$(websocket "http://localhost:$port")" = 101 ] || fail "the websocket of port $port is refused"
+[ "$(websocket http://other.example)" = 403 ] || fail "another origin is taken"
+ok "signed in and the websocket connects on port $port; another host is refused"
+kill -TERM "$OPEN_PID"
+wait "$OPEN_PID" || fail "open did not end well"
+OPEN_PID=""
+! curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/" || fail "the tunnel is still open"
+rm -f "$WORK/jar" "$WORK/jar.password"
+ok "ending it closes the tunnel"
+
+step "config openrouter: a key that is refused, and one that works"
+ENV_BEFORE="$(env_sum)"
+fleet $'y\nsk-or-fleet-refused\n' config acme openrouter
+{ [ "$STATUS" = 1 ] && [ "$(env_sum)" = "$ENV_BEFORE" ]; } || { echo "$OUT"; fail "a refused key was saved"; }
+KEY="sk-or-fleet-$(random_word)"
+fleet "$(printf 'y\n%s' "$KEY")"$'\n' config acme openrouter
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "config openrouter"
+server grep -qx "OPENROUTER_API_KEY='$KEY'" /opt/tejente/.env || fail "the key is not in .env"
+healthy
+ENV_SUM="$(env_sum)"
+ok "the refused one is not saved, the other one is and Tejente is healthy"
 
 step "The first backup is in the store, and opens with the recovery key alone"
 status_of() { server sed -n "s/^$1=//p" /opt/tejente/backup.status; }
@@ -237,7 +356,8 @@ grep -v -e '^  Password ' -e '^  Recovery key ' "$WORK/outputs.log" >"$WORK/outp
   git -C "$WORK/fleet.git" log --all -p
   find "$PC/fleet" -path "$PC/fleet/.git" -prune -o -type f -exec cat {} +
 } >"$WORK/folder.all"
-for secret in "$KEY" "$PASSWORD" "$RECOVERY" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET"; do
+for secret in "$KEY" "$SERVER_PASSWORD" "$PASSWORD" "$RECOVERY" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" \
+  "$READ_SECRET"; do
   ! grep -qF -- "$secret" "$WORK/output.but" "$WORK/folder.all" || fail "a secret is in the folder or the output"
 done
 ok "neither"
@@ -406,13 +526,24 @@ fleet '' create acme --from-backup latest
 ok "refused: the old server still answers"
 
 step "The server is lost: removed, and another clean one"
+server cat /etc/ssh/ssh_host_ed25519_key >"$WORK/clone_key"
+server cat /etc/ssh/ssh_host_ed25519_key.pub >"$WORK/clone_key.pub"
 docker rm --force --volumes "$RUN-server" >/dev/null
 clean_server --publish 127.0.0.1::22
-ssh_on_server
+ssh_on_server "$WORK/clone_key"
 # what the provisional installation wrote, kept aside by the test to see that nothing of it stays
 docker exec --detach "$RUN-server" sh -c 'for i in $(seq 9000); do
   grep -qs provisional-until-restore /opt/tejente/.env && { cp /opt/tejente/.env /root/provisional.env; break; }
   sleep 0.2; done'
+
+step "prepare the new server, which has the host key of the old one, as a clone does"
+prepare
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "prepare did not end"
+grep -q 'keeps for acme' <<<"$OUT" || fail "it does not say whose the host key is"
+[ "$(server awk '{ print $2 }' /etc/ssh/ssh_host_ed25519_key.pub)" != "$(awk '{ print $2 }' "$WORK/clone_key.pub")" ] ||
+  fail "the host key did not change"
+ok "new host keys after a yes"
 
 step "create --from-backup latest, from the archive, on the new server"
 input="$(lines 'the old server is gone' "127.0.0.1:$PORT" ops '' containers seaweedfs y y)"
