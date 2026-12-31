@@ -1,8 +1,8 @@
 ---
 id: SPRINT-176
-title: "tejente-fleet prepares the server, opens the web and checks the OpenRouter key"
+title: tejente-fleet prepares the server, opens the web and checks the OpenRouter key
 slug: fleet-guided-setup
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-31
 depends_on: [SPRINT-174]
@@ -137,3 +137,5 @@ MIX_ENV=test mix test --stale
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-31T02:13:25+01:00
+- Branch: feat/tejente-fleet
