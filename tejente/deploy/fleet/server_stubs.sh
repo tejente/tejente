@@ -103,15 +103,23 @@ if [ -n "$reverse" ]; then
     echo "Error: remote port forwarding failed for listen port $tunnel_port" >&2
     exit 255
   fi
+  # where the server listens: the loopback, or every address when its sshd has GatewayPorts
+  listens=0100007F
+  [ ! -f "$server/state/gateway_ports" ] || listens=00000000
+  proc="$server/proc.$$"
+  cp -R "$server/proc" "$proc"
+  printf '   9: %s:%04X 00000000:0000 0A\n' "$listens" "$tunnel_port" >>"$proc/net/tcp"
   echo "$reverse $command" >>"$server/state/reverse"
   echo $$ >>"$server/state/tunnel_pids"
 fi
 [ -n "$command" ] || { echo "SESSION $login@$host"; exit 0; }
-if [ "$command" = 'echo ready; exec cat >/dev/null' ]; then
+case "$command" in *'echo ready; exec cat >/dev/null')
+  TEJENTE_PROC="${proc:-$server/proc}" sh -c "${command%echo ready; exec cat*}"
   echo $$ >"$server/state/held"
   echo ready
   exec cat >/dev/null
-fi
+  ;;
+esac
 granted() {
   [ -f "$server/state/sudo" ] ||
     grep -qxF "$login ALL=(ALL) NOPASSWD: ALL" "$server/etc/sudoers.d/tejente-fleet" 2>/dev/null
@@ -148,7 +156,7 @@ path="$server/bin:${gnu:+$gnu:}/usr/bin:/bin"
 # the scripts that are a command read their data from the input of ssh
 in_server() {
   env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" LOGIN="$login" \
-    TEJENTE_PROC="$server/proc" TEJENTE_RUN="$server/run" \
+    TEJENTE_PROC="${proc:-$server/proc}" TEJENTE_RUN="$server/run" \
     TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
     TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" TUNNEL="$reverse" "$@"
 }

@@ -1948,7 +1948,8 @@ new_server exported 192.0.2.23
 touch "$S/state/systemd"
 echo 192.0.2.23 >"$S/state/dns4_exported.example.org"
 for name in SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest PASSWORD OPENROUTER password \
-  IDENTITY made found SAID QUOTED q_rest c_rest c_done h_said identity PENDING_1_VALUE PENDING_5_VALUE; do
+  IDENTITY made found SAID QUOTED q_rest c_rest c_done h_said identity PENDING_1_VALUE PENDING_5_VALUE \
+  K_ID K_SECRET c_wid c_wkey c_rid c_rkey; do
   EXTRA+=("$name=exported-by-the-user")
 done
 WITH_PATH="$SPY:$SSH_BIN"
@@ -4554,15 +4555,23 @@ cat >>"$WORK/docker_bin/docker" <<'STUB'
 printf 'docker %s\n' "$*" >>"$argv"
 printf 'docker %s\n' "$*" >>"$state/calls"
 gone() { mv "$1" "$state/gone/$$.${1##*/}"; }
+[ ! -f "$state/down" ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
 case "$1 ${2:-}" in
-  "version "*) [ ! -f "$state/down" ] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; } ;;
+  "version "*) ;;
   "volume create") mkdir -p "$state/volumes/$5" && echo "${4#*=}" >"$state/volumes/$5/label" ;;
   "volume inspect") [ -d "$state/volumes/$5" ] && cat "$state/volumes/$5/label" ;;
   "volume rm") [ -d "$state/volumes/$3" ] && gone "$state/volumes/$3" ;;
   "container inspect")
     one="$state/containers/$5"
     [ -d "$one" ] || { echo "No such container" >&2; exit 1; }
-    case "$4" in *Running*) cat "$one/running" ;; *) cat "$one/label" ;; esac
+    case "$4" in
+      *Running*)
+        cat "$one/running"
+        # Docker stops right after it is asked this: while the question of `store remove` waits
+        [ ! -f "$state/stops" ] || mv "$state/stops" "$state/down"
+        ;;
+      *) cat "$one/label" ;;
+    esac
     ;;
   "run "*)
     [ ! -f "$state/fail_run" ] || { echo "docker: it fails here" >&2; exit 125; }
@@ -4984,6 +4993,131 @@ check "create then moves its nightly backups to the real destination" \
 [ "$STATUS" = 0 ] || echo "$OUT"
 fleet y backup shop
 check "  and its backup goes there" "$STATUS" 0
+echo "== the test store beside a real destination"
+new_server five 192.0.2.14
+FIVE="$S"
+ready_server "$FIVE" 192.0.2.14 mv.example.org
+run e "$F" "$(printf '%s\n' move server '' "$SSH_KEY" '' ''; echo .)" init
+fleet '' store start move
+MOVE_STORE="$(entry move test_store)"
+MOVE_NAME="tejente-fleet-store-$MOVE_STORE"
+MOVE_DIR="$WORK/e/home/.config/tejente-fleet/store/$MOVE_STORE"
+for key in $(jq -r '.identities[].credentials[] | .accessKey, .secretKey' "$MOVE_DIR/s3.json"); do SECRETS+=("$key"); done
+fleet "$(printf '%s\n' move 192.0.2.14 root mv.example.org "$EMAIL" "$OR_KEY" y y yes)" create mv
+check "an instance whose only destination is the test store" "$STATUS:$(field_of mv step)" 0:done
+[ "$STATUS" = 0 ] || echo "$OUT"
+fleet y backup mv
+check "FL17 backup says what it is" "$STATUS:$(grep -c 'TEST STORE: it is on this computer' <<<"$OUT")" 0:1
+fleet "$(printf '%s\n' y no)" destroy mv
+contains "FL17 destroy says what it is" "$OUT" "TEST STORE: it is on this computer"
+contains "  and that its only backups will be on this computer, before it asks" \
+  "${OUT%%Type the name*}" "The only backups of mv will be on this computer"
+fleet no destroy mv --without-backup
+contains "FL17 destroy --without-backup too" "${OUT%%Type \'without backup\'*}" "The only backups of mv are on this computer"
+# a real destination is added, and the server still sends to the test store alone
+run e "$F" "$(printf '%s\n' move '' '' y moved https://s3.example.org '' '' \
+  "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''; echo .)" init
+mkdir -p "$F/archived/mv-before" && cp "$F/instances/mv/instance.json" "$F/archived/mv-before/"
+fleet n store remove move
+contains "FL15 a destination added after is not taken to hold anything" "$OUT" \
+  "No other destination holds a backup of: mv"
+contains "  an archived instance neither" "$OUT" "mv-before"
+lacks "  and nothing is said to stay" "$OUT" "which stay"
+contains "  it says how to see what each holds" "$OUT" "tejente-fleet verify <name>"
+rm -r "$F/archived/mv-before"
+fleet y create mv
+check "create then sends to the real destination too, before the test store goes" \
+  "$STATUS:$(grep -c "ENDPOINT='http://127.0.0.1" "$FIVE/opt/backup.conf"):$(grep -c "BUCKET='moved'" "$FIVE/opt/backup.conf")" 0:1:1
+[ "$STATUS" = 0 ] || echo "$OUT"
+made="$(server_calls "$FIVE" backup-run)"
+fleet '' create mv
+check "  and once it holds the newest backup, there is nothing to do" "$STATUS:$(server_calls "$FIVE" backup-run)" "0:$made"
+fleet '' verify mv
+check "  which verify opens in both" "$STATUS:$(grep -c ': ok: tejente-backup-' <<<"$OUT")" 0:2
+fleet n store remove move
+contains "FL15 store remove then says where its newest backup is too" "$OUT" "destination 1 holds its newest backup too"
+lacks "  and not that it would be lost" "$OUT" "loses every backup"
+cp "$(find "$CLOUD/store/backups/mv" -type f | head -n 1)" "$CLOUD/store/backups/mv/tejente-backup-29991231T000000Z.tar.age"
+fleet n store remove move
+contains "  and when the newest is only in the test store, that too" "$OUT" "newest backup is ONLY in the test store"
+rm "$CLOUD/store/backups/mv/tejente-backup-29991231T000000Z.tar.age"
+
+echo "== what can go wrong with the store"
+jq '(.backups[] | select(.test_store)).endpoint = "http://127.0.0.1:22"' "$F/accounts/move.json" >"$WORK/move.new"
+cp "$F/accounts/move.json" "$WORK/move.kept" && cp "$WORK/move.new" "$F/accounts/move.json"
+fleet y store remove move
+check "FL15 store remove of an address that is not of this computer does nothing" \
+  "$STATUS:$([ -d "$DOCKER/containers/$MOVE_NAME" ] && echo there)" 1:there
+contains "  and says it" "$OUT" "not the one of this computer"
+cp "$WORK/move.kept" "$F/accounts/move.json"
+touch "$DOCKER/stops"
+fleet y store remove move
+check "FL15 Docker that stops while the question waits: nothing is removed nor forgotten" \
+  "$STATUS:$(destinations move):$([ -f "$MOVE_DIR/s3.json" ] && echo kept):$(find "$WORK/e/home/.config/tejente-fleet/secrets" -name "*.store-$MOVE_STORE.*" | wc -l | tr -d ' ')" \
+  1:2:kept:4
+rm -f "$DOCKER/down" "$DOCKER/stops"
+touch "$FIVE/state/gateway_ports"
+made="$(server_calls "$FIVE" backup-run)"
+fleet y backup mv
+check "FL16 a server that would listen on every address is refused" "$STATUS:$(server_calls "$FIVE" backup-run)" "1:$made"
+contains "  naming GatewayPorts" "$OUT" "GatewayPorts"
+check "  and its tunnel is closed" "$(tunnels_closed "$FIVE")" closed
+: >"$FIVE/state/held"
+environment e
+(cd "$F" && exec env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" store start --keep-open move \
+  </dev/null >"$WORK/keep.log" 2>&1) &
+KEEP=$!
+for _ in $(seq 100); do ! grep -q "GatewayPorts" "$WORK/keep.log" || break; sleep 0.1; done
+contains "  keep-open holds none to it either" "$(cat "$WORK/keep.log")" "GatewayPorts"
+lacks "  and does not call it open" "$(cat "$WORK/keep.log")" "The tunnel is open"
+kill -TERM "$KEEP"
+wait "$KEEP" || true
+rm "$FIVE/state/gateway_ports"
+: >"$FIVE/state/held"
+(cd "$F" && exec env -i "${E[@]}" "${EXTRA[@]}" "${SHELL_WORDS[@]}" "$USE_SCRIPT" store start --keep-open move \
+  </dev/null >"$WORK/keep.log" 2>&1) &
+KEEP=$!
+for _ in $(seq 100); do ! grep -q "open to mv" "$WORK/keep.log" || break; sleep 0.1; done
+before="$(opened_count "$FIVE")"
+cp "$F/instances/mv/instance.json" "$WORK/mv.kept"
+jq '.ssh_user = "other"' "$WORK/mv.kept" >"$F/instances/mv/instance.json"
+for _ in $(seq 100); do [ "$(opened_count "$FIVE")" -le "$before" ] || break; sleep 0.1; done
+check "FL16 a server whose record changes gets a tunnel to where it is now" \
+  "$([ "$(opened_count "$FIVE")" -gt "$before" ] && echo again)" again
+cp "$WORK/mv.kept" "$F/instances/mv/instance.json"
+kill -TERM "$KEEP"
+wait "$KEEP" || true
+touch "$FIVE/state/port_taken"
+printf 'header\n   0: 0100007F:%04X 00000000:0000 0A\n' "$(cat "$MOVE_DIR/port")" >"$FIVE/proc/net/tcp"
+fleet y backup mv
+contains "a port that is taken: the other way says that it deletes the backups" "$OUT" "which deletes the backups"
+rm "$FIVE/state/port_taken"
+echo header >"$FIVE/proc/net/tcp"
+# an instance from before the store, as its record says, on an account with the test store alone
+jq '.backups = [.backups[] | select(.test_store)]' "$WORK/move.kept" >"$F/accounts/move.json"
+jq 'del(.test_store)' "$WORK/mv.kept" >"$F/instances/mv/instance.json"
+fleet '' verify mv
+contains "verify of an instance from before the store says what is true" "$OUT" \
+  "does not send its backups to the test store, the only destination"
+lacks "  and not that the account has none" "$OUT" "has no destination"
+cp "$WORK/mv.kept" "$F/instances/mv/instance.json"
+cp "$WORK/move.kept" "$F/accounts/move.json"
+
+echo "== after the test store is gone"
+fleet y store remove move
+check "removed, with the real destination holding its backups" "$STATUS:$(destinations move)" 0:1
+# removed, and another one made
+fleet '' store start move
+fleet y backup mv
+check "a server that sends to a removed store: backup says to run create" \
+  "$STATUS:$(grep -c 'tejente-fleet create mv' <<<"$OUT")" 1:1
+jq '.backups = [.backups[] | select(.test_store)]' "$F/accounts/move.json" >"$WORK/move.new"
+cp "$F/accounts/move.json" "$WORK/move.kept" && cp "$WORK/move.new" "$F/accounts/move.json"
+fleet y backup mv
+check "  also when the new store is all there is" "$STATUS:$(grep -c 'tejente-fleet create mv' <<<"$OUT")" 1:1
+fleet y destroy mv
+contains "  destroy too" "$OUT" "tejente-fleet create mv"
+lacks "  and not to destroy with no backup" "$OUT" "--without-backup"
 check "no credential of the store in the folders, their history, the arguments nor the output" "$(for key in "${SECRETS[@]}"; do
   grep -rqF -- "$key" "$WORK/c/fleet" "$WORK/e/fleet" "$ARGV" "$ALL_OUTPUT" 2>/dev/null && echo found; done | sort -u)" ""
 fi

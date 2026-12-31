@@ -21,7 +21,8 @@ set +a
 # every name of this script that holds a secret at some time: one that the user exported would stay so, and
 # hand what it is given to every program. A new variable that may hold one goes in this list
 unset SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest PASSWORD OPENROUTER password \
-  IDENTITY identity made found SAID QUOTED q_rest c_rest c_done h_said PASSPHRASE K_ID K_SECRET K_ENDPOINT K_REGION
+  IDENTITY identity made found SAID QUOTED q_rest c_rest c_done h_said PASSPHRASE K_ID K_SECRET K_ENDPOINT K_REGION \
+  c_wid c_wkey c_rid c_rkey
 h_name=0
 while [ "$h_name" -lt 64 ]; do
   h_name=$((h_name + 1))
@@ -3219,11 +3220,9 @@ and then 'destroy' makes a last backup. Nothing was removed.
 restored"
   [ -z "$(jq -r '.restore // ""' "instances/$name/instance.json")" ] ||
     die "$name was not restored to the end, so there is no backup of its own to make: $(no_backup_advice)"
+  refuse_old_store "$account" ", and then 'destroy' makes a last backup. Nothing was removed"
   [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ] && [ "$DESTINATIONS" -gt 0 ] ||
     die "$name has no backups: $(no_backup_advice)"
-  ! old_test_store "$account" "instances/$name/instance.json" || die "$name: its server sends to a test store that the
-account $account does not have any more: 'tejente-fleet create $name' schedules its backups to the destinations of now,
-and then 'destroy' makes a last backup. Nothing was removed"
   [ -z "$TEST_USED" ] || need_store "$account"
   server_of_record "$name" || die "$name: its record has no server to reach: $(no_backup_advice)"
   recovery_opens || die "$name: there is no recovery key in the folder that opens with the fleet key, so its backups
@@ -3610,6 +3609,15 @@ command_destroy() {
   instance_destinations "$account" "instances/$name/instance.json"
   if [ "$ACCOUNT_TYPE" = digitalocean ] && { [ -n "$STEP_NAME" ] || [ -f "instances/$name/server.tfstate" ]; }; then
     BILLING="$name"
+  fi
+  # before any question: what is kept of this instance may be only here
+  test_store_warning "$account"
+  if [ -n "$TEST_USED" ] && [ "$DESTINATIONS" -eq 1 ]; then
+    if [ -n "$WITHOUT_BACKUP" ]; then
+      say "The only backups of $name are on this computer, in the test store: they are lost with it."
+    else
+      say "The only backups of $name will be on this computer, in the test store: they are lost with it."
+    fi
   fi
   case "$ACCOUNT_TYPE" in
     digitalocean) destroy_droplet ;;
@@ -4600,7 +4608,7 @@ backups_missing() { # <name>
   b_account="$(jq -r .account "instances/$1/instance.json")"
   valid_name "$b_account" && [ -f "accounts/$b_account.json" ] &&
     [ "$(jq '.backups | length' "accounts/$b_account.json")" -gt 0 ] || return 1
-  [ "$(jq -r '.backups // ""' "instances/$1/instance.json")" = none ] ||
+  [ "$BEHIND" = yes ] || [ "$(jq -r '.backups // ""' "instances/$1/instance.json")" = none ] ||
     old_test_store "$b_account" "instances/$1/instance.json"
 }
 no_backups_warning() {
@@ -4766,6 +4774,10 @@ command_create() {
   { [ -n "$GIT" ] && has_pending "$name"; } || sync_folder
   clone_free
   read_fleet
+  BEHIND=""
+  [ -n "$FROM" ] || [ ! -f "instances/$name/instance.json" ] ||
+    [ "$(jq -r '.step // ""' "instances/$name/instance.json")" != "done" ] ||
+    ! destinations_behind "$name" || BEHIND=yes
   if [ -z "$FROM" ] && [ -f "instances/$name/instance.json" ] &&
     [ "$(jq -r '.step // ""' "instances/$name/instance.json")" = "done" ] && ! backups_missing "$name"; then
     say "$name is created: there is nothing to do."
@@ -4861,6 +4873,8 @@ command_create() {
     if [ "$REACHED" -eq 6 ] && backups_missing "$name"; then
       LATE=yes
       ! old_test_store "$account" "instances/$name/instance.json" || MOVED="$OLD_STORE"
+      # those that send to the test store are replaced by those of the account
+      [ -z "$BEHIND" ] || { test_entry "$account" && MOVED="$T_ENDPOINT"; }
       step_number shown
       REACHED="$STEP"
     fi
@@ -5423,6 +5437,8 @@ drop_store() { # <id>
     [ "$d_kind" = container ] || d_name="$d_name-data"
     d_code=0
     store_owns "$d_kind" "$d_name" "$1" || d_code=$?
+    # what cannot be asked is not taken for what is not there
+    [ "$d_code" -ne 1 ] || docker version >/dev/null 2>&1 || d_left="$d_left $d_name"
     [ "$d_code" -eq 0 ] || continue
     if [ "$d_kind" = container ]; then
       docker rm -f "$d_name" >/dev/null 2>&1 || d_left="$d_left $d_name"
@@ -5533,6 +5549,94 @@ store_stop() { # <account or empty>
   say "The test store of $account is stopped. Its backups stay: 'tejente-fleet store start $account' starts it again."
 }
 
+# the newest backup that a destination has of an instance: sets NEWEST, empty when it has none; fails when the
+# destination cannot be listed. Needs RCLONE and STORE_ACCOUNT
+newest_of() { # <destination> <instance>
+  n_list="$(list_backups "$1" "$2")" || return 1
+  NEWEST="$(printf '%s\n' "$n_list" | newest_first | head -n 1)"
+}
+# whether <newest of the test store> is a later backup than all that <newest of another> has
+only_in_test() { # <line of the test store> <line of another destination>
+  [ -n "$1" ] || return 1
+  [ -n "$2" ] || return 0
+  [ "${1##* }" != "${2##* }" ] &&
+    [ "$(printf '%s\n%s\n' "$1" "$2" | newest_first | head -n 1)" = "$1" ]
+}
+# whether a destination of the account does not have the newest backup of an instance that sends to the test store:
+# what has to be scheduled again, as one added after. Only what can be listed counts
+destinations_behind() { # <name>
+  b_record="instances/$1/instance.json"
+  account="$(jq -r .account "$b_record")"
+  { valid_name "$account" && [ -f "accounts/$account.json" ]; } || return 1
+  test_entry "$account"
+  { [ -n "$T_ID" ] && [ "$(jq -r '.test_store // ""' "$b_record")" = "$T_ENDPOINT" ] && store_here "$T_ID"; } ||
+    return 1
+  b_count="$(jq '.backups | length' "accounts/$account.json")"
+  [ "$b_count" -gt 1 ] || return 1
+  STORE_ACCOUNT="$account"
+  scratch
+  ensure_rclone
+  b_test=""
+  ! newest_of "$T_N" "$1" || b_test="$NEWEST"
+  b_n=0
+  while [ "$b_n" -lt "$b_count" ]; do
+    b_n=$((b_n + 1))
+    [ "$b_n" != "$T_N" ] || continue
+    newest_of "$b_n" "$1" || continue
+    [ -n "$NEWEST" ] || return 0
+    ! only_in_test "$b_test" "$NEWEST" || return 0
+  done
+  return 1
+}
+# what removing the test store takes from each instance that sends to it, as far as the stores say: sets
+# S_SENDING, those instances, and S_LOST, those that no other destination is known to hold anything of
+removal_report() { # with account, T_ID, T_ENDPOINT, T_N, and LISTED_TEST, the files of the store
+  S_SENDING="" S_LOST=""
+  s_count_of="$(jq '.backups | length' "accounts/$account.json")"
+  STORE_ACCOUNT="$account"
+  # those that their record says, and those whose backups are in the store
+  s_names=""
+  for entry in instances/* archived/*; do
+    [ -f "$entry/instance.json" ] || continue
+    [ "$(jq -r '.test_store // ""' "$entry/instance.json" 2>/dev/null)" = "$T_ENDPOINT" ] || continue
+    s_names="$s_names ${entry#*/}"
+  done
+  for entry in $(printf '%s\n' "$LISTED_TEST" | sed -n 's|^\([a-z0-9-]*\)/.*|\1|p' | sort -u); do
+    case "$s_names " in *" $entry "*) ;; *) s_names="$s_names $entry" ;; esac
+  done
+  for entry in $s_names; do
+    valid_name "$entry" || continue
+    S_SENDING="$S_SENDING $entry"
+    s_test=""
+    [ -z "$LISTED_TEST" ] || ! newest_of "$T_N" "$entry" || s_test="$NEWEST"
+    s_held="" s_older="" s_n=0
+    while [ "$s_n" -lt "$s_count_of" ]; do
+      s_n=$((s_n + 1))
+      [ "$s_n" != "$T_N" ] || continue
+      { newest_of "$s_n" "$entry" && [ -n "$NEWEST" ]; } || continue
+      read -r s_stamp _ <<NEWEST_THERE
+$NEWEST
+NEWEST_THERE
+      if only_in_test "$s_test" "$NEWEST"; then
+        s_older="$s_n, of $(stamp_date "$s_stamp")"
+      else
+        s_held="$s_n"
+        if [ -n "$s_test" ]; then
+          say "  $entry: destination $s_n holds its newest backup too, of $(stamp_date "$s_stamp")."
+        else
+          say "  $entry: destination $s_n holds a backup of $(stamp_date "$s_stamp")."
+        fi
+      fi
+    done
+    [ -z "$s_held" ] || continue
+    if [ -n "$s_older" ]; then
+      say "  $entry: its newest backup is ONLY in the test store. Destination $s_older, holds an older one."
+    else
+      S_LOST="$S_LOST $entry"
+    fi
+  done
+}
+
 # takes the test store out of the account, and pushes that
 unlist_store() {
   clone_mutex
@@ -5555,10 +5659,13 @@ store_remove() { # <account or empty>
     say "The account $account has no test store any more."
     return 0
   fi
+  [ "$T_ENDPOINT" = "http://127.0.0.1:$STORE_PORT" ] ||
+    die "the address of the test store in accounts/$account.json is not the one of this computer: nothing was removed"
   need_docker
   store_names "$T_ID"
   scratch
   ensure_rclone
+  LISTED_TEST=""
   # how many it holds, started for that when it is stopped
   s_started="" s_count=""
   s_code=0
@@ -5580,24 +5687,21 @@ store_remove() { # <account or empty>
       K_SECRET="$SECRET" SECRET=""
       # shellcheck disable=SC2086  # the flags are words
       s_listed="$(rclone_exec lsf -R --files-only $CHECK_FLAGS "DEST:$STORE_BUCKET" 2>/dev/null </dev/null)" &&
-        s_count="$(printf '%s' "$s_listed" | awk 'NF { n++ } END { print n + 0 }')"
+        s_count="$(printf '%s' "$s_listed" | awk 'NF { n++ } END { print n + 0 }')" LISTED_TEST="$s_listed"
       K_ID="" K_SECRET=""
     fi
   fi
   say "The test store of the account $account holds ${s_count:-an unknown number of} backups."
-  # the instances that send to it, and those that have no other destination
-  s_only="" s_also=""
-  for entry in instances/* archived/*; do
-    [ -f "$entry/instance.json" ] || continue
-    [ "$(jq -r '.test_store // ""' "$entry/instance.json" 2>/dev/null)" = "$T_ENDPOINT" ] || continue
+  removal_report
+  if [ -n "$S_LOST" ]; then
     if [ "$(jq '.backups | length' "accounts/$account.json")" -eq 1 ]; then
-      s_only="$s_only ${entry#*/}"
+      say "It is the ONLY destination of the backups of:$S_LOST. Removing it loses every backup of theirs."
     else
-      s_also="$s_also ${entry#*/}"
+      say "No other destination holds a backup of:$S_LOST. Removing it loses every backup of theirs. A destination added
+later holds none of them until 'tejente-fleet create <name>' schedules it, and 'tejente-fleet verify <name>' shows
+what each one holds."
     fi
-  done
-  [ -z "$s_only" ] || say "It is the ONLY destination of the backups of:$s_only. Removing it loses every backup of theirs."
-  [ -z "$s_also" ] || say "These also send their backups to other destinations, which stay:$s_also"
+  fi
   ask "Remove the test store and what it holds? (y/N)"
   case "$REPLY" in
     y | Y | yes) ;;
@@ -5607,11 +5711,13 @@ store_remove() { # <account or empty>
       return 0
       ;;
   esac
+  # Docker may have stopped while the question waited: then nothing is removed nor forgotten
+  need_docker
   unlist_store
   drop_store "$T_ID" || die "the account $account does not have the test store any more, but Docker could not remove what is
 named above: remove it by hand ('docker rm -f <container>', 'docker volume rm <volume>')"
   say "The test store of $account is removed."
-  [ -z "$s_only$s_also" ] || say "The servers of$s_only$s_also go on trying to reach it every night, and that fails, until
+  [ -z "$S_SENDING" ] || say "The servers of$S_SENDING go on trying to reach it every night, and that fails, until
 'tejente-fleet create <name>' schedules their backups to the destinations of the account: add a real one with
 'tejente-fleet init' first."
 }
@@ -5666,6 +5772,15 @@ old_test_store() { # <account> <record>
   test_entry "$1"
   [ "$OLD_STORE" != "$T_ENDPOINT" ]
 }
+# the server of the instance sends to a test store that was removed: what to do about it
+refuse_old_store() { # <account> <what follows>
+  old_test_store "$1" "instances/$name/instance.json" || return 0
+  o_first=""
+  [ "$(jq '.backups | length' "accounts/$1.json")" -gt 0 ] ||
+    o_first="add a destination with 'tejente-fleet init' or 'tejente-fleet store start $1', and then "
+  die "$name: its server sends to a test store that the account $1 does not have any more: ${o_first}
+'tejente-fleet create $name' schedules its backups to the destinations of now$2"
+}
 # whether `store start --keep-open` of this computer holds the tunnel to the server of server_of
 held_open() { # <instance>, with STORE_DIR and STORE_PORT
   [ -f "$STORE_DIR/tunnels/$1" ] || return 1
@@ -5673,16 +5788,35 @@ held_open() { # <instance>, with STORE_DIR and STORE_PORT
   case "$h_pid" in '' | *[!0-9]*) return 1 ;; esac
   [ "$h_target" = "$SERVER_USER@$SERVER_HOST:$SERVER_PORT:$STORE_PORT" ] && kill -0 "$h_pid" 2>/dev/null
 }
-# whether something listens on that port of the server
-# shellcheck disable=SC2016  # the text of a script of the server
+# prints `listen=<address>`, as the kernel writes it, for each address of the server that listens on STORE_PORT. In
+# one line, so that it is also the command of a tunnel that is held
+# shellcheck disable=SC2016  # the text of a command of the server
+listening_command() {
+  printf '%s' 'cat "${TEJENTE_PROC:-/proc}/net/tcp" "${TEJENTE_PROC:-/proc}/net/tcp6" 2>/dev/null | '
+  printf 'awk -v end=:%04X %s' "$STORE_PORT" \
+    \''$4 == "0A" && substr($2, length($2) - 4) == end { sub(/:.*/, "", $2); print "listen=" $2 }'\'
+}
 port_script() {
   script_start port
-  set_line end ":$(printf '%04X' "$STORE_PORT")"
-  printf '%s\n' 'P="${TEJENTE_PROC:-/proc}"' \
-    'cat "$P/net/tcp" "$P/net/tcp6" 2>/dev/null |' \
-    '  awk -v end="$end" '\''$4 == "0A" && substr($2, length($2) - 4) == end { n = 1 } END { if (n) print "taken=yes" }'\'''
+  listening_command
+  printf '\n'
   script_end
 }
+# whether what listening_command said is the loopback alone. A server with GatewayPorts yes listens on every address
+# whatever -R asks for, and the store would answer to whoever reaches it
+only_loopback() { # <what it said>
+  o_seen=""
+  for o_line in $1; do
+    case "$o_line" in
+      listen=0100007F | listen=00000000000000000000000001000000 | listen=0000000000000000FFFF00000100007F) o_seen=yes ;;
+      listen=*) return 1 ;;
+    esac
+  done
+  [ -n "$o_seen" ]
+}
+NOT_LOOPBACK="the tunnel to the test store would not listen only on the server itself, so it was closed: see
+GatewayPorts in its sshd_config, which has to be no"
+
 # before a server is asked to send to the test store of the account: sets STORE_REVERSE, the -R that the connection
 # needs, or empty when it needs none; a tunnel that cannot be opened stops here, before anything is done
 store_tunnel() { # with the server of server_of
@@ -5695,9 +5829,10 @@ store_tunnel() { # with the server of server_of
   scratch
   u_code=0
   SSH_REVERSE="$u_spec"
-  ssh_to true </dev/null >"$SCRATCH/probe" 2>&1 || u_code=$?
+  u_found="$(remote user port_script </dev/null 2>"$SCRATCH/probe")" || u_code=$?
   SSH_REVERSE=""
   if [ "$u_code" -eq 0 ]; then
+    only_loopback "$u_found" || die "$SERVER_NAME: $NOT_LOOPBACK"
     STORE_REVERSE="$u_spec"
     return 0
   fi
@@ -5710,8 +5845,9 @@ store_tunnel() { # with the server of server_of
       ;;
   esac
   u_found="$(remote user port_script </dev/null)" || u_found=""
-  [ "$u_found" != taken=yes ] || die "$SERVER_NAME: something else on the server listens on 127.0.0.1:$STORE_PORT, the port of
-the test store: free it, or make a test store with another port ('tejente-fleet store remove', then 'store start')"
+  case "$u_found" in *listen=*) die "$SERVER_NAME: something else on the server listens on 127.0.0.1:$STORE_PORT, the port of
+the test store: free it, or make a test store with another port ('tejente-fleet store remove', which deletes the backups
+it holds, then 'store start')" ;; esac
   die "$SERVER_NAME: its server does not let the tunnel to the test store listen: see AllowTcpForwarding in its
 sshd_config"
 }
@@ -5744,10 +5880,28 @@ computer: a night without it, that backup fails."
 # by it
 keep_tunnel() { # <instance>
   k_file="$SCRATCH/keep/$1"
+  server_of_record "$1" || return 0
+  k_target="$SERVER_USER@$SERVER_HOST:$SERVER_PORT:$STORE_PORT"
   if [ -f "$k_file.pid" ]; then
     IFS= read -r k_pid <"$k_file.pid"
+    # a server that the record says is elsewhere now: the tunnel goes to where it is
+    if [ "$(cat "$k_file.target")" != "$k_target" ]; then
+      kill "$k_pid" 2>/dev/null || :
+      wait "$k_pid" 2>/dev/null || true
+      rm -f "$STORE_DIR/tunnels/$1" "$k_file.pid" "$k_file.open" "$k_file.said"
+      return 0
+    fi
     if kill -0 "$k_pid" 2>/dev/null; then
       if [ ! -f "$k_file.open" ] && grep -qx ready "$k_file.out" 2>/dev/null; then
+        if ! only_loopback "$(grep '^listen=' "$k_file.out" || true)"; then
+          kill "$k_pid" 2>/dev/null || :
+          wait "$k_pid" 2>/dev/null || true
+          rm -f "$k_file.pid"
+          [ -f "$k_file.said" ] || warn "$1: $NOT_LOOPBACK"
+          : >"$k_file.said"
+          echo 30 >"$k_file.wait"
+          return 0
+        fi
         printf '%s %s\n' "$$" "$(cat "$k_file.target")" >"$STORE_DIR/tunnels/$1"
         : >"$k_file.open"
         rm -f "$k_file.said"
@@ -5773,11 +5927,10 @@ $(head -c 1024 "$k_file.err" | plain)"
     if [ "$k_left" -gt 0 ]; then echo $((k_left - 1)) >"$k_file.wait"; else rm -f "$k_file.wait"; fi
     return 0
   fi
-  server_of_record "$1" || return 0
-  printf '%s\n' "$SERVER_USER@$SERVER_HOST:$SERVER_PORT:$STORE_PORT" >"$k_file.target"
+  printf '%s\n' "$k_target" >"$k_file.target"
   : >"$k_file.out"
   SSH_REVERSE="127.0.0.1:$STORE_PORT:127.0.0.1:$STORE_PORT"
-  { SSH_EXEC="exec"; ssh_to 'echo ready; exec cat >/dev/null'; } <"$SCRATCH/hold" >"$k_file.out" 2>"$k_file.err" 8>&- &
+  { SSH_EXEC="exec"; ssh_to "$(listening_command); echo ready; exec cat >/dev/null"; } <"$SCRATCH/hold" >"$k_file.out" 2>"$k_file.err" 8>&- &
   echo $! >"$k_file.pid"
   SSH_REVERSE=""
 }
@@ -6000,7 +6153,13 @@ command_verify() {
   STORE_ACCOUNT="$account"
   test_store_warning "$account"
   instance_destinations "$account" "$v_record/instance.json"
-  [ -z "$T_ID" ] || [ -n "$TEST_USED" ] || say "$name does not send its backups to the test store."
+  if old_test_store "$account" "$v_record/instance.json"; then
+    say "$name sends its backups to a test store that the account does not have any more: 'tejente-fleet create $name'."
+  elif [ -n "$T_ID" ] && [ -z "$TEST_USED" ]; then
+    [ "$DESTINATIONS" -gt 0 ] || die "$name does not send its backups to the test store, the only destination of the account
+$account: it has no backups to verify"
+    say "$name does not send its backups to the test store."
+  fi
   [ "$DESTINATIONS" -gt 0 ] || die "the account $account has no destination: $name has no backups to verify"
   [ -f "$v_record/recovery.age" ] || die "$name has no recovery key in the folder: its backups cannot be opened"
   scratch
@@ -6125,10 +6284,11 @@ command_backup() {
   account="$(jq -r .account "instances/$name/instance.json")"
   { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
   instance_destinations "$account" "instances/$name/instance.json"
+  test_store_warning "$account"
+  # b: before what is counted now, which the server does not send to yet
+  refuse_old_store "$account" ""
   { [ "$DESTINATIONS" -gt 0 ] && [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ]; } ||
     die "$name has no backups: add a destination with 'tejente-fleet init', and 'tejente-fleet create $name'"
-  ! old_test_store "$account" "instances/$name/instance.json" || die "$name: its server sends to a test store that the account
-$account does not have any more: 'tejente-fleet create $name' schedules its backups to the destinations of now"
   [ -z "$TEST_USED" ] || need_store "$account"
   ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
   SSH_USER="$(jq -r '.ssh_user // ""' "instances/$name/instance.json")"
