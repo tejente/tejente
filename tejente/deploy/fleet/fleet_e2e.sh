@@ -3,8 +3,10 @@
 # nothing else, `prepare` and `create` leave Tejente installed, with a first backup in a store; it is opened through
 # a tunnel, filled with a network, a claim, a document and a work, its server is destroyed
 # and removed, and another one, which has the host key of the first as a clone does, is rebuilt from the backup. One server at a
-# time. The server is the one of e2e_server.sh with sshd added, the store is SeaweedFS and
-# the fleet folder is shared through a bare Git repository of this computer.
+# time. The server is the one of e2e_server.sh with sshd added, the store is the TEST STORE of `tejente-fleet
+# store start` (FL15-FL17: SeaweedFS on 127.0.0.1 of this computer, which the server reaches only through the SSH
+# tunnel), and the fleet folder is shared through a bare Git repository of this computer. The container and volume of
+# the store are removed at the end, by their exact names.
 #
 #   deploy/fleet/fleet_e2e.sh
 #
@@ -41,7 +43,7 @@ printf '[user]\n\tname = Fleet Test\n\temail = fleet@example.invalid\n[init]\n\t
 export GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL="$PC/home/.gitconfig"
 random_word() { head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
-step "The files of a release, and a store"
+step "The files of a release"
 release="$WORK/release"
 "$DEPLOY_DIR/release_assets.sh" v0.1.0 "$release"
 # as released, but for two lines: the image of this run, and no way to a model
@@ -53,29 +55,6 @@ grep -q 'openrouter.ai:127.0.0.1' "$release/docker-compose.yml" || fail "the mod
 (cd "$release" && sha256sum Caddyfile docker-compose.yml env.example install.sh tejente >SHA256SUMS)
 publish "$IMAGE" tejente:v0.1.0
 clean_server --publish 127.0.0.1::22
-
-# one credential that writes and reads, and the one the server gets, which only writes
-READ_ID="reader$(random_word)" READ_SECRET="$(random_word)$(random_word)"
-WRITE_ID="writer$(random_word)" WRITE_SECRET="$(random_word)$(random_word)"
-mkdir "$WORK/s3"
-printf '{"identities":[
-  {"name":"reader","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Read:backups","List:backups","Write:backups"]},
-  {"name":"writer","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Write:backups"]}]}\n' \
-  "$READ_ID" "$READ_SECRET" "$WRITE_ID" "$WRITE_SECRET" >"$WORK/s3/s3.json"
-chmod 755 "$WORK/s3"
-chmod 644 "$WORK/s3/s3.json"
-SIDECARS+=("$RUN-s3")
-docker run --detach --name "$RUN-s3" --network "$RUN" --network-alias s3 --cpus 1 --memory 1g \
-  --volume /data --volume "$WORK/s3:/etc/seaweedfs:ro" "${SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.58}" \
-  server -s3 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0 -volume.max=100 >/dev/null
-for attempt in $(seq 60); do
-  docker exec "$RUN-s3" curl -fsS --max-time 2 -o /dev/null http://localhost:8333/healthz 2>/dev/null && break
-  [ "$attempt" -lt 60 ] || fail "the store did not start"
-  sleep 1
-done
-docker exec "$RUN-s3" sh -c "echo 's3.bucket.create -name backups' | weed shell" >/dev/null 2>&1 ||
-  fail "the bucket was not made"
-ok "SeaweedFS with its bucket"
 
 step "SSH on the server, for a user who has a password and nothing else"
 SERVER_PASSWORD="$(random_word)"
@@ -108,9 +87,18 @@ PYTHON
 python3 -I "$WORK/openrouter.py" "$WORK/openrouter.port" &
 OPENROUTER_PID=$!
 OPEN_PID=""
+KEEP_PID=""
+# the container and volume of the test store of this run, once it is made
+STORE=""
+drop_test_store() {
+  [ -z "$STORE" ] || {
+    docker rm --force "$STORE" >/dev/null 2>&1
+    docker volume rm "$STORE-data" >/dev/null 2>&1
+  }
+}
 # what this test starts on this computer ends with it
 # shellcheck disable=SC2154  # `last` is set in the trap itself
-trap 'last=$?; set +e; kill "$OPENROUTER_PID" $OPEN_PID 2>/dev/null; (exit "$last"); e2e_cleanup' EXIT
+trap 'last=$?; set +e; kill "$OPENROUTER_PID" $OPEN_PID $KEEP_PID 2>/dev/null; drop_test_store; (exit "$last"); e2e_cleanup' EXIT
 for attempt in $(seq 50); do [ -s "$WORK/openrouter.port" ] && break; sleep 0.1; done
 [ -s "$WORK/openrouter.port" ] || fail "the stand-in of OpenRouter did not start"
 OPENROUTER="http://127.0.0.1:$(cat "$WORK/openrouter.port")"
@@ -161,13 +149,69 @@ prepare() {
 }
 passwords_asked() { grep -c "$1" <<<"$OUT" || true; }
 # no key to type: the account takes the one of the computer, which `prepare` then uses
-input="$(lines own server '' '' backups http://s3:8333 '' fleet "$WRITE_ID" "$WRITE_SECRET" \
-  "$READ_ID" "$READ_SECRET" '')"
+input="$(lines own server '' '' '')"
 fleet "${input%.}" init
 [ "$STATUS" = 0 ] || { echo "$OUT"; fail "init"; }
 [ "$(jq -r '.ssh_keys[]' "$PC/fleet/accounts/own.json" | cut -d' ' -f1,2)" = \
   "$(cut -d' ' -f1,2 "$PC/config/tejente-fleet/ssh/id_ed25519.pub")" ] || fail "not the key of the computer"
 ok "account of a server of one's own, with the key of this computer"
+
+step "store start: a test store on this computer"
+fleet '' store start own
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "store start"
+grep -q 'TEST STORE: it is on this computer' <<<"$OUT" || fail "it does not say what it is"
+STORE_ID="$(jq -r '.backups[0].test_store' "$PC/fleet/accounts/own.json")"
+[[ "$STORE_ID" =~ ^[0-9a-f]{16}$ ]] || fail "no identifier: $STORE_ID"
+STORE="tejente-fleet-store-$STORE_ID"
+ENDPOINT="$(jq -r '.backups[0].endpoint' "$PC/fleet/accounts/own.json")"
+STORE_PORT="${ENDPOINT##*:}"
+STORE_CONFIG="$PC/config/tejente-fleet/store/$STORE_ID/s3.json"
+credential() { jq -r --arg name "$1" ".identities[] | select(.name == \$name) | .credentials[0].$2" "$STORE_CONFIG"; }
+READ_ID="$(credential reader accessKey)" READ_SECRET="$(credential reader secretKey)"
+WRITE_ID="$(credential writer accessKey)" WRITE_SECRET="$(credential writer secretKey)"
+[ "$(docker port "$STORE")" = "9000/tcp -> 127.0.0.1:$STORE_PORT" ] || fail "published: $(docker port "$STORE")"
+status_at() { curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$@" || true; }
+for address in $(hostname -I); do
+  case "$address" in *:*) continue ;; esac
+  [ "$(status_at "http://$address:$STORE_PORT/")" = 000 ] || fail "it answers on $address"
+done
+store_address="$(docker inspect --format '{{.NetworkSettings.Networks.bridge.IPAddress}}' "$STORE")"
+for port in 8333 8888 9333 8080 18333 18888 19333; do
+  [ "$(status_at "http://$store_address:$port/")" = 000 ] || fail "port $port of its container answers"
+done
+for request in "GET /" "GET /backups" "PUT /backups/anonymous" "DELETE /backups/anonymous"; do
+  code="$(status_at -X "${request% *}" "http://127.0.0.1:$STORE_PORT${request#* }")"
+  [ "$code" = 403 ] || fail "$request with no credential: $code"
+done
+ok "on 127.0.0.1 and no other address, only its S3 port, and nothing without a credential"
+docker inspect "$STORE" >"$WORK/inspect.json"
+for secret in "$READ_ID" "$READ_SECRET" "$WRITE_ID" "$WRITE_SECRET"; do
+  ! grep -qF -- "$secret" "$WORK/inspect.json" || fail "docker inspect shows a credential"
+done
+ok "docker inspect shows no credential"
+RCLONE="$(find "$PC/cache/tejente-fleet/bin" -name 'rclone-*' -type f)"
+# as_writer <arguments of rclone>: with the credential that the server gets
+as_writer() {
+  env -i RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER=Other \
+    RCLONE_CONFIG_DEST_ENDPOINT="$ENDPOINT" RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$WRITE_ID" \
+    RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY="$WRITE_SECRET" "$RCLONE" "$@" --retries 1 --low-level-retries 1 \
+    --s3-no-check-bucket
+}
+held_object() { docker exec "$STORE" curl -fsS "http://localhost:8888/buckets/backups/$1"; }
+printf 'kept' >"$WORK/probe"
+as_writer copyto --no-check-dest --s3-no-head "$WORK/probe" DEST:backups/probe/one 2>/dev/null ||
+  fail "the writer cannot write"
+[ "$(held_object probe/one)" = kept ] || fail "it was not written"
+! as_writer lsf DEST:backups/probe >"$WORK/listed" 2>/dev/null || fail "the writer lists"
+[ ! -s "$WORK/listed" ] || fail "the writer lists"
+! as_writer cat DEST:backups/probe/one >"$WORK/got" 2>/dev/null || fail "the writer reads"
+[ ! -s "$WORK/got" ] || fail "the writer reads"
+as_writer deletefile DEST:backups/probe/one >/dev/null 2>&1 || true
+as_writer delete DEST:backups/probe >/dev/null 2>&1 || true
+as_writer purge DEST:backups >/dev/null 2>&1 || true
+[ "$(held_object probe/one)" = kept ] || fail "the writer deleted"
+ok "the credential of the server writes, and cannot list, read nor delete"
 
 ADMIN=fleet-admin@example.com
 KEY="sk-or-fleet-$(random_word)"
@@ -197,7 +241,7 @@ prepare
 ok "prepare again changes nothing and asks no password"
 
 step "create, from a clean server, not yet saying that the secrets are stored"
-input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" containers seaweedfs y y no)"
+input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" y y no)"
 fleet "${input%.}" create acme
 echo "$OUT" | grep -v -e '^  Password' -e '^  Recovery key'
 [ "$STATUS" = 1 ] && [ "$(step_of)" = recovery ] || fail "it did not stop at the showing: $STATUS $(step_of)"
@@ -310,7 +354,7 @@ step "The first backup is in the store, and opens with the recovery key alone"
 status_of() { server sed -n "s/^$1=//p" /opt/tejente/backup.status; }
 [ "$(status_of result)" = ok ] || fail "the first backup: $(status_of result)"
 file="$(status_of file)"
-docker exec "$RUN-s3" curl -fsS "http://localhost:8888/buckets/backups/fleet/acme/$file" >"$WORK/backup.age"
+held_object "acme/$file" >"$WORK/backup.age"
 [ "$(wc -c <"$WORK/backup.age")" = "$(status_of size)" ] || fail "the store has another size"
 AGE="$(find "$PC/cache/tejente-fleet/bin" -name 'age-v*')"
 printf '%s\n' "$RECOVERY" | "$AGE" -d -i - -o "$WORK/backup.tar" "$WORK/backup.age" ||
@@ -319,7 +363,7 @@ printf '%s\n' "$RECOVERY" | "$AGE" -d -i - -o "$WORK/backup.tar" "$WORK/backup.a
   "SHA256SUMS database.dump env manifest vault.tar " ] || fail "it is not a backup"
 "$(find "$PC/cache/tejente-fleet/bin" -name 'age-keygen-v*')" -pq -o "$WORK/other.key" 2>/dev/null
 if "$AGE" -d -i "$WORK/other.key" "$WORK/backup.age" >/dev/null 2>&1; then fail "another key opens it"; fi
-ok "a backup of the database, the files and .env, under <prefix>/acme/, that another key does not open"
+ok "a backup of the database, the files and .env, under acme/ in the test store, that another key does not open"
 
 step "A finished instance, list and ssh"
 head="$(git -C "$WORK/fleet.git" rev-parse main)"
@@ -347,7 +391,7 @@ fleet 'echo "in $(hostname) as $(id -un)"' ssh acme
 ok "ssh opens a session on its server"
 
 step "A server with Tejente that is not in the folder"
-input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" containers seaweedfs y y)"
+input="$(lines "127.0.0.1:$PORT" ops localhost "$ADMIN" "$KEY" y y)"
 fleet "${input%.}" create other
 { [ "$STATUS" = 1 ] && grep -q 'already installed' <<<"$OUT"; } || { echo "$OUT"; fail "it was not refused"; }
 [ "$(env_sum)" = "$ENV_SUM" ] && [ ! -e "$PC/fleet/instances/other" ] || fail "something was touched"
@@ -493,17 +537,17 @@ ssh-keyscan -p "$PORT" -t ed25519 127.0.0.1 2>/dev/null | grep -v '^#' | sed 's/
   >"$PC/fleet/instances/acme/known_hosts"
 commit_fleet() { git -C "$PC/fleet" commit -qam "$1" && git -C "$PC/fleet" push -q; }
 commit_fleet "test: the new host key"
-# s3 is a name only the server knows: the computer cannot find the backup there, and nothing is removed
+fleet '' store stop own
+[ "$STATUS" = 0 ] || { echo "$OUT"; fail "store stop"; }
 fleet $'y\nacme\n' destroy acme
-{ [ "$STATUS" = 1 ] && grep -q 'does not have the last backup' <<<"$OUT"; } || { echo "$OUT"; fail "destroy went on"; }
+{ [ "$STATUS" = 1 ] && grep -q 'tejente-fleet store start own' <<<"$OUT"; } || { echo "$OUT"; fail "destroy went on"; }
 [ -f "$PC/fleet/instances/acme/instance.json" ] || fail "the record was removed"
 healthy
-ok "a store that cannot be asked stops destroy"
-s3_address="$(docker inspect --format '{{(index .NetworkSettings.Networks "'"$RUN"'").IPAddress}}' "$RUN-s3")"
-jq --arg endpoint "http://$s3_address:8333" '.backups[0].endpoint = $endpoint' "$PC/fleet/accounts/own.json" \
-  >"$WORK/own.json"
-cp "$WORK/own.json" "$PC/fleet/accounts/own.json"
-commit_fleet "test: the address of the store for this computer"
+ok "with the test store stopped, destroy says how to start it, before stopping the application"
+fleet '' store start own
+[ "$STATUS" = 0 ] || { echo "$OUT"; fail "store start again"; }
+held_object "acme/$file" | cmp -s - "$WORK/backup.age" || fail "the data did not stay"
+ok "stopped and started, it keeps its data"
 fleet $'y\nacme\n' destroy acme
 echo "$OUT"
 [ "$STATUS" = 0 ] || fail "destroy did not end"
@@ -549,7 +593,7 @@ grep -q 'keeps for acme' <<<"$OUT" || fail "it does not say whose the host key i
 ok "new host keys after a yes"
 
 step "create --from-backup latest, from the archive, on the new server"
-input="$(lines 'the old server is gone' "127.0.0.1:$PORT" ops '' containers seaweedfs y y)"
+input="$(lines 'the old server is gone' "127.0.0.1:$PORT" ops '' y y)"
 fleet "${input%.}" create acme --from-backup latest
 echo "$OUT"
 grep -q 'what was written after it is lost' <<<"$OUT" || fail "the date of the backup was not said"
@@ -590,17 +634,65 @@ done
   fail "an output shows a password"
 ok "the output shows no password"
 
-step "The night after: the same place, the same recovery key"
+step "The night after: only while store start --keep-open holds the tunnel"
+if server tejente backup-run >/dev/null 2>&1; then fail "the server reached the store with no tunnel"; fi
+ok "with nothing held, the backup of the night fails"
+fleet_environment
+# it has files of its own while it runs, which are not to be taken for those a command leaves behind
+mkdir "$PC/tmp.keep"
+"${PC_ENV[@]}" TMPDIR="$PC/tmp.keep" "$FLEET_DIR/tejente-fleet" store start --keep-open own </dev/null >"$WORK/keep.log" 2>&1 &
+KEEP_PID=$!
+for attempt in $(seq 60); do
+  grep -q 'The tunnel is open to acme' "$WORK/keep.log" && break
+  kill -0 "$KEEP_PID" 2>/dev/null || break
+  sleep 1
+done
+cat "$WORK/keep.log"
+grep -q 'The tunnel is open to acme' "$WORK/keep.log" || fail "no tunnel was held"
 server tejente backup-run >/dev/null || fail "backup-run failed"
 [ "$(status_of result)" = ok ] || fail "the backup of the night: $(status_of result)"
 file="$(status_of file)"
-docker exec "$RUN-s3" curl -fsS "http://localhost:8888/buckets/backups/fleet/acme/$file" >"$WORK/night.age"
+held_object "acme/$file" >"$WORK/night.age"
 printf '%s\n' "$RECOVERY" | "$AGE" -d -i - -o "$WORK/night.tar" "$WORK/night.age" ||
   fail "the recovery key of before does not open it"
+fleet $'y\n' backup acme
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "backup, with the port held by keep-open"
+kill -TERM "$KEEP_PID"
+wait "$KEEP_PID" || fail "keep-open did not end well"
+KEEP_PID=""
+[ -z "$(ls -A "$PC/tmp.keep")" ] || fail "keep-open left files in the temporary directory of the computer"
+# <port in hex>: whether something on the server listens on it
+listening() { server cat /proc/net/tcp | awk -v end=":$1" '$4 == "0A" && substr($2, length($2) - 4) == end { n = 1 } END { exit !n }'; }
+hex="$(printf '%04X' "$STORE_PORT")"
+for attempt in $(seq 20); do listening "$hex" || break; sleep 0.5; done
+! listening "$hex" || fail "the tunnel is still open on the server"
+ok "made by hand with backup-run (no timer) through the tunnel held, opened with the same recovery key"
+
+step "verify, list and backup, each saying that it is a test store"
 fleet '' verify acme
 echo "$OUT"
-{ [ "$STATUS" = 0 ] && grep -q "ok: $file" <<<"$OUT"; } || fail "verify"
-ok "made by hand with backup-run (no timer), in <prefix>/acme/, opened with the same recovery key"
+{ [ "$STATUS" = 0 ] && grep -q "ok: $file\|ok: tejente-backup-" <<<"$OUT" && grep -q 'TEST STORE' <<<"$OUT"; } || fail "verify"
+fleet '' list
+{ [ "$STATUS" = 0 ] && grep -q 'TEST STORE' <<<"$OUT"; } || { echo "$OUT"; fail "list"; }
+fleet $'y\n' backup acme
+[ "$STATUS" = 0 ] || { echo "$OUT"; fail "backup"; }
+! listening "$hex" || fail "backup left its tunnel open"
+ok "verify, list and backup; no tunnel is left"
+
+step "store remove"
+fleet $'n\n' store remove own
+{ [ "$STATUS" = 0 ] && grep -q 'ONLY destination of the backups of: acme' <<<"$OUT"; } || { echo "$OUT"; fail "remove, no"; }
+docker inspect "$STORE" >/dev/null || fail "a no removed it"
+fleet $'y\n' store remove own
+echo "$OUT"
+[ "$STATUS" = 0 ] || fail "store remove"
+! docker inspect "$STORE" >/dev/null 2>&1 || fail "the container is still there"
+! docker volume inspect "$STORE-data" >/dev/null 2>&1 || fail "the volume is still there"
+STORE=""
+[ "$(jq '.backups | length' "$PC/fleet/accounts/own.json")" = 0 ] || fail "the account still has it"
+! grep -qF -e "$READ_SECRET" -e "$WRITE_SECRET" "$WORK/outputs.log" || fail "an output shows a credential of the store"
+ok "it says whose only backups are there, asks, and removes its container, volume and destination"
 
 [ -n "$SERVER_SYSTEMD" ] || echo "NOTE: THE TIMER WAS NOT TESTED: a server without systemd, with a stand-in of systemctl"
 step "All checks passed"
