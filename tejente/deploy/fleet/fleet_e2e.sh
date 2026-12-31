@@ -172,11 +172,18 @@ READ_ID="$(credential reader accessKey)" READ_SECRET="$(credential reader secret
 WRITE_ID="$(credential writer accessKey)" WRITE_SECRET="$(credential writer secretKey)"
 [ "$(docker port "$STORE")" = "9000/tcp -> 127.0.0.1:$STORE_PORT" ] || fail "published: $(docker port "$STORE")"
 status_at() { curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$@" || true; }
+# positive: it does answer on the loopback, and there is another address of this computer to try
+[ "$(status_at "http://127.0.0.1:$STORE_PORT/")" = 403 ] || fail "it does not answer on 127.0.0.1"
+tried=0
 for address in $(hostname -I); do
   case "$address" in *:*) continue ;; esac
   [ "$(status_at "http://$address:$STORE_PORT/")" = 000 ] || fail "it answers on $address"
+  tried=$((tried + 1))
 done
+[ "$tried" -gt 0 ] || fail "this computer has no other address to try"
 store_address="$(docker inspect --format '{{.NetworkSettings.Networks.bridge.IPAddress}}' "$STORE")"
+[[ "$store_address" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "no address of its container: $store_address"
+[ "$(status_at "http://$store_address:9000/")" = 403 ] || fail "its container cannot be reached from here"
 for port in 8333 8888 9333 8080 18333 18888 19333; do
   [ "$(status_at "http://$store_address:$port/")" = 000 ] || fail "port $port of its container answers"
 done
@@ -224,6 +231,16 @@ stand_in_systemd() {
   server sh -c 'mkdir -p /run/systemd/system && printf "#!/bin/sh\necho \"\$*\" >>/root/systemctl.calls\n" \
     >/usr/local/bin/systemctl && chmod 755 /usr/local/bin/systemctl'
 }
+
+step "init takes a bucket that is there, with a prefix that nothing is in yet"
+input="$(lines probe server '' '' backups "$ENDPOINT" '' not/yet/there "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" \
+  "$READ_SECRET" '')"
+fleet_environment
+probe="$(printf '%s' "${input%.}" | timeout 600 "${PC_ENV[@]}" TEJENTE_FLEET_DIR="$PC/probe" "$FLEET_DIR/tejente-fleet" init 2>&1)" ||
+  { echo "$probe"; fail "init of the probe"; }
+{ grep -q 'destination 1 answers' <<<"$probe" && ! grep -q 'no bucket\|Save this destination' <<<"$probe"; } ||
+  { echo "$probe"; fail "a prefix with nothing in it was not taken"; }
+ok "init accepts it: the real rclone and SeaweedFS list it as empty"
 
 step "prepare, with the password of the user and nothing else"
 prepare
@@ -672,7 +689,7 @@ ok "made by hand with backup-run (no timer) through the tunnel held, opened with
 step "verify, list and backup, each saying that it is a test store"
 fleet '' verify acme
 echo "$OUT"
-{ [ "$STATUS" = 0 ] && grep -q "ok: $file\|ok: tejente-backup-" <<<"$OUT" && grep -q 'TEST STORE' <<<"$OUT"; } || fail "verify"
+{ [ "$STATUS" = 0 ] && grep -q "ok: tejente-backup-" <<<"$OUT" && grep -q 'TEST STORE' <<<"$OUT"; } || fail "verify"
 fleet '' list
 { [ "$STATUS" = 0 ] && grep -q 'TEST STORE' <<<"$OUT"; } || { echo "$OUT"; fail "list"; }
 fleet $'y\n' backup acme
