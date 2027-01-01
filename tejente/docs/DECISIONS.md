@@ -5880,3 +5880,37 @@ rebuilt. The instance adds to the admin log what it does.
   sent to it, as any address.
 - Skills and workflows of a package are instructions for agents: it must come from somebody trusted.
 - Rolling back the migrations drops the jobs and the members who wait; it is done by not importing.
+
+## ADR-159: who waits after an import is invited by an administrator, and the package is sent by its own doors (SPRINT-182)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+ADR-158 leaves the members of an imported network waiting, with no screen. A package can put any e-mail, role or
+administrator flag on them, and it can be too large for the memory of a browser.
+
+### Decision
+
+- **Only an administrator of the network** reads who waits and acts on them, by membership, read on each call.
+  The instance account sees nothing of them.
+- **Their own path** (`InviteAwaiting`), with their actor id, which `CreateInvitation` keeps refusing. AUTH21 is
+  asked when inviting and again when accepting. The `admin` flag and the roles that came in the package are shown
+  before inviting, and inviting who would administer asks to confirm. A role that ended is not given back; one
+  the network no longer has is left out and said.
+- **One at a time in a network** (an advisory lock), so that somebody with an open invitation gets no other. «Invite
+  all» is one transaction for each person: a refusal or the limit of a day leaves what was made.
+- **Correcting an e-mail revokes** the invitation sent to the old one. **Discarding** reserves the actor id, as of
+  a member who left, and publishes `networks.member.removed.v1`.
+- **The signing secret of an imported external system is made when its administrator asks for it**, and shown once
+  (XS3): the one the import made was shown to nobody.
+- **The package is sent to a controller** (`/admin/networks/imports`), with the session of the browser and its
+  CSRF token, not through the LiveView: the page slices the file in parts of 8 MiB and asks which arrived. The
+  account is read on each request.
+
+### Consequences
+
+An import that fails drops its upload (ADR-158): an address already taken means sending the file again. An
+invitation whose role is archived before it is accepted is refused, and the administrator revokes it and invites
+again.
+

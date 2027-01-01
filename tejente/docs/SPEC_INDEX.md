@@ -120,5 +120,5 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | A phase done by an external system | XP1–16 | 143 | knowledge, web |
 | Forms of an area and their submissions | FM1–80 | 150, 151, 152, 153 | knowledge, web |
 | The package of a network | NP1–15 | 156, 157 | knowledge, networks, shared |
-| The export of a whole network | NX1–15, TN6 | 157 | knowledge, networks, web |
-| The import of a whole network | NI1–15 | 158 | knowledge, networks, shared, web |
+| The export of a whole network | NX1–18, TN6 | 157 | knowledge, networks, web |
+| The import of a whole network, and who waits | NI1–23 | 158, 159 | knowledge, networks, shared, web |

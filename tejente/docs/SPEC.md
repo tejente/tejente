@@ -1711,7 +1711,7 @@ another thing and keeps its meaning.
 
 ## The export of a whole network (SPRINT-180, ADR-157)
 
-No screen yet: the use cases and the download address.
+The screen is NX16–NX18 (SPRINT-182).
 
 - **NX1** An administrator of a network shall ask for its whole export, which is prepared in background. There is
   at most one being prepared at a time: asking again answers that one. It is `preparing` (with its progress),
@@ -1750,10 +1750,13 @@ No screen yet: the use cases and the download address.
 - **NX14** A suspended network is exported and downloaded; a deleted one is not.
 - **NX15** An export is a copy of the network at its snapshot: the text of an entity purged and the content of a
   document retired later stay in it until it is removed or expires. Whoever needs them gone removes the export.
+- **NX16** *(implemented, SPRINT-182)* The settings of a network shall lead its administrators, and nobody else, to «Export network»: what the package holds, that it includes what they may not see, that the other administrators are told, and the button, which cannot be pressed twice. Where the server prepares no exports it says so. The mail and the screen of the last days of a demo (OR13) link to it. — `network export live › NX16 …`, `network expiry › OR13 …`
+- **NX17** *(implemented, SPRINT-182)* The page shall say the progress, announced to a screen reader, go on showing it after leaving and coming back, and of a ready export its size, the day it is removed, the download and a button that removes it. — `network export live › NX17 …`
+- **NX18** *(implemented, SPRINT-182)* A failed export shall say why in the reader's words and what to do; who stops administering with the page open does nothing more. — `network export live › NX18 …`
 
 ## The import of a whole network (SPRINT-181, ADR-158)
 
-No screen yet: the use cases.
+The screens and the members who wait are NI16–NI23 (SPRINT-182).
 
 - **NI1** Only the instance account, signed in on the web and checked on each call, shall start, send, see and
   cancel an import. Never an agent key or an administrator of a network. It gets no access to what is imported.
@@ -1805,3 +1808,11 @@ No screen yet: the use cases.
   way round, with its documents inside the zip: every document downloads at the destination with the same bytes,
   name and media type. The package holds the bytes of every file and nothing that depends on the backend (no
   bucket, object key, path, wrapped key or backend name), and the destination does not reach the origin.
+- **NI16** *(implemented, SPRINT-182)* `/admin/networks` shall lead who may import, and nobody else, to «Import network»: before uploading it says that the file must come from somebody trusted, as its workflows and skills are instructions for agents, the size it takes and that a suspended network arrives active. The file is sent by parts of 8 MiB, never whole in memory of the server or the browser, and goes on after a dropped connection while the page is open; the account is read again on each request. — `network import live › NI16 …`, `network import controller › NI16 …`, `network import js › NI16 …`
+- **NI17** *(implemented, SPRINT-182)* The page shall say where each import is, cancel one not begun and show a late refusal as it is, say each failure with what to do and the detail of the package escaped and cut, ask for another address only when the one of the package is taken, invite the administrator again (the link once where there is no mail) and have a given up indexing tried again. — `network import live › NI17 …`
+- **NI18** *(implemented, SPRINT-182)* The members screen shall show to the administrators of the network, and to nobody else, who waits: name, e-mail, whether they would administer it, the roles they would get, those that ended and those the network no longer has. Who would administer is said before anybody is invited. — `awaiting members › NI18 …`, `awaiting members live › NI18 …`
+- **NI19** *(implemented, SPRINT-182)* «Invite all», or one by one, shall make for each one invitation with their actor id, `admin` and the roles they still have; pressed twice or from two windows it makes no other. AUTH21 is asked at inviting and at accepting, without saying why; past the invitations of a day (OR6) it says how many still wait, and what was made stays. Without mail each link is shown once. Accepting gives their name and the end and reason of their roles. — `awaiting members › NI19 …`, `awaiting members live › NI19 …`, `network move screens › NI19 …`
+- **NI20** *(implemented, SPRINT-182)* An administrator shall correct the e-mail of one who waits, which revokes an invitation sent to the old one, or discard them: their invitation stops working, their actor id is reserved and what followed them ends. Each is in the admin log, with no address. — `awaiting members › NI20 …`, `awaiting members live › NI20 …`
+- **NI21** *(implemented, SPRINT-182)* The export and import screens and the members who wait shall be in Spanish and English and keep the checks of accessibility of the project. — `screens accessibility › AX2 NX16 …`, `AX2 NI16 …`, `AX2 NI18 …`
+- **NI22** *(implemented, SPRINT-182)* The settings shall say to the administrators which external systems of an import wait to be confirmed, and warn while one that a workflow uses does. Its page makes the signing secret, shows it once (XS3) and takes the PIN and the test. — `external systems waiting › NI22 …`, `external systems live › NI22 …`, `network move screens › NI22 …`
+- **NI23** *(implemented, SPRINT-182)* While the search of an imported network is being built, or after it was given up, its screens shall say so. — `import notices live › NI23 …`

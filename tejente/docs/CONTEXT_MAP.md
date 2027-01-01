@@ -452,3 +452,8 @@ the status `importing` of its projection; `networks` gains the import jobs (`net
 `NetworkImportStore` and `ImportRows`) and the members who wait (`awaiting_members`). `shared` gains
 `NetworkPackage.Lines`. The web composes the whole (`TejenteWeb.NetworkImports` and its runner): contexts do not
 call each other, and no event is added.
+
+The screens of both, and who waits (SPRINT-182, ADR-159): `networks` → `memberships` gains `ListAwaiting`,
+`InviteAwaiting`, `ChangeAwaitingEmail` and `DiscardAwaiting` (which publishes `MemberRemoved`), with the admin log
+events `member.awaiting_changed` and `member.awaiting_discarded`; `knowledge` → `external_systems` gains the read
+`Waiting`, which depends on `Workflows.Domain`. No new table or event.
