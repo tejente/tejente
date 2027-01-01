@@ -2,7 +2,7 @@
 id: SPRINT-183
 title: Password, older formats and the guide of export and import
 slug: export-password-and-formats
-status: running
+status: done
 priority: 52
 created_at: 2027-01-01
 depends_on: [SPRINT-182]
@@ -103,18 +103,16 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Start: 2027-01-01
+- Branch: feat/export-import-network (local chain)
+- Worktree: ../tejente-SPRINT-179
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: one independent review of the sprint and of the whole chain: 1 blocker (no test would import the example of an earlier format once the format is raised) and 4 suggestions, all corrected in one fix round; the diff of the round was read by the orchestrator, with no second review
 - Merge (commit):
-- End:
-- Notes / blockers:
-- Start: 2027-01-01T20:47:53+01:00
-- Branch: feat/export-import-network
+- End: 2027-01-01
+- Notes / blockers: walked by the orchestrator in Chromium with made-up data: export with a password, the file asked for it before the upload, a wrong password, the tenth one, a cut file, an import that ends, a lost answer, the form with no JavaScript; Spanish, English and 375 px. The password was not in the page, the server log or a dump of the database. Not run: CI, Firefox and Safari, a screen reader, a file of several GB, two real instances. Open: Ricardo follows the guide.
 
 ### For the review
 
@@ -138,4 +136,4 @@ scripts/verify.sh
   - «Invite the administrator again» is open to any instance account (ADR-158), and where there is no mail it
     shows the link: of a protected import another account can take that link once it has been imported. Not
     changed; to decide.
-
+- End: 2027-01-01T21:42:59+01:00
