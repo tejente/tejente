@@ -1,8 +1,8 @@
 ---
 id: SPRINT-180
-title: "Export a whole network in the background"
+title: Export a whole network in the background
 slug: export-whole-network
-status: queue
+status: running
 priority: 58
 created_at: 2027-01-01
 depends_on: [SPRINT-179]
@@ -112,3 +112,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2027-01-01T14:50:08+01:00
+- Branch: feat/export-import-network
