@@ -8,6 +8,7 @@ defmodule TejenteWeb.NetworkImportTest do
   import TejenteWeb.Test.McpHelpers
   import TejenteWeb.Test.NetworkMailHelpers
 
+  alias Tejente.Knowledge.Cases.Application.Start
   alias Tejente.Knowledge.Cases.Application.{Get, Start}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
@@ -438,6 +439,59 @@ defmodule TejenteWeb.NetworkImportTest do
 
     @impl true
     def embed(_scope, _texts, _input), do: {:error, :unavailable}
+  end
+
+  test "NI7 a work an agent took for its role is open again, with nobody on it",
+       %{instance: instance, port: port} do
+    # an area an agent sees
+    open = %{"level" => "open", "defaultVisibility" => "public"}
+    areas = [%{"id" => "projects", "owner" => "role:partner", "policy" => open}]
+    network = create_network(unique("agent-role"), areas)
+    admin = AuthHelpers.create_user()
+    add_member(network, admin, "boss", ["role:partner"], true)
+    token = member(network, "bot", :agent, ["role:partner"], nil, true)
+    d = Composition.scheduled_deps(network)
+
+    # the work of a phase of a role is born for it, with nobody on it
+    phase = %{
+      name: "check",
+      responsible: %{role: "role:partner"},
+      closes: "c",
+      work_title: "Check {case}"
+    }
+
+    {:ok, created} =
+      Propose.run(d, "boss", %{
+        request_id: unique("flow"),
+        area: "projects",
+        name: "Roof",
+        phases: [phase]
+      })
+
+    approve = %{request_id: unique("ok"), ids: [created.version_id], action: :approve}
+    {:ok, _} = Decide.run(d, "boss", approve)
+    case_of = %{request_id: unique("case"), area: "projects", name: "Acme"}
+    {:ok, %{work_id: work_id}} = Start.run(d, "boss", case_of)
+    d = Composition.scheduled_deps(network)
+
+    %{error?: false} =
+      call(port, token, network, "work", %{
+        "action" => "update",
+        "requestId" => unique("take"),
+        "id" => work_id,
+        "state" => "in_progress"
+      })
+
+    held = d.work.get(d.scope, work_id)
+    assert [%{id: "bot", via_role: true}] = held.assignees
+
+    bytes = package_of(network, admin)
+    copy = unique("released")
+    assert import!(instance.actor, bytes, %{network_id: copy}).state == :done
+
+    d = Composition.scheduled_deps(copy)
+    work = d.work.get(d.scope, work_id)
+    assert {work.assignees, work.claim, work.state, work.role} == {[], nil, :open, "role:partner"}
   end
 
   test "NI7 a pending import of documents fails and a work held by an agent is released",

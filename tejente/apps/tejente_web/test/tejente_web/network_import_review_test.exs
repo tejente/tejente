@@ -409,4 +409,67 @@ defmodule TejenteWeb.NetworkImportReviewTest do
     assert answer == open.(unique("nowhere"))
     assert {_, false} = answer
   end
+
+  # -- memory --------------------------------------------------------------------------------
+
+  @rows 200_000
+
+  # the most the machine held above where it started while `fun` ran
+  defp peak(fun) do
+    Enum.each(Process.list(), &:erlang.garbage_collect/1)
+    test = self()
+    start = :erlang.memory(:total)
+
+    sampler =
+      spawn_link(fn ->
+        Stream.repeatedly(fn -> :erlang.memory(:total) end)
+        |> Enum.reduce_while(start, fn sample, most ->
+          receive do
+            :stop -> {:halt, send(test, {:peak, max(sample, most) - start})}
+          after
+            20 -> {:cont, max(sample, most)}
+          end
+        end)
+      end)
+
+    fun.()
+    send(sampler, :stop)
+
+    receive do
+      {:peak, bytes} -> bytes
+    end
+  end
+
+  @tag timeout: 120_000
+  test "NI14 the check of a package of 200000 rows keeps its memory bounded",
+       %{instance: instance, source: source, copy: copy} do
+    many = fn
+      "knowledge.events", [line | _] = lines ->
+        added =
+          Stream.map(1..@rows, fn n ->
+            %{line | "id" => "event_many_#{n}"}
+          end)
+
+        Stream.concat(lines, added)
+
+      _, lines ->
+        lines
+    end
+
+    job = queued(instance.actor, tampered(source.package, many), copy)
+    test = self()
+
+    # stopped once everything is checked: what is written after is read in batches of 200 lines
+    checked =
+      at("checked", fn ->
+        send(test, :checked)
+        NetworkImports.cancel(instance.actor, job.id)
+      end)
+
+    bytes = peak(fn -> run(step: checked) end)
+    assert_received :checked
+    IO.puts("peak of the check of #{@rows} rows: #{div(bytes, 1024)} KiB")
+    assert bytes < 64 * 1_048_576
+    assert left(copy) == []
+  end
 end

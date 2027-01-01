@@ -31,10 +31,12 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
   @impl true
   def check(network, collection, lines) do
     table = table!(collection)
+    # asked of the database once, not for each row
+    required = Enum.filter(required_columns(table.name), &(&1 in table.columns))
 
     with :ok <- each(lines, &Lines.check(table, &1, network)),
          :ok <- each(lines, &documents(table, &1)),
-         :ok <- each(lines, &required(table, &1)),
+         :ok <- each(lines, &required(table, &1, required)),
          :ok <- each(lines, &Columns.check(table.name, &1)),
          :ok <- each(lines, &own_rules(table.name, &1)),
          do: types(table, lines)
@@ -58,8 +60,8 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
     end)
   end
 
-  defp required(table, line) do
-    case Enum.find(required_columns(table.name), &(&1 in table.columns and is_nil(line[&1]))) do
+  defp required(table, line, columns) do
+    case Enum.find(columns, &is_nil(line[&1])) do
       nil -> :ok
       column -> {:error, "a row of #{table.name} has no #{column}"}
     end
