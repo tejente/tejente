@@ -71,15 +71,22 @@ Tests first in each step, named after their R-id.
 
 ## Criterios de aceptación
 
+Evidence unless said otherwise: `tejente/apps/tejente_web/test/tejente_web/network_export_test.exs`, run on Postgres and the disk vault with
+`mix test` (36 passed, 3 excluded: the S3 ones).
+
 - [ ] In a rich network the counts of the manifest are those of the tables, and every document is there with its hash — integration test on disk and on S3.
-- [ ] Secrets seeded in every place the classification leaves out (API key, AI key, mail password, one-time secret, signing secret and PIN of an external system, form link, secret of an MCP webhook) are not in the bytes of any entry — test that unpacks and searches.
-- [ ] Follows, subscriptions, external systems with their address, and `notifies` of the workflow versions are in the package — test.
-- [ ] A claim and a shared document that the admin cannot see are in the package — test.
-- [ ] A member, an API key of the admin, the admin of another network and the instance account are refused — one test each.
-- [ ] Writes during the export leave no reference to an object that is not in the package — concurrent test.
+  - Disk: met. "NX3 the manifest counts what the tables hold", "NX6 every document is there with its hash…".
+  - **S3: not run** (no S3 on this machine). Written in `network_export_s3_test.exs`, tagged `:s3`.
+- [x] Secrets seeded in every place the classification leaves out are not in the bytes of any entry — "NX4 no secret of any place left out is in the bytes of any entry": unzips and searches plain, base64 and hex. API keys are the real ones of the world and their sha256; the others are rows written straight into their tables.
+- [x] Follows, subscriptions, external systems with their address, and `notifies` — "NX3 follows, subscriptions, systems with their address and notifies travel".
+- [x] A claim and a shared document that the admin cannot see — "NX3 a claim and a document the administrator cannot see travel".
+- [x] Refused: member, API key of the admin, admin of another network, instance account — one "NX2 …" test each, plus nobody signed in and an admin who stopped being one.
+- [x] Writes during the export leave no dangling reference — "NX5 what is written while the rows are read is in none of them…" (fails with `READ COMMITTED`: 2 documents instead of 1; passes with `REPEATABLE READ`) and "NX5 writes that race the export…".
 - [ ] After seven days, and after deleting the network, there is no file nor row of it — test with the clock, disk and S3.
-- [ ] A server that dies half way: another finishes and one file is left — test.
-- [ ] The file kept on the server does not open as a zip nor contain a known text — test.
+  - Disk: met. "NX9 after seven days…", "NX9 NX14 a deleted network…".
+  - **S3: not run.** Written in `network_export_s3_test.exs`.
+- [x] A server that dies half way: another finishes and one file is left — "NX8 a server that dies half way…".
+- [x] The file kept on the server does not open as a zip nor contain a known text — "NX10 what the server keeps opens as no zip…".
 
 ## Verificación
 
@@ -97,6 +104,32 @@ scripts/verify.sh
 - A complete copy of the company leaves through one button: the permission and the download address are what the reviewer looks at first.
 - A long snapshot holds back the vacuum: measure it and set a limit.
 - Migrations, schema or public API changes: yes, a new table; rolled back by not using it.
+
+## Decisions taken while executing
+
+- Requirement ids NX1-NX14 (EX was taken), NP14 and NP15 for the format; ADR-157.
+- An own background process (`ExportWorker`), not the scheduler: its ticks have 120 s and skip suspended networks.
+- Snapshot: `REPEATABLE READ, READ ONLY`, ten minutes at most (configurable). Measured on this machine, rows
+  alone: 10,000 claims and 50,000 events 0.8 s; 100,000 claims and 500,000 events 7.9 s (repeated rows, few other
+  tables).
+- `networks` is read before and after the snapshot; structural tables must match, up to three reads.
+- A file gone that nothing holds (an older state of a claim) is listed as missing with reason `not_kept`; one
+  only a retired document had, `retired`; anything still held fails the export.
+- `knowledge.files` is a collection that is not a table: name, media type, area, visibility and retention of every
+  file, since for a custody-only one they are only in the vault. SPRINT-181 takes it from
+  `PackageRows.collections/0`.
+- The stored object is 32 random bytes and then the zip, so that depositing the downloaded zip never makes the
+  same vault object, which removing the export would destroy.
+- The manifest of any package may now say 100,000 values, so that the missing list of a small one fits (NP13).
+- Download by a browser session route, no token. A download is logged when it starts.
+- Admin log through a new contract event, `knowledge.network_export.acted.v1`.
+- The use cases are tested on Postgres through the web composition; the store has a contract run in memory and on
+  Postgres. Its `pending` and the `PackageRows` port are exempt from the contract suite (only the database can
+  answer them), which changed the guard list in `contract_coverage_test.exs`.
+- Not every test was seen failing first. The shared tests (NP14, NP15) were red before the code. The web
+  integration tests were written after the `knowledge` modules and before the delivery edge was complete; their
+  first runs failed mostly on setup. The store contract was written after the store.
+- After three attempts a preparation fails as `interrupted`.
 
 ## Registro de ejecución
 
