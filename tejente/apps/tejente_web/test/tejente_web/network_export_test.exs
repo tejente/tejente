@@ -14,6 +14,7 @@ defmodule TejenteWeb.NetworkExportTest do
   alias Tejente.Knowledge.Infrastructure.ExportWorker
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Shared.Infrastructure.{NetworkStatusSubscriber, Repo}
+  alias Tejente.Networks.Memberships.Application.RemoveMember
   alias Tejente.Networks.Networks.Application.{DeleteNetwork, ReadPackageRows, SuspendNetwork}
   alias Tejente.NetworksContracts.NetworkDeleted
   alias Tejente.Shared.Actor
@@ -943,8 +944,9 @@ defmodule TejenteWeb.NetworkExportTest do
 
   test "NX5 a read of the rows longer than its limit fails and says so" do
     %{network: network, admin: admin} = own_network()
+    %{id: id} = ask!(network, admin.actor)
     previous = Application.get_env(:tejente_knowledge, EctoPackageRows)
-    Application.put_env(:tejente_knowledge, EctoPackageRows, max_seconds: -1)
+    Application.put_env(:tejente_knowledge, EctoPackageRows, max_seconds: 1)
 
     on_exit(fn ->
       if previous,
@@ -952,7 +954,33 @@ defmodule TejenteWeb.NetworkExportTest do
         else: Application.delete_env(:tejente_knowledge, EctoPackageRows)
     end)
 
-    assert %{state: :failed, failure: "too_slow"} = prepare!(network, admin.actor)
+    test = self()
+
+    # another session holds a table for longer than the read may last
+    holder =
+      Task.async(fn ->
+        Repo.transaction(
+          fn ->
+            Repo.query!("LOCK TABLE knowledge.claims IN ACCESS EXCLUSIVE MODE")
+            send(test, :locked)
+
+            receive do
+              :release -> :ok
+            end
+          end,
+          timeout: 60_000
+        )
+      end)
+
+    assert_receive :locked, 5_000
+    started = System.monotonic_time(:millisecond)
+    :ok = Prepare.run(deps(network), id)
+    assert System.monotonic_time(:millisecond) - started < 20_000
+    send(holder.pid, :release)
+    Task.await(holder)
+
+    assert {:ok, [%{state: :failed, failure: "too_slow"}]} =
+             Status.run(deps(network), admin.actor)
   end
 
   test "NX5 networks changing under the read is read again, and after three times it fails" do
@@ -1110,6 +1138,198 @@ defmodule TejenteWeb.NetworkExportTest do
 
     assert count("knowledge.network_exports", network) == 0
     assert length(vault_files(vault, network)) == before
+  end
+
+  # -- what is told, and what is refused -------------------------------------------------------
+
+  defp downloads_logged(network) do
+    [[n]] =
+      Repo.query!(
+        "SELECT count(*) FROM knowledge.domain_events WHERE name = $1 " <>
+          "AND payload->>'action' = 'downloaded' AND payload->>'network_id' = $2",
+        [Tejente.KnowledgeContracts.NetworkExportActed.name(), network]
+      ).rows
+
+    n
+  end
+
+  defp tuned(overrides) do
+    previous = Application.get_env(:tejente_knowledge, :overrides)
+    Application.put_env(:tejente_knowledge, :overrides, overrides)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_knowledge, :overrides, previous),
+        else: Application.delete_env(:tejente_knowledge, :overrides)
+    end)
+  end
+
+  test "NX13 a HEAD is not a download: nothing is sent and nothing logged" do
+    %{network: network, admin: admin} = own_network()
+    export = prepare!(network, admin.actor)
+    conn = head(conn_of(admin), "/n/#{network}/exports/#{export.id}/download")
+
+    assert conn.status == 200
+    assert conn.resp_body == ""
+    assert downloads_logged(network) == 0
+    assert download(admin, network, export.id).status == 200
+    assert downloads_logged(network) == 1
+  end
+
+  test "NX13 a download refused for want of a turn, or that cannot be opened, is not logged",
+       %{vault: vault} do
+    %{network: network, admin: admin} = own_network()
+    before = vault_files(vault, network)
+    export = prepare!(network, admin.actor)
+    tuned(%{custody_chunk_bytes: 10, custody_concurrent_transfers: 0})
+
+    assert download(admin, network, export.id).status == 503
+    assert downloads_logged(network) == 0
+
+    tuned(%{})
+    [file] = vault_files(vault, network) -- before
+    File.write!(file, "broken")
+    assert download(admin, network, export.id).status == 409
+    assert downloads_logged(network) == 0
+  end
+
+  test "NX10 a new export does not cut a download of the old one that is running" do
+    %{network: network} = own_network()
+    d = deps(network)
+    content = :crypto.strong_rand_bytes(3_000_000)
+    ref = "vault_" <> sha(content)
+
+    meta = %{
+      name: "network-export.zip",
+      media_type: "application/zip",
+      area: "_export",
+      visibility: "_admin",
+      retain_until: nil
+    }
+
+    {:ok, _} = d.vault.put_stream(d.scope, [content], meta, "sha256:" <> sha(content))
+    %{stream: stream} = d.vault.open(d.scope, ref)
+
+    {:suspended, first, rest} =
+      Enumerable.reduce(stream, {:cont, nil}, fn piece, _ -> {:suspend, piece} end)
+
+    :ok = d.vault.shred(d.scope, ref)
+    assert IO.iodata_length(first) < byte_size(content)
+    assert sha(IO.iodata_to_binary([first | drain(rest)])) == sha(content)
+  end
+
+  defp drain(rest) do
+    case rest.({:cont, nil}) do
+      {:suspended, piece, rest} -> [piece | drain(rest)]
+      _ -> []
+    end
+  end
+
+  test "NX1 with the background jobs off, asking is refused with the reason" do
+    %{network: network, admin: admin} = own_network()
+    previous = Application.get_env(:tejente_web, Composition, [])
+    on_exit(fn -> Application.put_env(:tejente_web, Composition, previous) end)
+    # what a node with `TEJENTE_JOBS_INTERVAL=0` composes
+    Application.put_env(:tejente_web, Composition, Keyword.delete(previous, :exports_off))
+
+    assert {:error, %DomainError{code: :exports_off, message: message}} =
+             Request.run(deps(network), admin.actor)
+
+    assert message =~ "TEJENTE_JOBS_INTERVAL"
+    assert count("knowledge.network_exports", network) == 0
+  end
+
+  test "NX11 what stops the mail to the other administrators is logged" do
+    %{network: network} = own_network()
+    capture_mail(network)
+    flush_mail()
+    stranger = AuthHelpers.create_user()
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        :ok = ExportNotifier.deliver(network, stranger.actor, "nobody")
+      end)
+
+    assert log =~ "export notice not sent"
+    assert log =~ network
+    refute log =~ "@"
+    assert flush_mail() == []
+  end
+
+  # -- the background process ------------------------------------------------------------------
+
+  defp only_exports_of(networks) do
+    Repo.query!("DELETE FROM knowledge.network_exports WHERE NOT (network_id = ANY($1))", [
+      networks
+    ])
+  end
+
+  test "NX8 an export whose network cannot be composed does not stop those of the others" do
+    %{network: broken, admin: first} = own_network()
+    %{network: network, admin: admin} = own_network()
+    ask!(broken, first.actor)
+    %{id: id} = ask!(network, admin.actor)
+    only_exports_of([broken, network])
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        :ok =
+          ExportWorker.round(
+            fn
+              ^broken -> raise "no configuration"
+              other -> deps(other)
+            end,
+            EctoExportStore
+          )
+      end)
+
+    assert log =~ broken
+    assert {:ok, [%{id: ^id, state: :ready}]} = Status.run(deps(network), admin.actor)
+  end
+
+  test "NX9 a round of the process leaves no row and no file of what expired or was removed",
+       %{vault: vault} do
+    %{network: expired, admin: first} = own_network()
+    %{network: removed, admin: second} = own_network()
+    before = {vault_files(vault, expired), vault_files(vault, removed)}
+    prepare!(expired, first.actor)
+    gone = prepare!(removed, second.actor)
+    only_exports_of([expired, removed])
+
+    Repo.query!(
+      "UPDATE knowledge.network_exports SET expires_at = now() - interval '1 second' " <>
+        "WHERE network_id = $1",
+      [expired]
+    )
+
+    # as a server that stopped right after marking it would leave it
+    d = deps(removed)
+    true = d.exports.remove(d.scope, gone.id, nil)
+
+    :ok = ExportWorker.round(&deps/1, EctoExportStore)
+
+    assert count("knowledge.network_exports", expired) == 0
+    assert count("knowledge.network_exports", removed) == 0
+    assert {vault_files(vault, expired), vault_files(vault, removed)} == before
+  end
+
+  test "NX5 a member removed during the export is still named among the reserved actors" do
+    %{network: network, admin: admin} = own_network()
+    %{id: id} = ask!(network, admin.actor)
+
+    Process.put(:write_during, fn ->
+      :ok =
+        RemoveMember.run(%{actor: admin.actor, network: network, actor_id: "writer"})
+    end)
+
+    :ok = Prepare.run(%{deps(network) | package_rows: __MODULE__.WritingRows}, id)
+    assert {:ok, [%{state: :ready}]} = Status.run(deps(network), admin.actor)
+    package = opened!(saved!(admin, network, id))
+
+    # the rows of `knowledge` name them, the members do not, the reserved actors do
+    assert inspect(lines(package, "knowledge.documents"), limit: :infinity) =~ ~s("writer")
+    refute "writer" in Enum.map(lines(package, "networks.memberships"), & &1["actor_id"])
+    assert "writer" in Enum.map(lines(package, "networks.reserved_actors"), & &1["actor_id"])
   end
 
   defp wait_until(fun, tries \\ 300) do

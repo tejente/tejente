@@ -38,14 +38,25 @@ defmodule TejenteWeb.ExportNotifier do
 
       for email <- Map.values(Directory.emails(others)),
           do: send_to(network, email, name, who)
+    else
+      # no mail for this network is the normal case; anything else is said, with no address
+      false -> :ok
+      error -> Logger.warning("export notice not sent for network #{network}: #{kind(error)}")
     end
 
     :ok
   rescue
     # an exception may quote the message: only its kind is said
     exception ->
-      Logger.warning("export notice not sent: #{inspect(exception.__struct__)}")
+      Logger.warning(
+        "export notice not sent for network #{network}: #{inspect(exception.__struct__)}"
+      )
   end
+
+  defp kind({:error, %{code: code}}), do: "#{code}"
+  defp kind({:error, reason}) when is_atom(reason), do: "#{reason}"
+  defp kind({:error, reason}) when is_tuple(reason), do: "#{elem(reason, 0)}"
+  defp kind(_), do: "members or settings not read"
 
   defp send_to(network, email, name, who) do
     message =

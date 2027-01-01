@@ -8,6 +8,7 @@ defmodule TejenteWeb.Composition do
   """
   alias Tejente.Knowledge.AccessRequests.Application.ActiveGrants
   alias Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender
+  alias Tejente.Knowledge.Infrastructure.ExportWorker
   alias Tejente.Knowledge.Infrastructure.Stores
   alias Tejente.Knowledge.Secrets.Infrastructure.VaultKeyCipher
   alias Tejente.Knowledge.Shared.Application.{Deps, Permissions}
@@ -146,7 +147,8 @@ defmodule TejenteWeb.Composition do
     config = limit(config, Keyword.get(opts, :acting))
 
     adapters =
-      @defaults
+      [exports_off: exports_off?()]
+      |> Keyword.merge(@defaults)
       |> Keyword.merge(Application.get_env(:tejente_web, __MODULE__, []))
       |> Keyword.merge(overrides)
       # not a part of the deps of a network: only `probes/0` reads it
@@ -175,6 +177,12 @@ defmodule TejenteWeb.Composition do
       )
       |> Map.merge(Map.new(adapters))
     )
+  end
+
+  # the background jobs of this node are off (`TEJENTE_JOBS_INTERVAL=0`)
+  defp exports_off? do
+    config = Application.get_env(:tejente_knowledge, ExportWorker, [])
+    (config[:interval] || 0) <= 0
   end
 
   # The capabilities that change what an area holds: a key with none of them reads, and no more.

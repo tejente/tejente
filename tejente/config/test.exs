@@ -108,3 +108,6 @@ config :tejente_networks, Tejente.Networks.Memberships.Infrastructure.ExpiryTick
 
 config :tejente_networks, Tejente.Networks.Networks.Infrastructure.NetworkExpiryTicker,
   interval: 0
+
+# ADR-157: tests run the rounds of the exports themselves, so asking is not refused for the jobs being off
+config :tejente_web, TejenteWeb.Composition, exports_off: false

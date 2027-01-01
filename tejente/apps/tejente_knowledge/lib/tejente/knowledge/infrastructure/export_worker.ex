@@ -21,15 +21,14 @@ defmodule Tejente.Knowledge.Infrastructure.ExportWorker do
   def start_link(config), do: GenServer.start_link(__MODULE__, config, name: __MODULE__)
 
   @doc """
-  One round: sweeps every network with something over and prepares the first export waiting, in the calling
-  process. `deps` builds the `Deps` of a network and `store` is where the exports are.
+  One round: sweeps every network with something over and prepares the first export waiting that can be worked
+  on, in the calling process. `deps` builds the `Deps` of a network and `store` is where the exports are.
   """
   @spec round((String.t() -> term()), module(), keyword()) :: :ok
   def round(deps, store, opts \\ []) do
     %{prepare: prepare} = sweep(deps, store)
 
-    with [{network, id} | _] <- prepare, do: prepare(deps, network, id, opts)
-    :ok
+    prepare_first(deps, prepare, opts)
   end
 
   defp sweep(deps, store) do
@@ -43,8 +42,15 @@ defmodule Tejente.Knowledge.Infrastructure.ExportWorker do
     pending
   end
 
-  defp prepare(deps, network, id, opts),
-    do: safely(network, fn -> Prepare.run(deps.(network), id, opts) end)
+  # the oldest one that can be worked on: one whose network cannot be composed, or that another server has,
+  # does not keep the others waiting
+  defp prepare_first(deps, pending, opts) do
+    Enum.find(pending, fn {network, id} ->
+      safely(network, fn -> Prepare.run(deps.(network), id, opts) end) == :ok
+    end)
+
+    :ok
+  end
 
   # what fails in one network does not stop the others; an export is taken again once its lease ends
   defp safely(network, fun) do
@@ -93,12 +99,12 @@ defmodule Tejente.Knowledge.Infrastructure.ExportWorker do
 
   defp run(state) do
     case {sweep(state.deps, state.store), state.running} do
-      {%{prepare: [{network, id} | _]}, nil} ->
+      {%{prepare: [_ | _] = pending}, nil} ->
         deps = state.deps
 
         task =
           Task.Supervisor.async_nolink(state.tasks, fn ->
-            prepare(deps, network, id, turn: &Gate.run/1)
+            prepare_first(deps, pending, turn: &Gate.run/1)
           end)
 
         %{state | running: task.ref}

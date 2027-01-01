@@ -186,6 +186,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :package_rows,
     :network_source,
     :export_notifier,
+    # true when nothing here prepares an export (ADR-157)
+    :exports_off,
     :trays,
     # set only on deps a round of the scheduler shared (PF13): loads them again
     :current,

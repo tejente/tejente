@@ -59,6 +59,8 @@ defmodule TejenteWeb.Endpoint do
   plug :parse_body
 
   plug Plug.MethodOverride
+  # what `Plug.Head` turns into a GET: a download must know it sends nothing
+  plug :mark_head
   plug Plug.Head
   plug Plug.Session, @session_options
   plug TejenteWeb.Router
@@ -68,6 +70,11 @@ defmodule TejenteWeb.Endpoint do
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
   ]
+  defp mark_head(%Plug.Conn{method: "HEAD"} = conn, _opts),
+    do: Plug.Conn.put_private(conn, :head_request, true)
+
+  defp mark_head(conn, _opts), do: conn
+
   @web Plug.Parsers.init(@parsers)
   # A 10 MB file in base64 is about 14 MB: only the MCP endpoint takes that much.
   @mcp_length 15_000_000

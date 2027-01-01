@@ -1,8 +1,9 @@
 defmodule Tejente.Knowledge.Exports.Application.Download do
   @moduledoc """
-  Opens a ready export to be downloaded (EX2, EX10): `%{name, size, stream}`. Who asks is looked at each time,
-  each download is told to the admin log, and the content is opened a block at a time as it is taken, from
-  whichever server is asked.
+  Opens a ready export to be downloaded (EX2, EX10): `%{name, size, stream, granted}`. Who asks is looked at
+  each time, and the content is opened a block at a time as it is taken, from whichever server is asked.
+  `granted` tells the download to the admin log: the delivery edge calls it once it is going to send the file,
+  not when it refuses for want of a turn or answers only headers.
   """
   alias Tejente.Knowledge.Exports.Application.{Access, Sealed}
   alias Tejente.Knowledge.Exports.Domain.Export
@@ -21,13 +22,14 @@ defmodule Tejente.Knowledge.Exports.Application.Download do
       do: Context.fail!(:not_found, "There is no export of this network to download")
 
     stored = kept!(d, export.ref)
-    :ok = d.exports.record(d.scope, %{export_id: id, action: :downloaded, by: by, at: now})
+    event = %{export_id: id, action: :downloaded, by: by, at: now}
 
     %{
       name:
         "#{d.scope.network_id}-export-#{Date.to_iso8601(DateTime.to_date(export.ready_at))}.zip",
       size: export.size,
-      stream: Sealed.unsalted(stored.stream)
+      stream: Sealed.unsalted(stored.stream),
+      granted: fn -> :ok = d.exports.record(d.scope, event) end
     }
   end
 

@@ -110,10 +110,16 @@ defmodule TejenteWeb.CustodyPlug do
   Streams `%{name, size, stream}` as a download, with the headers and the care of any stored file: a large one
   takes a place of `TransferGate` (CU22).
   """
-  def send_download(conn, scope, %{name: name, size: size, stream: stream}) do
-    if size > CustodyLimits.chunk_bytes(),
-      do: gated(conn, fn -> send_stream(conn, scope, name, stream) end),
-      else: send_stream(conn, scope, name, stream)
+  def send_download(conn, scope, %{name: name, size: size, stream: stream} = file) do
+    granted = Map.get(file, :granted, fn -> :ok end)
+    send = fn -> send_stream(conn, scope, name, stream, granted) end
+
+    cond do
+      # a HEAD takes nothing: no content is read for it and nothing is a download
+      conn.private[:head_request] -> conn |> download_headers(name) |> send_resp(200, "")
+      size > CustodyLimits.chunk_bytes() -> gated(conn, send)
+      true -> send.()
+    end
   end
 
   @doc "Sends bytes as a download."
@@ -136,9 +142,10 @@ defmodule TejenteWeb.CustodyPlug do
 
   # The first block is opened before the headers go, so a file that cannot be opened is an error and not half a
   # file; a failure after that cuts the response.
-  defp send_stream(conn, scope, name, stream) do
+  defp send_stream(conn, scope, name, stream, granted \\ fn -> :ok end) do
     case first(scope, stream) do
       {:ok, first, rest} ->
+        :ok = granted.()
         conn = conn |> download_headers(name) |> send_chunked(200)
 
         case chunk(conn, first) do
