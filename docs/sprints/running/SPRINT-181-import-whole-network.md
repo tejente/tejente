@@ -80,12 +80,12 @@ Tests first in each step, named after their R-id.
 
 ## Criterios de aceptación
 
-- [ ] Exporting, importing and exporting again gives the same collections, ids and hashes, except the members' access and what the ADR lists — test, disk to S3 and S3 to disk.
-  - Disk to disk met (`network_import_test.exs` "NI5 every row and content"), disk to S3 and S3 to disk written (`network_import_storage_test.exs`) but S3 not run.
+- [x] Exporting, importing and exporting again gives the same collections, ids and hashes, except the members' access and what the ADR lists — test, disk to S3 and S3 to disk.
+  - `network_import_storage_test.exs` compares every collection of both packages (`ImportHelpers.differences`) for disk to disk, disk to S3, S3 to disk and S3 to S3, on a local S3 server; `network_import_test.exs` "NI5 every row and content" for disk.
 - [x] Two networks with the same ids in one instance do not see each other — test.
   - `network_import_doors_test.exs` "NI6 two networks with the same ids do not see each other, and files are sealed apart".
 - [x] While it imports, web, MCP, search, schedulers and invitations behave as if it did not exist — one test each.
-  - `network_import_doors_test.exs`, describe "while it imports": web, MCP, API key, knowledge (search and schedulers), invitations and listing, events and mail, previous release. Public form links: their rows do not travel, no test of their own.
+  - `network_import_doors_test.exs`, describe "while it imports": web, MCP, API key, knowledge (search and schedulers), invitations and listing, events and mail, previous release. Public form links: `network_import_review_test.exs` "NI2 an open link of a form answers as for no link while it imports".
 - [x] A failure injected after each step, and a server that dies, leave no row, file nor id taken — tests.
   - `network_import_doors_test.exs` "NI8 a failure after any step leaves nothing and the id is free", "NI8 a server that dies ...", "NI9 a server that comes back after losing its lease ...".
 - [x] A package whose rows name another network, an unknown column or a missing reference is refused before writing — tests.
@@ -131,6 +131,10 @@ scripts/verify.sh
 - A request asked again with the same id is the same import.
 - One query more in the configuration of a network (who waits) and one in search and `whoami` (indexing); the numbers of `query_counts_test.exs` were updated.
 - What a package does not restore and the residual risks are in ADR-158.
+- After the first review: a cancel accepted at any step ends the import; the opening counts rows and files against the manifest and a network deleted by somebody else is never opened again; a suspension while indexing holds; indexing is given up after five attempts, with the network left active.
+- A suspended network arrives active, as this sprint says: only the instance account imports. Left as it is; the user is told.
+- The rows of `networks` of a package are limited to 200 000 and 128 MiB, as they are held in memory. The export has no such limit (ADR-158).
+- The check asked the database for the required columns once for each row; now once for each batch (200 000 rows: from about 126 s to about 7 s).
 
 ## Verification run
 
@@ -138,6 +142,7 @@ scripts/verify.sh
 - Web in two partitions: 1235 of 1237 and 1611 of 1612 passed; PF7 fixed afterwards, MC4 and MC1 fail on the base. Import tests after the last change: 35 passed, 3 excluded (S3).
 - `mix format --check-formatted`, `mix compile --force --warnings-as-errors`, `mix credo --strict`, `scripts/verify_boundaries.sh`, `mix ddd.check_migrations`: clean. Both new migrations rolled back and applied again.
 - Not run: S3 tests, `scripts/verify.sh`, the import by hand on a second instance.
+- After the first review, with S3 on (`localhost:8333`): shared 89, event_bus 38 (2 excluded), knowledge 4140 of 4142 (PF42 and PF44 fail on the base), networks 337, accounts 250; web in two partitions 1196 of 1197 and 1691 of 1692 (MC4 and MC1 fail on the base). Format, compile with warnings as errors, credo --strict, boundaries and check_migrations clean.
 - S3 cases, with a server: `cd tejente && docker compose up -d s3 && MIX_ENV=test mix test apps/tejente_web/test/tejente_web/network_import_storage_test.exs`
 
 ## Registro de ejecución
