@@ -7,7 +7,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.RunTest do
   The call is made with no transaction open; after it, the administrator, the address, the secret and the state
   are looked at again.
   """
-  alias Tejente.Knowledge.ExternalSystems.Application.Support
+  alias Tejente.Knowledge.ExternalSystems.Application.{Confirmed, Support}
   alias Tejente.Knowledge.ExternalSystems.Domain.{ExternalSystem, Message}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
@@ -33,7 +33,13 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.RunTest do
 
       admin = Support.admin!(d, actor)
       :ok = Context.writable!(d)
-      Support.transaction(d, &close(d, &1, admin, cmd[:id], tested, outcome))
+
+      {answer, was_waiting?} =
+        Support.transaction(d, &close(d, &1, admin, cmd[:id], tested, outcome))
+
+      # what an imported network had open for it is told now, and not before (ADR-158)
+      if was_waiting?, do: :ok = Confirmed.tell_open(d, cmd[:id])
+      answer
     end)
   end
 
@@ -70,11 +76,12 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.RunTest do
 
     if ExternalSystem.still_tested?(system, tested) do
       system = %{system | last_test: Map.put(outcome, :at, Context.now(d))}
-      system = settle(d, tx, system, admin, outcome)
-      :ok = d.external_systems.update(tx, system)
-      %{system: ExternalSystem.redact(system), outcome: outcome}
+      settled = settle(d, tx, system, admin, outcome)
+      :ok = d.external_systems.update(tx, settled)
+      confirmed? = system.waits_confirmation and not settled.waits_confirmation
+      {%{system: ExternalSystem.redact(settled), outcome: outcome}, confirmed?}
     else
-      %{system: ExternalSystem.redact(system), outcome: %{result: :changed, status: nil}}
+      {%{system: ExternalSystem.redact(system), outcome: %{result: :changed, status: nil}}, false}
     end
   end
 

@@ -256,7 +256,11 @@ defmodule TejenteWeb.NetworkImports do
   rescue
     error ->
       # the kind only: a message may carry content of the network
-      Logger.error("network import #{job.id} failed: #{inspect(error.__struct__)}" <> Exception.format(:error, error, __STACKTRACE__))
+      Logger.error(
+        "network import #{job.id} failed: #{inspect(error.__struct__)}" <>
+          Exception.format(:error, error, __STACKTRACE__)
+      )
+
       fail(job, "error", inspect(error.__struct__))
   end
 

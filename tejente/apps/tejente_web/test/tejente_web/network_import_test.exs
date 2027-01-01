@@ -6,16 +6,24 @@ defmodule TejenteWeb.NetworkImportTest do
 
   import Phoenix.ConnTest
   import TejenteWeb.Test.McpHelpers
+  import TejenteWeb.Test.NetworkMailHelpers
 
   alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
+  alias Tejente.Knowledge.Cases.Application.{Get, Start}
+  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows
+  alias Tejente.Knowledge.ExternalSystems.Application.{ConfirmPin, Deliver, RequestPin}
+  alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
+  alias Tejente.Knowledge.Follows.Application.{SendMails, Subscribe}
+  alias Tejente.Knowledge.Work.Application.Close
+  alias Tejente.Knowledge.Workflows.Application.Propose
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Networks.Memberships.Application.AcceptInvitation
   alias Tejente.Networks.Networks.Application.ReadPackageRows
   alias Tejente.Networks.Networks.Domain.NetworkImport
   alias Tejente.Shared.NetworkPackage.Reader
   alias TejenteWeb.{Composition, Directory, NetworkImports}
-  alias TejenteWeb.Test.{AuthHelpers, NoLeakWorld}
+  alias TejenteWeb.Test.{AuthHelpers, NoLeakWorld, RecordingSender}
 
   @endpoint TejenteWeb.Endpoint
 
@@ -212,6 +220,167 @@ defmodule TejenteWeb.NetworkImportTest do
       conn = init_test_session(build_conn(), %{"user_token" => instance.token})
       assert get(conn, "/n/#{copy}").status in [302, 403, 404]
     end
+  end
+
+  # -- external systems and follows -------------------------------------------------------
+
+  defp req, do: unique("r")
+
+  defp at_system_phase do
+    network =
+      create_network(unique("ext"), [
+        %{"id" => "projects", "owner" => "role:partner", "policy" => %{"level" => "open"}}
+      ])
+
+    marta = AuthHelpers.create_user()
+    add_member(network, marta, "marta", ["role:partner"], true)
+    add_member(network, AuthHelpers.create_user(), "pedro", ["role:partner"])
+    d = Composition.scheduled_deps(network)
+
+    system = %ExternalSystem{
+      id: "extsys_a",
+      name: "Builder",
+      created_by: "marta",
+      created_at: DateTime.utc_now(),
+      confirmed: %Endpoint{
+        url: "https://builder.example.com/hook",
+        secret: "whsec_" <> Base.encode64(String.duplicate("k", 32)),
+        areas: :all
+      }
+    }
+
+    :ok = d.uow.in_areas(d.scope, [], &d.external_systems.insert(&1, system))
+    phase = &%{name: &1, responsible: &2, closes: "c", work_title: "#{&1} {case}"}
+
+    {:ok, created} =
+      Propose.run(d, "marta", %{
+        request_id: req(),
+        area: "projects",
+        name: "Delivery",
+        phases: [
+          Map.put(phase.("plan", %{person: "marta"}), :next, "build"),
+          phase.("build", %{system: "extsys_a"})
+        ]
+      })
+
+    {:ok, _} =
+      Decide.run(d, "marta", %{request_id: req(), ids: [created.version_id], action: :approve})
+
+    for who <- ~w(marta pedro) do
+      {:ok, _} =
+        Subscribe.run(d, who, %{
+          request_id: req(),
+          area: "projects",
+          events: [%{event: "case.advanced", title: "#{who} saw it move"}]
+        })
+    end
+
+    {:ok, started} = Start.run(d, "marta", %{request_id: req(), area: "projects", name: "Acme"})
+    cmd = %{request_id: req(), id: started.work_id, outcome: :done, reason: "Planned."}
+    {:ok, %{case: %{next_work_id: work_id}}} = Close.run(d, "marta", cmd)
+
+    %{network: network, marta: marta, case_id: started.case_id, work_id: work_id}
+  end
+
+  describe "an imported workflow with an external system" do
+    setup do
+      RecordingSender.use_in_test()
+      source = at_system_phase()
+      package = package_of(source.network, source.marta)
+      instance = AuthHelpers.create_user(["instance_admin"])
+      copy = "ext-copy-#{System.unique_integer([:positive])}"
+
+      job =
+        import!(instance.actor, package, %{network_id: copy, email: source.marta.email})
+
+      assert {job.state, job.failure, job.detail} == {:done, nil, nil}
+      Map.merge(source, %{copy: copy, job: job})
+    end
+
+    test "NI13 nothing is sent before the PIN and the test, and then the open phase goes on",
+         %{copy: copy, marta: marta, case_id: case_id, work_id: work_id, job: job} do
+      assert job.administrator == "marta"
+      d = Composition.scheduled_deps(copy)
+      {:ok, _} = Deliver.run(d)
+      refute_receive {:external_message, _}, 100
+
+      {:ok, found} = Get.run(d, "marta", %{id: case_id})
+      assert %{system: %{waits_confirmation: true}} = List.last(found.steps)
+
+      # the administrator joins and confirms the system
+      "/invitations/" <> token = invitation_path(job)
+
+      assert {:ok, _} =
+               AcceptInvitation.run(%{token: token, user_id: marta.id, email: marta.email})
+
+      d = Composition.scheduled_deps(copy)
+      cmd = %{id: "extsys_a", ip: unique("ip"), mail?: true}
+      assert {:ok, %{delivery: %{pin: pin}}} = RequestPin.run(d, marta.actor, cmd)
+      refute_receive {:external_message, _}, 100
+
+      assert {:ok, %{outcome: %{result: :ok}}} =
+               ConfirmPin.run(d, marta.actor, %{id: "extsys_a", pin: pin})
+
+      assert_receive {:external_message, test}
+      assert %{"type" => "test"} = JSON.decode!(test.body)
+
+      {:ok, _} = Deliver.run(Composition.scheduled_deps(copy))
+      assert_receive {:external_message, notice}
+      assert notice.secret != "whsec_" <> Base.encode64(String.duplicate("k", 32))
+      assert %{"actions" => %{"work_id" => ^work_id}} = JSON.decode!(notice.body)
+      refute_receive {:external_message, _}, 100
+    end
+
+    test "NI12 the follow of who joined sends its mail with its title; who waits is sent nothing",
+         %{copy: copy, marta: marta, job: job} do
+      # before there is mail: with it the link is only in the mail
+      "/invitations/" <> token = invitation_path(job)
+      restore_mail()
+      instance_mail()
+
+      assert Repo.query!(
+               "SELECT recipient FROM knowledge.workflow_follows WHERE network_id = $1 ORDER BY 1",
+               [copy]
+             ).rows == [["marta"], ["pedro"]]
+
+      d = Composition.scheduled_deps(copy)
+      assert {:ok, %{sent: 0}} = SendMails.run(d)
+
+      accept = %{token: token, user_id: marta.id, email: marta.email}
+      assert {:ok, _} = AcceptInvitation.run(accept)
+
+      # of what happened before joining, nothing; then an event of now
+      d = Composition.scheduled_deps(copy)
+      assert {:ok, %{sent: 0}} = SendMails.run(d)
+      {:ok, started} = Start.run(d, "marta", %{request_id: req(), area: "projects", name: "Zeta"})
+      cmd = %{request_id: req(), id: started.work_id, outcome: :done, reason: "Planned."}
+      {:ok, _} = Close.run(d, "marta", cmd)
+
+      flush_mail()
+      assert {:ok, %{sent: 1}} = SendMails.run(Composition.scheduled_deps(copy))
+      assert_receive {:instance_mail, body}
+      assert body["to"] == [marta.email] or body["to"] == marta.email
+      assert body["subject"] =~ "marta saw it move"
+      refute_receive {:instance_mail, _}, 100
+
+      # the follow of who waits is still there (WF46 ends those of who left)
+      assert count("knowledge.workflow_follows", copy) == 2
+    end
+  end
+
+  defp flush_mail do
+    receive do
+      {:instance_mail, _} -> flush_mail()
+    after
+      0 -> :ok
+    end
+  end
+
+  # the link of the administrator, as the instance account gets it where no mail goes out
+  defp invitation_path(job) do
+    instance = AuthHelpers.create_user(["instance_admin"])
+    {:ok, %{link: link}} = NetworkImports.invite_administrator(instance.actor, job.id)
+    URI.parse(link).path
   end
 
   # -- who may ------------------------------------------------------------------------------

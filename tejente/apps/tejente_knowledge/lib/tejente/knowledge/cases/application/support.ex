@@ -51,7 +51,8 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   def responsible(%Deps{} = d, area, %{system: id}) do
     system = d.external_systems.get(d.scope, id)
 
-    if system && ExternalSystem.allows?(system, area),
+    # one that waits to be confirmed after an import is given the phase, and told when it is (ADR-158)
+    if system && (ExternalSystem.allows?(system, area) or ExternalSystem.awaits?(system, area)),
       do: {:ok, {:system, id}},
       else: {:error, "external system #{id} is not available in area #{area}"}
   end
@@ -266,7 +267,13 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   defp system_ref(d, id), do: system_named(id, d.external_systems.get(d.scope, id))
 
-  defp system_named(id, system), do: %{id: id, name: (system && system.name) || id}
+  defp system_named(id, system) do
+    named = %{id: id, name: (system && system.name) || id}
+
+    if system && system.waits_confirmation,
+      do: Map.put(named, :waits_confirmation, true),
+      else: named
+  end
 
   defp holder("role:" <> _ = role), do: %{role: role}
   defp holder(id), do: %{people: [id]}
