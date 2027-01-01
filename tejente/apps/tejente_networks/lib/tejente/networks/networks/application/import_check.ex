@@ -4,7 +4,6 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
   refused here too. No role gives anything outside the network, and no name may be taken for a process of
   Tejente or for the instance.
   """
-  alias Tejente.Networks.AdminLog.Domain.Entry
   alias Tejente.Networks.Memberships.Domain.Membership
   alias Tejente.Networks.Roles.Domain.{Matrix, Templates}
   alias Tejente.Networks.Settings.Domain.NetworkDefaults
@@ -22,9 +21,6 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
       {"roles", "area_level"} => Matrix.levels(),
       {"role_area_levels", "level"} => Matrix.levels(),
       {"area_visibility", "visibility"} => Matrix.visibilities(),
-      {"role_history", "action"} => ~w(created updated matrix_changed archived deleted),
-      {"role_assignment_history", "action"} => ~w(granted revoked expired),
-      {"admin_log", "event"} => Entry.events(),
       {"memberships", "kind"} => ["person", "agent"],
       {"settings", "default_ttl"} => NetworkDefaults.ttl_options(),
       {"settings", "default_level"} => NetworkDefaults.level_options(),
@@ -34,16 +30,17 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
     |> Map.new(fn {{table, column}, values} -> {{"networks." <> table, column}, values} end)
   end
 
-  # ids, names and prose, and the columns the rules below check by their form
+  # ids, names and prose, and the columns the rules below check by their form; also what only a history says was
+  # done, which nothing acts on and an older or newer release may word otherwise
   @elsewhere %{
-    "admin_log" => ~w(by on reason source_id),
+    "admin_log" => ~w(by on reason source_id event),
     "area_visibility" => ~w(area_id),
     "memberships" => ~w(actor_id name roles),
     "networks" => ~w(id name),
     "reserved_actors" => ~w(actor_id),
     "role_area_levels" => ~w(role_id area_id),
-    "role_assignment_history" => ~w(actor_id role_id by reason request_id),
-    "role_history" => ~w(role_id actor_id reason request_id),
+    "role_assignment_history" => ~w(actor_id role_id by reason request_id action),
+    "role_history" => ~w(role_id actor_id reason request_id action),
     "roles" => ~w(id name description),
     "settings" => ~w(retired_area_ids description)
   }

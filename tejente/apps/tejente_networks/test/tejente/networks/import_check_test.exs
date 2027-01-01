@@ -40,14 +40,21 @@ defmodule Tejente.Networks.ImportCheckTest do
           {"roles", %{"id" => "role:x", "state" => "gone"}},
           {"roles", %{"id" => "role:x", "area_scope" => "everything"}},
           {"roles", %{"id" => "role:x", "area_level" => "root"}},
-          {"role_history", %{"action" => "zz"}},
-          {"role_assignment_history", %{"action" => "zz"}},
-          {"admin_log", %{"event" => "zz", "detail" => %{}}},
           {"settings", %{"areas" => nil, "default_level" => "zz"}},
           {"settings", %{"default_ttl" => "P9999Y"}}
         ] do
       assert {:error, _} = run(%{("networks." <> table) => [line]}), "#{table} #{inspect(line)}"
     end
+  end
+
+  test "NI3 what a history says was done is text, whatever the release that wrote it" do
+    histories = %{
+      "networks.role_history" => [%{"action" => "area_visibility", "changes" => nil}],
+      "networks.role_assignment_history" => [%{"action" => "moved"}],
+      "networks.admin_log" => [%{"event" => "member.renamed", "detail" => %{}}]
+    }
+
+    assert run(histories) == :ok
   end
 
   test "NI4 a document of the logs has the shape its readers expect" do

@@ -25,7 +25,7 @@ defmodule TejenteWeb.NetworkImportStorageTest do
   alias Tejente.Shared.Actor
   alias Tejente.Shared.NetworkPackage.Reader
   alias TejenteWeb.{Composition, NetworkImports}
-  alias TejenteWeb.Test.{AuthHelpers, ImportHelpers, NoLeakWorld, VaultStart}
+  alias TejenteWeb.Test.{AuthHelpers, ImportHelpers, RichWorld, VaultStart}
 
   @endpoint TejenteWeb.Endpoint
 
@@ -115,14 +115,10 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     ]
   end
 
-  # the network of the no-leak tests, which has something of every area of work, and these documents
+  # the rich network of the import tests, which has something in every collection that travels (NI5), and these
+  # documents
   defp origin(port) do
-    world =
-      NoLeakWorld.build(port,
-        areas: ~w(publica comercial finanzas direccion),
-        content: %{pub: :full, fin: :full, dir: :claim, res: :claim}
-      )
-
+    world = RichWorld.build(port)
     network = world.network
     admin = AuthHelpers.create_user()
     add_member(network, admin, "mover", ["role:partner"], true)

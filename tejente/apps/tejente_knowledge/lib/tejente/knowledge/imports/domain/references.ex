@@ -27,9 +27,10 @@ defmodule Tejente.Knowledge.Imports.Domain.References do
     {"knowledge.form_versions", "form_id", "knowledge.forms"},
     {"knowledge.form_submissions", "form_id", "knowledge.forms"},
     {"knowledge.form_submissions", "case_id", "knowledge.cases"},
-    {"knowledge.disputes", "against", "knowledge.claims"},
-    {"knowledge.gaps", "proposal", "knowledge.claims"}
+    {"knowledge.disputes", "against", "knowledge.claims"}
   ]
+  # `gaps.proposal` is not one: it names a claim or a pointer (`live_data`), and the claim a closed gap was
+  # answered by may have been purged since with its entity
 
   # a column that names one of several collections, as another column says which
   @typed [
