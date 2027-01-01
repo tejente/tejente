@@ -27,6 +27,14 @@ defmodule TejenteWeb.MemberErrors do
         id: id
       )
 
+  def describe({:awaiting_member, actor_id}, _),
+    do:
+      dgettext(
+        "errors",
+        "That e-mail belongs to “%{id}”, a member of this network who has not joined yet. They keep that name, and cannot be invited under another one.",
+        id: actor_id
+      )
+
   def describe({:invalid, _, :email}, _), do: dgettext("errors", "The e-mail is not valid.")
 
   def describe({:invalid, _, :actor_id}, _),
