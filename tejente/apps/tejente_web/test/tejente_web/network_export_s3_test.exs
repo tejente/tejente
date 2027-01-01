@@ -49,7 +49,11 @@ defmodule TejenteWeb.NetworkExportS3Test do
     Application.put_env(
       :tejente_web,
       TejenteWeb.Composition,
-      Keyword.put(Application.get_env(:tejente_web, TejenteWeb.Composition, []), :vault, S3Vault)
+      # the jobs are off in tests: asking must not be refused for that
+      Keyword.merge(Application.get_env(:tejente_web, TejenteWeb.Composition, []),
+        vault: S3Vault,
+        exports_off: false
+      )
     )
 
     on_exit(fn ->

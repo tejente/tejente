@@ -72,7 +72,9 @@ Tests first in each step, named after their R-id.
 ## Criterios de aceptación
 
 Evidence unless said otherwise: `tejente/apps/tejente_web/test/tejente_web/network_export_test.exs`, run on Postgres and the disk vault with
-`mix test` (36 passed, 3 excluded: the S3 ones).
+`mix test` (48 passed, 4 excluded: the S3 ones, after fix round 1). Affected suites after that round: knowledge
+4011/4013 with `--stale` (PF42, PF44 fail on the base), networks 334, accounts 250, shared 89, event_bus 38, knowledge
+contracts 2; web 1222/1223 and 1591/1592 in two partitions (MC4 and MC1 fail on the base).
 
 - [ ] In a rich network the counts of the manifest are those of the tables, and every document is there with its hash — integration test on disk and on S3.
   - Disk: met. "NX3 the manifest counts what the tables hold", "NX6 every document is there with its hash…".

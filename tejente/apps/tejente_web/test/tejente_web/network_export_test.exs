@@ -32,6 +32,7 @@ defmodule TejenteWeb.NetworkExportTest do
 
   setup_all do
     real_connections()
+    takes_exports()
     vault = use_disk_vault()
     server = start_server()
 
@@ -75,6 +76,20 @@ defmodule TejenteWeb.NetworkExportTest do
   end
 
   # -- helpers ------------------------------------------------------------------------------
+
+  # the jobs are off in tests, which run the rounds themselves: asking must not be refused for that. Set here
+  # and not in the configuration, since other tests replace this one of the node
+  defp takes_exports do
+    previous = Application.get_env(:tejente_web, Composition, [])
+
+    Application.put_env(
+      :tejente_web,
+      Composition,
+      Keyword.put(previous, :exports_off, false)
+    )
+
+    on_exit(fn -> Application.put_env(:tejente_web, Composition, previous) end)
+  end
 
   defp deps(network), do: Composition.scheduled_deps(network)
 
