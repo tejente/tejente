@@ -2,7 +2,7 @@
 id: SPRINT-179
 title: "The package of a network: its format and what travels"
 slug: network-package-format
-status: queue
+status: running
 priority: 60
 created_at: 2027-01-01
 depends_on: []
@@ -105,3 +105,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2027-01-01T14:11:14+01:00
+- Branch: sprint/sprint-179-network-package-format
