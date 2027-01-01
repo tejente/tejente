@@ -22,6 +22,7 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.NetworkImportSche
     field :detail, :string
     field :progress, :string
     field :upload_removed, :boolean, default: false
+    field :protection, :map, redact: true
     timestamps(type: :utc_datetime_usec)
   end
 

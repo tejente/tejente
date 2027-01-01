@@ -287,6 +287,7 @@ defmodule TejenteWeb.Router do
     post "/", NetworkImportController, :create
     get "/:id", NetworkImportController, :show
     put "/:id/parts/:number", NetworkImportController, :part
+    post "/:id/unlock", NetworkImportController, :unlock
     post "/:id/submit", NetworkImportController, :submit
   end
 

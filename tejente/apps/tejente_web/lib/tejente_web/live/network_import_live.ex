@@ -148,6 +148,33 @@ defmodule TejenteWeb.NetworkImportLive do
         "The file is not a package that can be imported: it may be damaged, changed or of a newer version. Export it again."
       )
 
+  defp failure_text("damaged_file"),
+    do:
+      gettext(
+        "The file is damaged, cut or changed: nothing was imported. Download it again, or export the network again."
+      )
+
+  defp failure_text("password_attempts"),
+    do: gettext("Too many wrong passwords: the file was removed. Send it again to try once more.")
+
+  defp failure_text("password_required"),
+    do:
+      gettext(
+        "The password could no longer be used, so nothing was imported. Send the file again and write it."
+      )
+
+  defp failure_text("unsupported_protection"),
+    do:
+      gettext(
+        "The file is protected in a way this Tejente does not take. Update this server, or export the network again."
+      )
+
+  defp failure_text("no_space"),
+    do:
+      gettext(
+        "The server has no room to open the file. Ask whoever runs this Tejente to free space, then send it again."
+      )
+
   defp failure_text("network_id_taken"),
     do:
       gettext(
@@ -321,14 +348,26 @@ defmodule TejenteWeb.NetworkImportLive do
         data-already={gettext("That file was already sent. Look at it below.")}
         data-stopped={gettext("Upload stopped. Press the button again to go on.")}
         data-failed={gettext("The file could not be sent. Try again.")}
+        data-protected={gettext("This file has a password. Write it.")}
+        data-need-password={gettext("Write the password of the file.")}
       >
         <p class="cj-small">
           {gettext("Up to %{size}. A suspended network arrives active.", size: Format.bytes(@max))}
         </p>
         <div class="cj-field">
-          <label for="import-file">{gettext("File of the export (.zip)")}</label>
-          <input id="import-file" data-role="file" type="file" accept=".zip,application/zip" />
+          <label for="import-file">{gettext("File of the export (.zip or .tejente)")}</label>
+          <input
+            id="import-file"
+            data-role="file"
+            type="file"
+            accept=".zip,.tejente,application/zip"
+          />
           <div id="import-file-error" class="cj-notice cj-error" role="alert" hidden></div>
+        </div>
+        <div class="cj-field" data-role="password-row" hidden>
+          <label for="import-password">{gettext("Password of the file")}</label>
+          <input id="import-password" data-role="password" type="password" autocomplete="off" />
+          <div id="import-password-error" class="cj-notice cj-error" role="alert" hidden></div>
         </div>
         <div class="cj-field">
           <label for="import-email">{gettext("E-mail of its administrator")}</label>

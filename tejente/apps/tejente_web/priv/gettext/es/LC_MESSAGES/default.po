@@ -14439,11 +14439,6 @@ msgstr "Correo de su administrador"
 
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
-msgid "File of the export (.zip)"
-msgstr "Archivo de la exportación (.zip)"
-
-#: lib/tejente_web/live/network_import_live.ex
-#, elixir-autogen, elixir-format
 msgid "Import"
 msgstr "Importar"
 
@@ -15059,3 +15054,66 @@ msgstr "Usa al menos %{count} caracteres."
 #, elixir-autogen, elixir-format
 msgid "Use at most %{count} characters."
 msgstr "Usa como mucho %{count} caracteres."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "File of the export (.zip or .tejente)"
+msgstr "Archivo de la exportación (.zip o .tejente)"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Password of the file"
+msgstr "Contraseña del archivo"
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "That file has no password."
+msgstr "Ese archivo no tiene contraseña."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "That password does not open the file. If it is the right one, the file is damaged."
+msgstr "Esa contraseña no abre el archivo. Si es la correcta, el archivo está dañado."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is damaged, cut or changed: nothing was imported. Download it again, or export the network again."
+msgstr "El archivo está dañado, cortado o cambiado: no se ha importado nada. Descárgalo de nuevo o exporta la red de nuevo."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is protected in a way this Tejente does not take. Update this server, or export the network again."
+msgstr "El archivo está protegido de una forma que este Tejente no admite. Actualiza este servidor o exporta la red de nuevo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The password could no longer be used, so nothing was imported. Send the file again and write it."
+msgstr "Ya no se ha podido usar la contraseña, así que no se ha importado nada. Envía el archivo de nuevo y escríbela."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server has no room to open the file. Ask whoever runs this Tejente to free space, then send it again."
+msgstr "El servidor no tiene sitio para abrir el archivo. Pide a quien administra este Tejente que libere espacio y envíalo de nuevo."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "This file has a password. Write it."
+msgstr "Este archivo tiene contraseña. Escríbela."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Too many wrong passwords: the file was removed. Choose it and send it again."
+msgstr "Demasiadas contraseñas equivocadas: el archivo se ha borrado. Elígelo y envíalo de nuevo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Too many wrong passwords: the file was removed. Send it again to try once more."
+msgstr "Demasiadas contraseñas equivocadas: el archivo se ha borrado. Envíalo de nuevo para volver a intentarlo."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write the password of the file."
+msgstr "Escribe la contraseña del archivo."

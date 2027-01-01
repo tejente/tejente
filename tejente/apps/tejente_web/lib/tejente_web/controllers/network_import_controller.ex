@@ -10,6 +10,8 @@ defmodule TejenteWeb.NetworkImportController do
   alias Tejente.Networks.Networks.Domain.{Network, NetworkImport}
   alias TejenteWeb.{Format, NetworkImports}
 
+  require Logger
+
   plug :signed_in
 
   # the e-mail is judged here, by the rule of handing over, so that no upload is wasted on a wrong one
@@ -32,7 +34,7 @@ defmodule TejenteWeb.NetworkImportController do
          {number, ""} <- Integer.parse(number),
          {:ok, data, conn} <- body(conn) do
       case NetworkImports.put_part(actor(conn), id, number, data) do
-        :ok -> send_resp(conn, 204, "")
+        :ok -> kept(conn, id, number)
         {:error, error} -> refused(conn, error)
       end
     else
@@ -40,6 +42,18 @@ defmodule TejenteWeb.NetworkImportController do
       {:too_long, conn} -> refused(conn, :part_too_long)
       _ -> refused(conn, {:invalid, NetworkImport, :part})
     end
+  end
+
+  # NI24: the password comes in the body, and whatever fails while it is at hand says only its kind
+  def unlock(conn, %{"id" => id} = params) do
+    case NetworkImports.unlock(actor(conn), id, params["password"]) do
+      :ok -> json(conn, %{})
+      {:error, error} -> refused(conn, error)
+    end
+  rescue
+    error ->
+      Logger.error("import not unlocked: #{inspect(error.__struct__)}")
+      refused(conn, :unavailable)
   end
 
   def submit(conn, %{"id" => id} = params) do
@@ -71,15 +85,26 @@ defmodule TejenteWeb.NetworkImportController do
     end
   end
 
+  # NI24: the first part says whether the file has a password, before anything else is sent
+  defp kept(conn, id, 1) do
+    case NetworkImports.status(actor(conn), id) do
+      {:ok, %{locked: true}} -> json(conn, %{locked: true})
+      _ -> send_resp(conn, 204, "")
+    end
+  end
+
+  defp kept(conn, _id, _number), do: send_resp(conn, 204, "")
+
   defp answer_status(conn, id) do
     case NetworkImports.status(actor(conn), id) do
-      {:ok, %{import: job, parts: parts}} ->
+      {:ok, %{import: job, parts: parts, locked: locked}} ->
         json(conn, %{
           id: job.id,
           state: job.state,
           part_size: NetworkImport.part_size(),
           parts: NetworkImport.parts(job),
-          received: parts
+          received: parts,
+          locked: locked
         })
 
       {:error, error} ->
@@ -118,6 +143,34 @@ defmodule TejenteWeb.NetworkImportController do
 
   defp refusal({:invalid, Network, :id}),
     do: {422, "network_id", gettext("Use lowercase letters, numbers and hyphens.")}
+
+  defp refusal(:wrong_password),
+    do:
+      {422, "password",
+       gettext(
+         "That password does not open the file. If it is the right one, the file is damaged."
+       )}
+
+  defp refusal(:no_password),
+    do: {422, "password", gettext("Write the password of the file.")}
+
+  defp refusal(:password_required),
+    do: {422, "password", gettext("This file has a password. Write it.")}
+
+  defp refusal(:not_protected),
+    do: {422, "password", gettext("That file has no password.")}
+
+  defp refusal(:too_many_passwords),
+    do:
+      {422, "file",
+       gettext("Too many wrong passwords: the file was removed. Choose it and send it again.")}
+
+  defp refusal({:protection, _}),
+    do:
+      {422, "file",
+       gettext(
+         "The file is protected in a way this Tejente does not take. Update this server, or export the network again."
+       )}
 
   defp refusal(:upload_incomplete),
     do: {422, "file", gettext("The file did not arrive whole. Press the button again.")}

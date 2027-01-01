@@ -12,7 +12,7 @@ defmodule TejenteWeb.NetworkImports do
   alias Tejente.Knowledge.Imports.Application.{Check, Open, Purge, Reindex, Write}
   alias Tejente.Knowledge.Imports.Domain.Fence
   alias Tejente.Knowledge.Infrastructure.Stores
-  alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
+  alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, PackagePassword, Scope}
 
   alias Tejente.Networks.Networks.Application.{
     Imports,
@@ -90,12 +90,108 @@ defmodule TejenteWeb.NetworkImports do
     end
   end
 
+  @doc """
+  Opens a protected file with its password, as soon as its first part is here (NI24, NI25): a wrong one is said
+  at once and the parts stay for another try, until there are too many. What is kept is the derived key, sealed.
+  """
+  @spec unlock(Actor.t(), String.t(), term()) :: :ok | {:error, term()}
+  def unlock(actor, id, password) do
+    with {:ok, job} <- Imports.get(%{actor: actor, id: id}),
+         :ok <- uploading(job) do
+      if NetworkImport.lock(job), do: :ok, else: try_password(actor, job, password)
+    end
+  end
+
+  defp try_password(actor, job, password) do
+    seal = seal(job)
+    head = head(job)
+
+    with {:ok, _} <- header(seal, head),
+         {:ok, password} <- typed(password),
+         {:ok, job} <- Imports.attempt(%{actor: actor, id: job.id}) do
+      case seal.unlock(head, password, context(job)) do
+        {:ok, lock} ->
+          with {:ok, _} <- Imports.unlock(%{actor: actor, id: job.id, lock: lock}), do: :ok
+
+        {:error, :wrong_password} ->
+          wrong_password(actor, job)
+      end
+    end
+  end
+
+  defp header(_seal, nil), do: {:error, :not_protected}
+
+  defp header(seal, head) do
+    case seal.header(head) do
+      {:ok, header} -> {:ok, header}
+      :plain -> {:error, :not_protected}
+      {:error, reason} -> {:error, {:protection, reason}}
+    end
+  end
+
+  # what is no password at all costs no try
+  defp typed(password) do
+    case PackagePassword.typed(password) do
+      {:ok, ""} -> {:error, :no_password}
+      {:ok, password} -> {:ok, password}
+      {:error, _} -> {:error, :no_password}
+    end
+  end
+
+  defp wrong_password(actor, job) do
+    if NetworkImport.attempts(job) >= NetworkImport.max_attempts() do
+      with {:ok, job} <- Imports.give_up(%{actor: actor, id: job.id}) do
+        drop_upload(job)
+        {:error, :too_many_passwords}
+      end
+    else
+      {:error, :wrong_password}
+    end
+  end
+
+  # the first bytes of the file, once its first part is here
+  defp head(job) do
+    {vault, scope} = upload_store(job)
+    wanted = seal(job).header_bytes()
+
+    if Map.has_key?(vault.stage_parts(scope, job.id), 1) do
+      Enum.reduce_while(vault.stage_stream(scope, job.id, 1), <<>>, fn chunk, head ->
+        head = head <> chunk
+
+        if byte_size(head) < wanted,
+          do: {:cont, head},
+          else: {:halt, binary_part(head, 0, wanted)}
+      end)
+    end
+  end
+
+  defp protected?(job) do
+    head = head(job)
+    head != nil and seal(job).protected?(head)
+  end
+
+  defp seal(job), do: composed(upload_scope(job).network_id).package_seal
+
+  # what the sealed key of a password is bound to
+  defp context(job), do: "import:" <> job.id
+
+  # a protected file is handed over only once it can be opened
+  defp opened(job) do
+    if protected?(job) do
+      with {:ok, _} <- header(seal(job), head(job)),
+           do: if(NetworkImport.lock(job), do: :ok, else: {:error, :password_required})
+    else
+      :ok
+    end
+  end
+
   @doc "The upload is complete: the import is queued. `email` is the administrator's."
   @spec submit(Actor.t(), String.t(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def submit(actor, id, params) do
     with {:ok, job} <- Imports.get(%{actor: actor, id: id}),
          :ok <- uploading(job),
-         :ok <- complete(job) do
+         :ok <- complete(job),
+         :ok <- opened(job) do
       Imports.submit(%{
         actor: actor,
         id: id,
@@ -106,16 +202,25 @@ defmodule TejenteWeb.NetworkImports do
     end
   end
 
-  @doc "One import with the numbers of the parts already received, for an upload that goes on."
+  @doc """
+  One import with the numbers of the parts already received, for an upload that goes on, and whether its file
+  waits for its password (`locked`).
+  """
   @spec status(Actor.t(), String.t()) ::
-          {:ok, %{import: NetworkImport.t(), parts: [pos_integer()]}} | {:error, term()}
+          {:ok, %{import: NetworkImport.t(), parts: [pos_integer()], locked: boolean()}}
+          | {:error, term()}
   def status(actor, id) do
-    with {:ok, job} <- Imports.get(%{actor: actor, id: id}),
-         do: {:ok, %{import: job, parts: kept(job)}}
+    with {:ok, job} <- Imports.get(%{actor: actor, id: id}) do
+      locked = job.state == :uploading and is_nil(NetworkImport.lock(job)) and protected?(job)
+      {:ok, %{import: %{job | protection: nil}, parts: kept(job), locked: locked}}
+    end
   end
 
   @spec list(Actor.t()) :: {:ok, [NetworkImport.t()]} | {:error, term()}
-  def list(actor), do: Imports.run(%{actor: actor})
+  def list(actor) do
+    with {:ok, jobs} <- Imports.run(%{actor: actor}),
+         do: {:ok, Enum.map(jobs, &%{&1 | protection: nil})}
+  end
 
   @spec cancel(Actor.t(), String.t()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def cancel(actor, id), do: Imports.cancel(%{actor: actor, id: id})
@@ -187,9 +292,11 @@ defmodule TejenteWeb.NetworkImports do
 
   # the parts are sealed with a key of their own, of no network: no id of a network starts with `_`
   defp upload_store(job) do
-    scope = Scope.new("_upload_" <> job.id)
+    scope = upload_scope(job)
     {composed(scope.network_id).vault, scope}
   end
+
+  defp upload_scope(job), do: Scope.new("_upload_" <> job.id)
 
   defp drop_upload(job) do
     {vault, scope} = upload_store(job)
@@ -338,16 +445,54 @@ defmodule TejenteWeb.NetworkImports do
 
   defp open(job, dir) do
     path = Path.join(dir, "package.zip")
+
+    case assemble(job, dir, path) do
+      :ok -> read_package(job, path)
+      {:failed, reason} -> {:failed, job, reason, nil}
+    end
+  end
+
+  # The parts as one file in the workspace; of a protected one, what it holds.
+  defp assemble(job, dir, path) do
     {vault, scope} = upload_store(job)
 
-    File.open!(path, [:write, :binary, :raw], fn io ->
-      for number <- 1..NetworkImport.parts(job),
-          chunk <- vault.stage_stream(scope, job.id, number) do
-        :ok = :file.write(io, chunk)
-        Workspace.touch(dir)
-      end
-    end)
+    pieces =
+      1..NetworkImport.parts(job)
+      |> Stream.flat_map(&vault.stage_stream(scope, job.id, &1))
+      |> Stream.each(fn _ -> Workspace.touch(dir) end)
 
+    if protected?(job),
+      do: unprotected(job, pieces, path),
+      else: joined(pieces, path)
+  end
+
+  defp unprotected(job, pieces, path) do
+    case seal(job).unprotect(NetworkImport.lock(job) || %{}, context(job), pieces, path) do
+      :ok -> :ok
+      {:error, :no_key} -> {:failed, "password_required"}
+      {:error, :damaged} -> {:failed, "damaged_file"}
+      {:error, {:unwritable, reason}} -> unwritable(reason, path)
+      {:error, _} -> {:failed, "unsupported_protection"}
+    end
+  end
+
+  defp joined(pieces, path) do
+    File.open!(path, [:write, :binary, :raw], fn io ->
+      Enum.reduce_while(pieces, :ok, fn piece, :ok ->
+        case :file.write(io, piece) do
+          :ok -> {:cont, :ok}
+          {:error, reason} -> {:halt, unwritable(reason, path)}
+        end
+      end)
+    end)
+  end
+
+  defp unwritable(reason, _path) when reason in [:enospc, :edquot], do: {:failed, "no_space"}
+
+  defp unwritable(reason, path),
+    do: raise(File.Error, reason: reason, action: "write the package", path: path)
+
+  defp read_package(job, path) do
     names = Stores.postgres().package_rows.collections() ++ ReadPackageRows.collections()
 
     with {:ok, package} <- Reader.open(path, collections: names),

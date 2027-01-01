@@ -33,8 +33,15 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkImport
 
   @impl true
   def update(%NetworkImport{id: id} = job) do
-    set = job |> Schema.to_row() |> Map.delete(:id) |> Map.put(:updated_at, DateTime.utc_now())
-    Repo.update_all(from(i in Schema, where: i.id == ^id), set: Map.to_list(set))
+    set =
+      job
+      |> NetworkImport.shed()
+      |> Schema.to_row()
+      |> Map.delete(:id)
+      |> Map.put(:updated_at, DateTime.utc_now())
+
+    # it may carry the sealed key of a protected file
+    Repo.update_all(from(i in Schema, where: i.id == ^id), [set: Map.to_list(set)], log: false)
     :ok
   end
 

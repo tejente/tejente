@@ -4,10 +4,14 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   server that holds its lease. It is `:uploading`, `:queued` once the e-mail of the administrator is given,
   `:running` while a server writes, `:activated` once the network is open and its indexes are still to be built,
   and ends `:done`, `:failed` or `:cancelled`. `epoch` grows each time a server takes it, so that one that
-  lost it writes nothing more (NI9). Pure.
+  lost it writes nothing more (NI9).
+
+  Of a protected file (ADR-160), `protection` counts the passwords tried (`"attempts"`) and keeps, until the job
+  is over, what opens it (`"lock"`, the derived key sealed by who derived it). Pure.
   """
   alias Tejente.Networks.Shared.Domain.Identity
 
+  @derive {Inspect, except: [:protection]}
   @enforce_keys [:id, :request_id, :requested_by, :state, :size]
   defstruct [
     :id,
@@ -26,6 +30,7 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
     :progress,
     :inserted_at,
     :updated_at,
+    :protection,
     epoch: 0,
     upload_removed: false
   ]
@@ -36,6 +41,10 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   # parts of one size, so that a part sent again replaces itself
   @part_size 8 * 1_048_576
   @abandoned_seconds 86_400
+  # wrong passwords after which the file is removed
+  @max_attempts 10
+  # states in which nothing will open the file again
+  @opened [:activated, :done, :failed, :cancelled]
   @request ~r/\A[A-Za-z0-9_-]{1,100}\z/
 
   def part_size, do: @part_size
@@ -55,6 +64,23 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   end
 
   def part_size(_job, _number), do: nil
+
+  def max_attempts, do: @max_attempts
+
+  @doc "The passwords tried on the file."
+  def attempts(%__MODULE__{protection: %{"attempts" => n}}), do: n
+  def attempts(%__MODULE__{}), do: 0
+
+  @doc "What opens the file, or nil."
+  def lock(%__MODULE__{protection: %{"lock" => lock}}), do: lock
+  def lock(%__MODULE__{}), do: nil
+
+  @doc "NI25: a job keeps what opens its file only while it may still have to."
+  @spec shed(t()) :: t()
+  def shed(%__MODULE__{state: state, protection: %{} = protection} = job) when state in @opened,
+    do: %{job | protection: Map.delete(protection, "lock")}
+
+  def shed(%__MODULE__{} = job), do: job
 
   def request_id?(id), do: is_binary(id) and Regex.match?(@request, id)
 

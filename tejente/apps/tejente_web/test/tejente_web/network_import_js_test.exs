@@ -11,9 +11,11 @@ defmodule TejenteWeb.NetworkImportJsTest do
   import {sendPackage} from "./network_import.js"
 
   const log = []
+  let magic = "PK"
+  const bytes = () => new TextEncoder().encode(magic).buffer
   const file = {
     size: 25, name: "p.zip", lastModified: 1,
-    slice: (a, b) => ({from: a, to: Math.min(b, 25)}),
+    slice: (a, b) => ({from: a, to: Math.min(b, 25), arrayBuffer: async () => bytes()}),
     arrayBuffer: () => { throw new Error("the whole file was read") }
   }
 
@@ -34,6 +36,8 @@ defmodule TejenteWeb.NetworkImportJsTest do
       if (method === "POST" && url === "/admin/networks/imports") {
         const asked = JSON.parse(request.body)
         if (options.mail) log.push("asked " + asked.email + " " + request.headers.accept)
+        if (options.lockedAlready)
+          return reply(200, {id: "imp", state, part_size: 10, parts: 3, received: [1], locked: true})
         if (options.refuse) return reply(422, {error: "too large", field: "file"})
         if (options.over && asked.request_id === "first")
           return reply(200, {id: "old", state: options.over, part_size: 10, parts: 3, received: []})
@@ -45,14 +49,23 @@ defmodule TejenteWeb.NetworkImportJsTest do
         if (number === 2 && drops > 0) { drops--; throw new TypeError("offline") }
         log.push("slice " + request.body.from + "-" + request.body.to)
         kept.add(number)
+        if (number === 1 && options.locks) return reply(200, {locked: true})
         return reply(204, {})
+      }
+      if (url.endsWith("/unlock")) {
+        const sent = JSON.parse(request.body)
+        log.push("unlock " + sent.password + " " + request.headers["content-type"])
+        if (options.unlockDrops-- > 0) throw new TypeError("offline")
+        if (sent.password !== "right") return reply(422, {error: "no", field: "password"})
+        return reply(200, {})
       }
       if (url.endsWith("/submit")) {
         const sent = JSON.parse(request.body)
         log.push("submit " + sent.email + " " + sent.network_id)
         return options.submit || reply(200, {state: "queued"})
       }
-      return reply(200, {id: "imp", state, part_size: 10, parts: 3, received: [...kept]})
+      return reply(200, {id: "imp", state, part_size: 10, parts: 3, received: [...kept],
+        locked: !!options.lockedAlready})
     }
   }
 
@@ -61,8 +74,9 @@ defmodule TejenteWeb.NetworkImportJsTest do
     const ids = ["first", "second"]
     const progress = []
     const stalls = []
+    magic = options.magic || "PK"
     const result = await sendPackage({
-      file, email: "a@b.es", networkId: "", csrf: "t",
+      file, email: "a@b.es", networkId: "", csrf: "t", password: options.password || "",
       requestId: () => ids.shift(),
       fetch: server(options),
       sleep: async ms => { stalls.push(ms) },
@@ -88,6 +102,12 @@ defmodule TejenteWeb.NetworkImportJsTest do
   await run("empty_json", {every: reply(200, {})})
   await run("signed_out", {every: reply(401, {error: "Your session has ended."})})
   await run("storage_down", {part: reply(503, {error: "The server cannot keep the file now."})})
+  await run("protected", {magic: "TJNP", locks: true, password: "right"})
+  await run("no_password", {magic: "TJNP"})
+  await run("wrong_password", {magic: "TJNP", locks: true, password: "wrong"})
+  await run("resumed_locked", {magic: "TJNP", lockedAlready: true, password: "right", unlockDrops: 1})
+  await run("server_finds_it", {locks: true})
+  await run("plain_with_password", {password: "right"})
   """
 
   setup_all do
@@ -183,5 +203,61 @@ defmodule TejenteWeb.NetworkImportJsTest do
        %{results: %{"storage_down" => run}} do
     assert run["result"] == %{"error" => "The server cannot keep the file now."}
     assert length(run["stalls"]) == 5
+  end
+
+  test "NI24 a protected file is opened with its password right after its first part", %{
+    results: %{"protected" => run}
+  } do
+    assert run["log"] == [
+             "POST ",
+             "PUT /imp/parts/1",
+             "slice 0-10",
+             "POST /imp/unlock",
+             "unlock right application/json",
+             "PUT /imp/parts/2",
+             "slice 10-20",
+             "PUT /imp/parts/3",
+             "slice 20-25",
+             "POST /imp/submit",
+             "submit a@b.es "
+           ]
+
+    assert run["result"] == %{"ok" => true, "id" => "imp"}
+  end
+
+  test "NI24 without a password a protected file is not even asked for", %{
+    results: %{"no_password" => run}
+  } do
+    assert run["log"] == []
+    assert run["result"] == %{"needPassword" => true}
+  end
+
+  test "NI24 a wrong password stops the upload after one part", %{
+    results: %{"wrong_password" => run}
+  } do
+    assert run["result"] == %{"error" => "no", "field" => "password"}
+    refute "PUT /imp/parts/2" in run["log"]
+  end
+
+  test "NI24 one that stayed locked is opened before the rest, also through a lost connection", %{
+    results: %{"resumed_locked" => run}
+  } do
+    assert Enum.count(run["log"], &(&1 == "POST /imp/unlock")) == 2
+    refute "PUT /imp/parts/1" in run["log"]
+    assert run["result"] == %{"ok" => true, "id" => "imp"}
+  end
+
+  test "NI24 what the server recognises as protected asks for its password", %{
+    results: %{"server_finds_it" => run}
+  } do
+    assert run["result"] == %{"needPassword" => true}
+    refute "PUT /imp/parts/2" in run["log"]
+  end
+
+  test "NI25 the password of a plain file is not sent", %{
+    results: %{"plain_with_password" => run}
+  } do
+    assert run["result"] == %{"ok" => true, "id" => "imp"}
+    refute Enum.any?(run["log"], &(&1 =~ "unlock" or &1 =~ "right"))
   end
 end

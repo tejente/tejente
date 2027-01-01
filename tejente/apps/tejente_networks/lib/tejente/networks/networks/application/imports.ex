@@ -64,6 +64,46 @@ defmodule Tejente.Networks.Networks.Application.Imports do
          do: change(deps, input[:id], [:uploading], &{:ok, &1})
   end
 
+  @doc """
+  Counts a try of a password before it is looked at, so that tries at once are all counted (NI25).
+  """
+  @spec attempt(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def attempt(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]) do
+      change(deps, input[:id], [:uploading], fn job ->
+        tried = NetworkImport.attempts(job)
+
+        if tried < NetworkImport.max_attempts(),
+          do: {:ok, protection(job, "attempts", tried + 1)},
+          else: {:error, :too_many_passwords}
+      end)
+    end
+  end
+
+  @doc "Keeps what opens the file; the try that found it is not counted."
+  @spec unlock(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def unlock(%{lock: %{} = lock} = input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]) do
+      change(deps, input[:id], [:uploading], fn job ->
+        job = protection(job, "attempts", max(NetworkImport.attempts(job) - 1, 0))
+        {:ok, protection(job, "lock", lock)}
+      end)
+    end
+  end
+
+  @doc "NI25: too many wrong passwords. The import fails and its file is to be removed."
+  @spec give_up(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def give_up(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]) do
+      change(deps, input[:id], [:uploading], fn job ->
+        {:ok, %{job | state: :failed, failure: "password_attempts", lease_until: nil}}
+      end)
+    end
+  end
+
+  defp protection(job, key, value),
+    do: %{job | protection: Map.put(job.protection || %{}, key, value)}
+
   @doc "Stops one that no server has begun."
   @spec cancel(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def cancel(input, deps \\ deps()) do

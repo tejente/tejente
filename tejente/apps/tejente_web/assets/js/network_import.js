@@ -17,10 +17,20 @@ class Refused extends Error {
 
 class Busy extends Refused {}
 class Expired extends Error {}
+class NoPassword extends Error {}
 class Stopped extends Error {}
+
+// what a file with a password starts with (NI24)
+const magic = "TJNP"
+
+export const isProtected = async file => {
+  const bytes = new Uint8Array(await file.slice(0, magic.length).arrayBuffer())
+  return String.fromCharCode(...bytes) === magic
+}
 
 export async function sendPackage(options) {
   const {file, email, networkId, csrf, requestId, sleep, onProgress, onStall, stopped} = options
+  const password = options.password || ""
   const ask = options.fetch
   let wait = 1000
 
@@ -65,7 +75,8 @@ export async function sendPackage(options) {
       } catch (error) {
         if (error instanceof Busy) {
           if (++busy > patience) throw error
-        } else if (error instanceof Refused || error instanceof Expired || error instanceof Stopped) {
+        } else if (error instanceof Refused || error instanceof Expired || error instanceof Stopped
+            || error instanceof NoPassword) {
           throw error
         }
         onStall()
@@ -74,6 +85,10 @@ export async function sendPackage(options) {
       }
     }
   }
+
+  const protectedFile = await isProtected(file)
+  // asked at once, before anything is sent
+  if (protectedFile && !password) return {needPassword: true}
 
   const begin = () =>
     through(async () =>
@@ -88,7 +103,17 @@ export async function sendPackage(options) {
 
     const kept = new Set(current.received)
     let stale = false
+    // a file with a password is opened as soon as its first part is there, before the rest is sent
+    let locked = !!current.locked
+    let opened = false
+    const open = async () => {
+      if (opened || !(locked || (protectedFile && kept.has(1)))) return
+      if (!password) throw new NoPassword()
+      await through(() => answer("POST", `${base}/${id}/unlock`, {password}))
+      opened = true
+    }
     onProgress(kept.size, current.parts)
+    await open()
 
     for (let number = 1; number <= current.parts; number++) {
       if (kept.has(number)) continue
@@ -99,11 +124,13 @@ export async function sendPackage(options) {
           const now = await answer("GET", `${base}/${id}`)
           stale = false
           now.received.forEach(part => kept.add(part))
+          locked = locked || !!now.locked
           if (kept.has(number)) return
         }
         try {
-          await answer("PUT", `${base}/${id}/parts/${number}`,
+          const answered = await answer("PUT", `${base}/${id}/parts/${number}`,
             file.slice(from, from + current.part_size), false)
+          locked = locked || !!answered.locked
         } catch (error) {
           stale = true
           throw error
@@ -111,6 +138,7 @@ export async function sendPackage(options) {
         kept.add(number)
       })
       onProgress(kept.size, current.parts)
+      await open()
     }
 
     let unsure = false
@@ -127,6 +155,7 @@ export async function sendPackage(options) {
   } catch (error) {
     if (error instanceof Refused) return {error: error.body.error || null, field: error.body.field}
     if (error instanceof Expired) return {expired: true}
+    if (error instanceof NoPassword) return {needPassword: true}
     if (error instanceof Stopped) return {stopped: true}
     throw error
   }
@@ -147,7 +176,8 @@ export const NetworkImport = {
     this.leaving = event => { event.preventDefault() }
     const part = role => this.el.querySelector(`[data-role=${role}]`)
     this.parts = {
-      file: part("file"), email: part("email"), address: part("address"), addressRow: part("address-row"),
+      file: part("file"), email: part("email"), password: part("password"),
+      passwordRow: part("password-row"), address: part("address"), addressRow: part("address-row"),
       send: part("send"), stop: part("stop"), bar: part("bar"), progress: part("progress"),
       text: part("text")
     }
@@ -156,7 +186,23 @@ export const NetworkImport = {
       this.send()
     })
     this.parts.stop.addEventListener("click", () => { this.halted = true })
+    this.parts.file.addEventListener("change", () => this.chosen())
+    this.locked = false
     this.show()
+  },
+
+  // NI24: a file with a password asks for it as soon as it is chosen
+  async chosen() {
+    const file = this.parts.file.files[0]
+    this.parts.password.value = ""
+    this.wrong(null, "")
+    const locked = !!file && await isProtected(file)
+    // another one was chosen meanwhile
+    if (file !== this.parts.file.files[0]) return
+    this.locked = locked
+    this.show()
+    this.say(locked ? this.el.dataset.protected : "")
+    if (locked) this.parts.password.focus()
   },
 
   updated() {
@@ -175,6 +221,7 @@ export const NetworkImport = {
 
   // another address is asked for only when the one of the package is taken
   show() {
+    this.parts.passwordRow.hidden = !this.locked
     this.parts.addressRow.hidden = this.el.dataset.taken !== "true" && !this.parts.address.value
   },
 
@@ -183,7 +230,7 @@ export const NetworkImport = {
   },
 
   wrong(field, message) {
-    for (const name of ["file", "email", "address"]) {
+    for (const name of ["file", "email", "password", "address"]) {
       const input = this.parts[name]
       const error = this.el.querySelector(`#${input.id}-error`)
       const mine = (field === "network_id" ? "address" : field) === name
@@ -230,6 +277,7 @@ export const NetworkImport = {
       const result = await sendPackage({
         file,
         email: this.parts.email.value,
+        password: this.locked ? this.parts.password.value : "",
         networkId: this.parts.addressRow.hidden ? "" : this.parts.address.value,
         csrf: document.querySelector("meta[name='csrf-token']").getAttribute("content"),
         // asked twice only when what the file had before ended
@@ -254,7 +302,14 @@ export const NetworkImport = {
         }
       })
 
-      if (result.ok || result.already) {
+      if (result.needPassword) {
+        this.locked = true
+        this.show()
+        this.say("")
+        this.wrong("password", texts.needPassword)
+      } else if (result.ok || result.already) {
+        // not kept on the page once the server has what it needs
+        this.parts.password.value = ""
         this.say(result.already ? texts.already : texts.sent)
         this.sentId = result.id
         this.pushEvent("sent", {})
