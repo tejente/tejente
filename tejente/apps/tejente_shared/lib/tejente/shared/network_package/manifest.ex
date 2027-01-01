@@ -2,27 +2,43 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
   @moduledoc """
   `manifest.json` (NP5): the version of the format, the version of Tejente that wrote the package, the id and
   name of the network, the date, how many lines each collection has and the size and sha256 of every other
-  entry. Pure.
+  entry, and the contents the network refers to that the package does not hold, with why (NP14). Pure.
   """
   alias Tejente.Shared.NetworkPackage
   alias Tejente.Shared.NetworkPackage.Json
 
   @enforce_keys [:format_version, :tejente_version, :network, :created_at, :collections, :entries]
-  defstruct [:format_version, :tejente_version, :network, :created_at, :collections, :entries]
+  defstruct [
+    :format_version,
+    :tejente_version,
+    :network,
+    :created_at,
+    :collections,
+    :entries,
+    missing: []
+  ]
 
   @type entry :: %{size: non_neg_integer(), sha256: String.t()}
+  @type missing :: %{sha256: String.t(), reason: String.t(), documents: [String.t()]}
   @type t :: %__MODULE__{
           format_version: pos_integer(),
           tejente_version: String.t(),
           network: %{id: String.t(), name: String.t()},
           created_at: DateTime.t(),
           collections: %{String.t() => non_neg_integer()},
-          entries: %{String.t() => entry()}
+          entries: %{String.t() => entry()},
+          missing: [missing()]
         }
 
   @spec encode(t()) :: binary()
   def encode(%__MODULE__{} = manifest) do
-    JSON.encode!(%{
+    # said only when there is something to say, so a package with nothing missing is as one of format 1
+    missing =
+      if manifest.missing == [],
+        do: %{},
+        else: %{"missing" => Enum.map(manifest.missing, &Map.new(&1, fn {k, v} -> {"#{k}", v} end))}
+
+    %{
       "formatVersion" => manifest.format_version,
       "tejenteVersion" => manifest.tejente_version,
       "network" => %{"id" => manifest.network.id, "name" => manifest.network.name},
@@ -32,7 +48,9 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
         for {path, entry} <- Enum.sort(manifest.entries) do
           %{"path" => path, "size" => entry.size, "sha256" => entry.sha256}
         end
-    })
+    }
+    |> Map.merge(missing)
+    |> JSON.encode!()
   end
 
   @doc """
@@ -48,6 +66,7 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
          {:ok, created_at} <- date(json["createdAt"]),
          {:ok, counts} <- counts(json["collections"]),
          {:ok, entries} <- entries(json["entries"]),
+         {:ok, missing} <- missing(Map.get(json, "missing", [])),
          :ok <- known(counts, collections),
          :ok <- matching(counts, entries) do
       {:ok,
@@ -57,7 +76,8 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
          network: network,
          created_at: created_at,
          collections: counts,
-         entries: entries
+         entries: entries,
+         missing: missing
        }}
     else
       {:error, {reason, _} = refusal}
@@ -135,6 +155,30 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
   end
 
   defp entry(_), do: :error
+
+  defp missing(list) when is_list(list) do
+    Enum.reduce_while(list, {:ok, []}, fn item, {:ok, acc} ->
+      case absent(item) do
+        {:ok, absent} -> {:cont, {:ok, [absent | acc]}}
+        :error -> {:halt, bad("missing")}
+      end
+    end)
+    |> case do
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      error -> error
+    end
+  end
+
+  defp missing(_), do: bad("missing")
+
+  defp absent(%{"sha256" => sha, "reason" => reason, "documents" => documents})
+       when is_binary(reason) and reason != "" and is_list(documents) do
+    if NetworkPackage.sha256?(sha) and Enum.all?(documents, &is_binary/1),
+      do: {:ok, %{sha256: sha, reason: reason, documents: documents}},
+      else: :error
+  end
+
+  defp absent(_), do: :error
 
   defp known(counts, collections) do
     case Enum.sort(Map.keys(counts) -- collections) do

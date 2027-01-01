@@ -156,7 +156,7 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
   defp for_entries(limits, entries),
     do: %{
       limits
-      | max_manifest_values: min(limits.max_manifest_values, 10 * map_size(entries) + 100)
+      | max_manifest_values: NetworkPackage.manifest_values(limits, map_size(entries))
     }
 
   defp manifest_text(%{entries: entries} = package) do

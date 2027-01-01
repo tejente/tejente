@@ -27,6 +27,8 @@ defmodule Tejente.Shared.NetworkPackage do
     max_line_values: 500_000,
     # seven for each of `max_entries` entries, and the collections
     max_manifest_values: 1_600_000,
+    # what any manifest may say, however few its entries: the missing contents are in it (NP14), eight values each
+    min_manifest_values: 100_000,
     max_depth: 128,
     # Postgres writes the largest float in 309 digits
     max_number_chars: 512,
@@ -46,6 +48,11 @@ defmodule Tejente.Shared.NetworkPackage do
   @doc "The limits of a package; `overrides` replaces some of them."
   @spec limits(keyword()) :: map()
   def limits(overrides \\ []), do: Map.merge(@limits, Map.new(overrides))
+
+  @doc "How many values the manifest of a zip of `entries` entries may say."
+  @spec manifest_values(map(), non_neg_integer()) :: non_neg_integer()
+  def manifest_values(limits, entries),
+    do: min(limits.max_manifest_values, max(limits.min_manifest_values, 10 * entries + 100))
 
   def collection_path(collection), do: "data/" <> collection <> ".jsonl"
   def file_path(sha256), do: "files/" <> sha256

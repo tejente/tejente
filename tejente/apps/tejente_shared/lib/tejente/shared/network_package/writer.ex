@@ -20,6 +20,8 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     :tejente_version,
     :created_at,
     :limits,
+    :write,
+    missing: [],
     offset: 0,
     total: 0,
     records: [],
@@ -37,8 +39,10 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   @attributes 0o100644 * 0x10000
 
   @doc """
-  Options: `network` (`%{id:, name:}`), `tejente_version`, `created_at` and `limits`. A file at `path` is
-  replaced; the new one is readable by its user only, as it holds content and e-mails.
+  Options: `network` (`%{id:, name:}`), `tejente_version`, `created_at`, `limits` and `write` (a
+  `fn io, data -> :ok | {:error, reason}`, what the file is written with: tests make the disk fill up). A file
+  at `path` is replaced; the new one is readable by its user only, as it holds content and e-mails. A disk that
+  cannot take a write is `{:error, {:unwritable, reason}}` (NP15): `abort/1` then removes what there is.
   """
   @spec create(Path.t(), keyword()) :: {:ok, t()} | {:error, NetworkPackage.refusal()}
   def create(path, options) do
@@ -56,7 +60,8 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
          network: network,
          tejente_version: tejente_version,
          created_at: Keyword.fetch!(options, :created_at),
-         limits: NetworkPackage.limits(Keyword.get(options, :limits, []))
+         limits: NetworkPackage.limits(Keyword.get(options, :limits, [])),
+         write: Keyword.get(options, :write, &:file.write/2)
        }}
     end
   end
@@ -111,6 +116,14 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     end
   end
 
+  @doc "Notes that the network refers to a content the package does not hold, and why (NP14)."
+  @spec missing(t(), String.t(), String.t(), [String.t()]) :: t()
+  def missing(%__MODULE__{} = writer, sha256, reason, documents),
+    do: %{
+      writer
+      | missing: [%{sha256: sha256, reason: reason, documents: documents} | writer.missing]
+    }
+
   @doc "Writes the manifest and the directory, and closes the file."
   @spec close(t()) :: {:ok, Manifest.t()} | {:error, NetworkPackage.refusal()}
   def close(%__MODULE__{} = writer) do
@@ -120,19 +133,27 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
       network: writer.network,
       created_at: writer.created_at,
       collections: writer.collections,
-      entries: writer.entries
+      entries: writer.entries,
+      missing: Enum.reverse(writer.missing)
     }
 
     text = Manifest.encode(manifest)
     name = NetworkPackage.manifest_path()
 
     with :ok <- within(byte_size(text), writer.limits.max_manifest_bytes, :entry_too_large, name),
-         :ok <- simple(text, writer.limits.max_manifest_values, name, writer.limits),
+         entries = MapSet.size(writer.names) + 1,
+         values = NetworkPackage.manifest_values(writer.limits, entries),
+         :ok <- simple(text, values, name, writer.limits),
          {:ok, writer, _} <- add(writer, name, :deflate, [text], & &1),
          :ok <- write_directory(writer),
          :ok <- :file.close(writer.io) do
       {:ok, manifest}
+    else
+      {:error, {_, _} = refusal} -> {:error, refusal}
+      {:error, reason} -> {:error, {:unwritable, reason}}
     end
+  catch
+    {:refused, refusal} -> {:error, refusal}
   end
 
   @doc "Closes and removes the file."
@@ -191,7 +212,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   defp write_entry(%{io: io, offset: offset} = writer, name, method, items, to_bytes) do
     start = offset + byte_size(local_header(writer, name, method, 0, 0, 0))
     {:ok, ^offset} = :file.position(io, offset)
-    :ok = :file.write(io, local_header(writer, name, method, 0, 0, 0))
+    put(writer, local_header(writer, name, method, 0, 0, 0))
 
     {size, crc, sha, count} = stream(writer, name, method, items, to_bytes)
     {:ok, stop} = :file.position(io, :cur)
@@ -199,7 +220,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     compressed = stop - start
 
     with :ok <- matching(name, sha) do
-      :ok = :file.pwrite(io, offset, local_header(writer, name, method, crc, compressed, size))
+      done(:file.pwrite(io, offset, local_header(writer, name, method, crc, compressed, size)))
 
       record = %{
         name: name,
@@ -246,11 +267,11 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
           bytes = to_bytes.(item)
           size = size + IO.iodata_length(bytes)
           bounded(writer, name, size)
-          out(writer.io, z, bytes)
+          out(writer, z, bytes)
           {size, :erlang.crc32(crc, bytes), :crypto.hash_update(hash, bytes), count + 1}
         end)
 
-      if z, do: :ok = :file.write(writer.io, :zlib.deflate(z, [], :finish))
+      if z, do: put(writer, :zlib.deflate(z, [], :finish))
 
       {size, crc, hash |> :crypto.hash_final() |> Base.encode16(case: :lower), count}
     after
@@ -275,8 +296,13 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     z
   end
 
-  defp out(io, nil, bytes), do: :ok = :file.write(io, bytes)
-  defp out(io, z, bytes), do: :ok = :file.write(io, :zlib.deflate(z, bytes))
+  defp out(writer, nil, bytes), do: put(writer, bytes)
+  defp out(writer, z, bytes), do: put(writer, :zlib.deflate(z, bytes))
+
+  defp put(writer, bytes), do: done(writer.write.(writer.io, bytes))
+
+  defp done(:ok), do: :ok
+  defp done({:error, reason}), do: throw({:refused, {:unwritable, reason}})
 
   # A reader refuses an entry that expands too much, so one that would is written again as it is. The floor is
   # low enough for all the entries below it to stay, together, under the floor of the whole package: so what is
@@ -291,7 +317,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
 
   defp readable(_writer, method, _start, stop, _size), do: {method, stop}
 
-  defp store(%{io: io, path: path}, start, stop) do
+  defp store(%{io: io, path: path} = writer, start, stop) do
     spool = path <> ".spool"
     # always a new file: what an earlier run left there is never copied in
     {:ok, out} = private(spool)
@@ -299,13 +325,15 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     try do
       z = :zlib.open()
       :ok = :zlib.inflateInit(z, -15)
-      inflate_region(io, z, start, stop, out)
+      inflate_region(io, z, start, stop, %{writer | io: out})
       :zlib.close(z)
 
       {:ok, 0} = :file.position(out, 0)
       {:ok, ^start} = :file.position(io, start)
-      {:ok, copied} = :file.copy(out, io)
-      start + copied
+      case :file.copy(out, io) do
+        {:ok, copied} -> start + copied
+        {:error, reason} -> done({:error, reason})
+      end
     after
       :file.close(out)
       File.rm(spool)
@@ -320,10 +348,10 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     inflate_region(io, z, at + byte_size(chunk), stop, out)
   end
 
-  defp drain(_z, {:finished, output}, out), do: :ok = :file.write(out, output)
+  defp drain(_z, {:finished, output}, out), do: put(out, output)
 
   defp drain(z, {:continue, output}, out) do
-    :ok = :file.write(out, output)
+    put(out, output)
     drain(z, :zlib.safeInflate(z, []), out)
   end
 
@@ -362,10 +390,10 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   defp write_directory(%{io: io, offset: offset} = writer) do
     {:ok, ^offset} = :file.position(io, offset)
     headers = writer.records |> Enum.reverse() |> Enum.map(&central_header(writer, &1))
-    :ok = :file.write(io, headers)
+    put(writer, headers)
     size = IO.iodata_length(headers)
     count = length(writer.records)
-    :ok = :file.write(io, ending(count, size, offset))
+    put(writer, ending(count, size, offset))
     # what a failed entry left behind
     :ok = :file.truncate(io)
     :file.sync(io)
