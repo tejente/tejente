@@ -68,6 +68,30 @@ defmodule Tejente.Shared.NetworkPackage.ClassificationTest do
     assert Classification.redact(table, "other", value) == value
   end
 
+  test "NP4 a document of another shape than declared is not carried whole" do
+    table =
+      Table.travels("k.subs", "content",
+        columns: ~w(data),
+        redacted: %{"data" => [{["f", "target", "$am", "vector"], "derived"}]}
+      )
+
+    for value <- [
+          %{"f" => %{"target" => %{"$m" => [["vector", [1]]]}}},
+          %{"f" => %{"target" => [["vector", [1]]]}},
+          %{"f" => "text"},
+          %{"g" => %{}},
+          [%{"f" => %{}}],
+          "text"
+        ] do
+      assert_raise ArgumentError, fn -> Classification.redact(table, "data", value) end
+    end
+
+    # nothing there to carry
+    for value <- [%{}, %{"f" => nil}, %{"f" => %{"target" => %{}}}, nil] do
+      assert Classification.redact(table, "data", value) == value
+    end
+  end
+
   test "NP1 the collections of a package are the tables that travel" do
     assert Classification.collections(tables()) == ["k.claims"]
   end

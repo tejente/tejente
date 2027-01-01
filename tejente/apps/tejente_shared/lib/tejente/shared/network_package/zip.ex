@@ -211,7 +211,7 @@ defmodule Tejente.Shared.NetworkPackage.Zip do
       total > limits.max_total_bytes ->
         {:error, {:package_too_large, total}}
 
-      expands?(total, file_size, limits.total_ratio_floor_bytes, limits) ->
+      total > limits.max_ratio * file_size + limits.total_ratio_floor_bytes ->
         {:error, {:compression_bomb, nil}}
 
       true ->

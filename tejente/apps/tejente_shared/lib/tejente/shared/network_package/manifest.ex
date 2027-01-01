@@ -5,6 +5,7 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
   entry. Pure.
   """
   alias Tejente.Shared.NetworkPackage
+  alias Tejente.Shared.NetworkPackage.Json
 
   @enforce_keys [:format_version, :tejente_version, :network, :created_at, :collections, :entries]
   defstruct [:format_version, :tejente_version, :network, :created_at, :collections, :entries]
@@ -38,9 +39,9 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
   The manifest in `text`, checked; `collections` are the ones the reader knows. A newer format is said before
   anything else of the manifest is looked at: what it says may mean something else.
   """
-  @spec parse(binary(), [String.t()]) :: {:ok, t()} | {:error, NetworkPackage.refusal()}
-  def parse(text, collections) do
-    with {:ok, %{} = json} <- JSON.decode(text),
+  @spec parse(binary(), [String.t()], map()) :: {:ok, t()} | {:error, NetworkPackage.refusal()}
+  def parse(text, collections, limits \\ NetworkPackage.limits()) do
+    with {:ok, %{} = json} <- Json.decode(text, limits.max_manifest_values, limits),
          :ok <- version(json["formatVersion"]),
          {:ok, tejente} <- text(json["tejenteVersion"], "tejenteVersion"),
          {:ok, network} <- network(json["network"]),
@@ -62,6 +63,9 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
       {:error, {reason, _} = refusal}
       when reason in [:newer_format, :bad_manifest, :unknown_collection] ->
         {:error, refusal}
+
+      {:error, :too_complex} ->
+        {:error, {:too_complex, NetworkPackage.manifest_path()}}
 
       # not JSON, or not an object
       _ ->

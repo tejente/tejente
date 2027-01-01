@@ -25,6 +25,37 @@ defmodule Tejente.Shared.Test.PackageWorld do
     Path.join(dir, name)
   end
 
+  @doc "How many handles this machine holds open on the file at `path`."
+  def open_handles(path) do
+    inode = File.stat!(path).inode
+
+    Enum.count(File.ls!("/dev/fd"), fn fd ->
+      match?({:ok, %{inode: ^inode}}, File.stat("/dev/fd/" <> fd))
+    end)
+  end
+
+  @doc "A zip with one line of claims and a manifest that lists it, both deflated."
+  def zip_of_line(line, manifest_extra \\ "") do
+    path = "data/knowledge.claims.jsonl"
+
+    manifest =
+      JSON.encode!(%{
+        "formatVersion" => 1,
+        "tejenteVersion" => "0.14.0",
+        "network" => %{"id" => "acme", "name" => "Acme"},
+        "createdAt" => "2027-01-01T10:00:00Z",
+        "collections" => %{"knowledge.claims" => 1},
+        "entries" => [%{"path" => path, "size" => byte_size(line), "sha256" => sha(line)}]
+      })
+
+    manifest =
+      if manifest_extra == "",
+        do: manifest,
+        else: binary_part(manifest, 0, byte_size(manifest) - 1) <> "," <> manifest_extra <> "}"
+
+    zip([{path, line, method: :deflate}, {"manifest.json", manifest, method: :deflate}])
+  end
+
   @doc "A package with two collections and one file."
   def good_package(options \\ []) do
     path = temp("network.zip")
@@ -97,7 +128,12 @@ defmodule Tejente.Shared.Test.PackageWorld do
 
   defp record({name, content, options}, offset) do
     method = Keyword.get(options, :method, :stored)
-    data = if method == :deflate, do: deflate(content), else: content
+    # `data` replaces the bytes of the entry, whatever `content` the headers describe
+    data =
+      Keyword.get_lazy(options, :data, fn ->
+        if method == :deflate, do: deflate(content), else: content
+      end)
+
     code = if method == :deflate, do: 8, else: Keyword.get(options, :method_code, 0)
     flags = Keyword.get(options, :flags, 0)
     crc = Keyword.get(options, :crc, :erlang.crc32(content))
@@ -120,10 +156,10 @@ defmodule Tejente.Shared.Test.PackageWorld do
     {local, central}
   end
 
-  def deflate(content) do
+  def deflate(content, flush \\ :finish) do
     z = :zlib.open()
     :ok = :zlib.deflateInit(z, :default, :deflated, -15, 8, :default)
-    data = IO.iodata_to_binary(:zlib.deflate(z, content, :finish))
+    data = IO.iodata_to_binary(:zlib.deflate(z, content, flush))
     :zlib.close(z)
     data
   end

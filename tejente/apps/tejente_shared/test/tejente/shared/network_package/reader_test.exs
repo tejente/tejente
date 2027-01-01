@@ -204,6 +204,92 @@ defmodule Tejente.Shared.NetworkPackage.ReaderTest do
     assert reason(zip(entries()), max_manifest_bytes: 10) == :entry_too_large
   end
 
+  defp refused_and_closed(path, limits \\ []) do
+    result = checked(path, limits)
+    assert open_handles(path) == 0, "a handle stayed open after #{inspect(result)}"
+    result
+  end
+
+  test "NP12 the handles of a file are counted" do
+    path = good_package()
+    assert open_handles(path) == 0
+    {:ok, package} = open(path)
+    assert open_handles(path) == 1
+    Reader.close(package)
+    assert open_handles(path) == 0
+  end
+
+  test "NP12 every refusal of open closes the file" do
+    for path <- [
+          zip(entries(), comment: "x"),
+          with_entry("files/../x"),
+          zip(entries([], %{"formatVersion" => 2})),
+          zip_of_line("{}\n", ~s("x":#{String.duplicate("[", 200)}))
+        ] do
+      assert {:error, _} = refused_and_closed(path)
+    end
+  end
+
+  test "NP12 a number too large to decode is refused in a line and in the manifest" do
+    line = ~s({"n":) <> String.duplicate("7", 2_000_000) <> "}\n"
+    manifest = ~s("x":) <> String.duplicate("7", 10_000_000)
+    unchecked = [max_number_chars: 20_000_000]
+
+    assert refused_and_closed(zip_of_line(line)) ==
+             {:error, {:too_complex, "data/knowledge.claims.jsonl"}}
+
+    assert refused_and_closed(zip_of_line("{}\n", manifest)) ==
+             {:error, {:too_complex, "manifest.json"}}
+
+    # and what the decoder itself cannot take is refused too, should a limit let it through
+    assert refused_and_closed(zip_of_line(line), unchecked) ==
+             {:error, {:bad_line, "data/knowledge.claims.jsonl"}}
+
+    assert refused_and_closed(zip_of_line("{}\n", manifest), unchecked) ==
+             {:error, {:bad_manifest, "json"}}
+  end
+
+  test "NP13 nesting, values and digits of a line or of the manifest are limited" do
+    deep = fn n -> ~s({"a":) <> String.duplicate("[", n) <> String.duplicate("]", n) <> "}\n" end
+    wide = fn n -> ~s({"a":[) <> Enum.map_join(1..n, ",", fn _ -> "1" end) <> "]}\n" end
+    long = fn n -> ~s({"a":) <> String.duplicate("1", n) <> "}\n" end
+    limits = [max_depth: 20, max_line_values: 50, max_number_chars: 30]
+    line = {:error, {:too_complex, "data/knowledge.claims.jsonl"}}
+
+    # the object itself is a level, a value for each of `{`, `[`, `:` and `,`
+    assert checked(zip_of_line(deep.(19)), limits) == :ok
+    assert checked(zip_of_line(deep.(20)), limits) == line
+    assert checked(zip_of_line(wide.(48)), limits) == :ok
+    assert checked(zip_of_line(wide.(49)), limits) == line
+    assert checked(zip_of_line(long.(30)), limits) == :ok
+    assert checked(zip_of_line(long.(31)), limits) == line
+
+    # what a string says is text, whatever it looks like
+    text =
+      String.duplicate("[{,:", 100) <> ~s(\\"1234567890) <> String.duplicate("9", 100) <> "\\\\"
+
+    assert checked(zip_of_line(~s({"a":"#{text}"}) <> "\n"), limits) == :ok
+
+    for limits <- [[max_depth: 2], [max_manifest_values: 5], [max_number_chars: 1]] do
+      assert refused_and_closed(zip(entries()), limits) ==
+               {:error, {:too_complex, "manifest.json"}}
+    end
+  end
+
+  test "NP12 a deflate stream with no final block, or with bytes after its end, is refused" do
+    content = ~s({"id":"c1"}\n)
+    corrupt = {:error, {:corrupt, @claims}}
+
+    for data <- [
+          deflate(content, :sync),
+          deflate(content) <> "HIDDEN",
+          deflate(content) <> :binary.copy("HIDDEN", 50_000),
+          deflate(content) <> deflate("more")
+        ] do
+      assert checked(replacing(@claims, content, method_code: 8, data: data)) == corrupt
+    end
+  end
+
   test "NP6 a newer format is refused with its own reason" do
     path = zip(entries([], %{"formatVersion" => 2}))
     assert open(path) == {:error, {:newer_format, 2}}

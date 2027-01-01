@@ -10,7 +10,8 @@ defmodule Tejente.Shared.NetworkPackage do
   # An integer of the format alone, apart from the version of Tejente (NP6).
   @format_version 1
   @manifest "manifest.json"
-  @collection ~r/\A[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?\z/
+  # the length of a name of Postgres, so that a header stays short
+  @collection ~r/\A[a-z][a-z0-9_]{0,62}(\.[a-z][a-z0-9_]{0,62})?\z/
   @sha256 ~r/\A[0-9a-f]{64}\z/
 
   @gigabyte 1_073_741_824
@@ -19,8 +20,18 @@ defmodule Tejente.Shared.NetworkPackage do
     max_entry_bytes: 16 * @gigabyte,
     max_total_bytes: 64 * @gigabyte,
     max_line_bytes: 32 * 1_048_576,
-    max_manifest_bytes: 64 * 1_048_576,
-    # how many times its compressed size an entry, or the whole package, may expand, once above the floor
+    # `max_entries` entries of some 180 bytes each
+    max_manifest_bytes: 48 * 1_048_576,
+    # what decoding costs is the number of values, not the bytes (`Json`): the largest rows are an import of
+    # 25 MB of text in segments, or a long history, some tens of thousands of values
+    max_line_values: 500_000,
+    # seven for each of `max_entries` entries, and the collections
+    max_manifest_values: 1_600_000,
+    max_depth: 128,
+    # Postgres writes the largest float in 309 digits
+    max_number_chars: 512,
+    # how many times its compressed size an entry may expand once above its floor, and the whole package
+    # beyond the total floor
     max_ratio: 200,
     ratio_floor_bytes: 10 * 1_048_576,
     total_ratio_floor_bytes: @gigabyte

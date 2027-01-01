@@ -11,7 +11,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   import Bitwise
 
   alias Tejente.Shared.NetworkPackage
-  alias Tejente.Shared.NetworkPackage.Manifest
+  alias Tejente.Shared.NetworkPackage.{Json, Manifest}
 
   defstruct [
     :io,
@@ -36,23 +36,48 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   # a regular file with rw-r--r--, as unix writes it
   @attributes 0o100644 * 0x10000
 
-  @doc "Options: `network` (`%{id:, name:}`), `tejente_version`, `created_at` and `limits`."
+  @doc """
+  Options: `network` (`%{id:, name:}`), `tejente_version`, `created_at` and `limits`. A file at `path` is
+  replaced; the new one is readable by its user only, as it holds content and e-mails.
+  """
   @spec create(Path.t(), keyword()) :: {:ok, t()} | {:error, NetworkPackage.refusal()}
   def create(path, options) do
-    case :file.open(path, [:raw, :binary, :read, :write]) do
-      {:ok, io} ->
-        {:ok,
-         %__MODULE__{
-           io: io,
-           path: path,
-           network: Keyword.fetch!(options, :network),
-           tejente_version: Keyword.fetch!(options, :tejente_version),
-           created_at: Keyword.fetch!(options, :created_at),
-           limits: NetworkPackage.limits(Keyword.get(options, :limits, []))
-         }}
+    network = Keyword.fetch!(options, :network)
+    tejente_version = Keyword.fetch!(options, :tejente_version)
 
-      {:error, reason} ->
-        {:error, {:unwritable, reason}}
+    with :ok <- said(tejente_version, "tejenteVersion"),
+         :ok <- said(network.id, "network.id"),
+         :ok <- said(network.name, "network.name"),
+         {:ok, io} <- private(path) do
+      {:ok,
+       %__MODULE__{
+         io: io,
+         path: path,
+         network: network,
+         tejente_version: tejente_version,
+         created_at: Keyword.fetch!(options, :created_at),
+         limits: NetworkPackage.limits(Keyword.get(options, :limits, []))
+       }}
+    end
+  end
+
+  # what the manifest says has to be text, or the reader refuses it
+  defp said(value, field) do
+    if is_binary(value) and value != "" and String.valid?(value),
+      do: :ok,
+      else: {:error, {:bad_manifest, field}}
+  end
+
+  # A new empty file nobody else may read, before anything is written in it. What was there goes first:
+  # nothing of it is kept, and a link left in its place is not followed.
+  defp private(path) do
+    _ = File.rm(path)
+
+    with {:ok, io} <- :file.open(path, [:raw, :binary, :read, :write, :exclusive]),
+         :ok <- File.chmod(path, 0o600) do
+      {:ok, io}
+    else
+      {:error, reason} -> {:error, {:unwritable, reason}}
     end
   end
 
@@ -102,6 +127,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     name = NetworkPackage.manifest_path()
 
     with :ok <- within(byte_size(text), writer.limits.max_manifest_bytes, :entry_too_large, name),
+         :ok <- simple(text, writer.limits.max_manifest_values, name, writer.limits),
          {:ok, writer, _} <- add(writer, name, :deflate, [text], & &1),
          :ok <- write_directory(writer),
          :ok <- :file.close(writer.io) do
@@ -118,11 +144,30 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   end
 
   defp line(row, name, limits) do
-    text = JSON.encode!(row)
+    text = encoded(row, name)
 
-    if byte_size(text) > limits.max_line_bytes,
-      do: throw({:refused, {:line_too_long, name}}),
-      else: [text, ?\n]
+    with :ok <- within(byte_size(text), limits.max_line_bytes, :line_too_long, name),
+         :ok <- simple(text, limits.max_line_values, name, limits) do
+      [text, ?\n]
+    else
+      {:error, refusal} -> throw({:refused, refusal})
+    end
+  end
+
+  # A line is a JSON object: a struct may be a map and still be written as text.
+  defp encoded(row, name) do
+    case row |> JSON.encode_to_iodata!() |> IO.iodata_to_binary() do
+      "{" <> _ = text -> text
+      _ -> throw({:refused, {:bad_line, name}})
+    end
+  rescue
+    _ in [Protocol.UndefinedError, ErlangError, ArgumentError] ->
+      throw({:refused, {:bad_line, name}})
+  end
+
+  defp simple(text, max_values, name, limits) do
+    with {:error, reason} <- Json.check(text, max_values, limits),
+         do: {:error, {reason, name}}
   end
 
   defp add(writer, name, method, items, to_bytes) do
@@ -233,9 +278,13 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   defp out(io, nil, bytes), do: :ok = :file.write(io, bytes)
   defp out(io, z, bytes), do: :ok = :file.write(io, :zlib.deflate(z, bytes))
 
-  # A reader refuses an entry that expands too much, so one that would is written again as it is.
+  # A reader refuses an entry that expands too much, so one that would is written again as it is. The floor is
+  # low enough for all the entries below it to stay, together, under the floor of the whole package: so what is
+  # written never expands more than a reader takes.
   defp readable(%{limits: limits} = writer, :deflate, start, stop, size) do
-    if size > limits.ratio_floor_bytes and size > limits.max_ratio * (stop - start),
+    floor = min(limits.ratio_floor_bytes, div(limits.total_ratio_floor_bytes, limits.max_entries))
+
+    if size > floor and size > limits.max_ratio * (stop - start),
       do: {:stored, store(writer, start, stop)},
       else: {:deflate, stop}
   end
@@ -244,7 +293,8 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
 
   defp store(%{io: io, path: path}, start, stop) do
     spool = path <> ".spool"
-    {:ok, out} = :file.open(spool, [:raw, :binary, :read, :write])
+    # always a new file: what an earlier run left there is never copied in
+    {:ok, out} = private(spool)
 
     try do
       z = :zlib.open()

@@ -25,7 +25,11 @@ defmodule Tejente.Shared.NetworkPackage.Classification do
   @spec collections([Table.t()]) :: [String.t()]
   def collections(tables), do: for(%{class: :travels, name: name} <- tables, do: name)
 
-  @doc "`value` of `column` without what the table says it must not carry. Keys of `value` are strings."
+  @doc """
+  `value` of `column` without what the table says it must not carry. Keys of `value` are strings. It raises
+  `ArgumentError` when the document does not have the shape the path was written for: what cannot be found
+  cannot be said to be left out.
+  """
   @spec redact(Table.t(), String.t(), term()) :: term()
   def redact(%Table{redacted: redacted}, column, value) do
     redacted
@@ -33,16 +37,18 @@ defmodule Tejente.Shared.NetworkPackage.Classification do
     |> Enum.reduce(value, fn {path, _reason}, value -> delete(value, path) end)
   end
 
+  # Nothing there, so nothing to leave out.
+  defp delete(nil, _path), do: nil
+  defp delete(value, _path) when value == %{}, do: value
+
   defp delete(%{} = value, [key]), do: Map.delete(value, key)
 
-  defp delete(%{} = value, [key | rest]) do
-    case value do
-      %{^key => inner} -> %{value | key => delete(inner, rest)}
-      _ -> value
-    end
-  end
+  defp delete(%{} = value, [key | rest]) when is_map_key(value, key),
+    do: Map.update!(value, key, &delete(&1, rest))
 
-  defp delete(value, _path), do: value
+  defp delete(_value, path),
+    do:
+      raise(ArgumentError, "a document has not the shape to leave out #{Enum.join(path, ".")} of")
 
   defp own_gaps(%Table{name: name} = table, schema) do
     no_reason = if blank?(table.reason), do: [{:no_reason, name}], else: []

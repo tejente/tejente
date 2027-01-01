@@ -9,7 +9,7 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
   process that opened it.
   """
   alias Tejente.Shared.NetworkPackage
-  alias Tejente.Shared.NetworkPackage.{Manifest, Zip}
+  alias Tejente.Shared.NetworkPackage.{Json, Manifest, Zip}
 
   @enforce_keys [:io, :entries, :limits]
   defstruct [:io, :entries, :limits, :manifest]
@@ -27,18 +27,27 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
 
     with {:ok, %{type: :regular, size: size}} <- File.stat(path),
          {:ok, io} <- :file.open(path, [:raw, :binary, :read]) do
-      case load(io, size, collections, limits) do
-        {:ok, package} ->
-          {:ok, package}
-
-        {:error, refusal} ->
-          :file.close(io)
-          {:error, refusal}
-      end
+      load_or_close(io, size, collections, limits)
     else
       {:ok, _} -> {:error, {:unreadable, :not_a_file}}
       {:error, reason} -> {:error, {:unreadable, reason}}
     end
+  end
+
+  # The file stays open only in a package that is handed over, whatever went wrong.
+  defp load_or_close(io, size, collections, limits) do
+    load(io, size, collections, limits)
+  catch
+    kind, reason ->
+      :file.close(io)
+      :erlang.raise(kind, reason, __STACKTRACE__)
+  else
+    {:ok, package} ->
+      {:ok, package}
+
+    {:error, refusal} ->
+      :file.close(io)
+      {:error, refusal}
   end
 
   @spec close(t()) :: :ok
@@ -73,7 +82,7 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
         when acc: term()
   def reduce_collection(%__MODULE__{} = package, collection, acc, fun) do
     path = NetworkPackage.collection_path(collection)
-    rules = %{path: path, max: package.limits.max_line_bytes, fun: fun}
+    rules = %{path: path, limits: package.limits, fun: fun}
 
     with {:ok, count} <- fetch(package.manifest.collections, collection, path),
          {:ok, {[], 0, acc, ^count}} <-
@@ -116,15 +125,18 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
     parts = if piece == "", do: parts, else: [piece | parts]
 
     cond do
-      length > rules.max -> {:error, {:line_too_long, rules.path}}
+      length > rules.limits.max_line_bytes -> {:error, {:line_too_long, rules.path}}
       rest == [] -> {:cont, {parts, length, acc, count}}
       true -> ended(parts, rest, acc, count, rules)
     end
   end
 
   defp ended(parts, [next | rest], acc, count, rules) do
-    case JSON.decode(parts |> Enum.reverse() |> IO.iodata_to_binary()) do
+    text = parts |> Enum.reverse() |> IO.iodata_to_binary()
+
+    case Json.decode(text, rules.limits.max_line_values, rules.limits) do
       {:ok, %{} = row} -> split(next, rest, {[], 0, rules.fun.(row, acc), count + 1}, rules)
+      {:error, :too_complex} -> {:error, {:too_complex, rules.path}}
       _ -> {:error, {:bad_line, rules.path}}
     end
   end
@@ -133,11 +145,19 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
     with {:ok, entries} <- Zip.entries(io, size, limits),
          package = %__MODULE__{io: io, entries: entries, limits: limits},
          {:ok, text} <- manifest_text(package),
-         {:ok, manifest} <- Manifest.parse(text, collections),
+         {:ok, manifest} <- Manifest.parse(text, collections, for_entries(limits, entries)),
          :ok <- same_entries(entries, manifest) do
       {:ok, %{package | manifest: manifest}}
     end
   end
+
+  # A manifest says seven values for each entry and two for each collection, so a small package is not given
+  # the room of a large one.
+  defp for_entries(limits, entries),
+    do: %{
+      limits
+      | max_manifest_values: min(limits.max_manifest_values, 10 * map_size(entries) + 100)
+    }
 
   defp manifest_text(%{entries: entries} = package) do
     path = NetworkPackage.manifest_path()
@@ -184,12 +204,14 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
     z = if entry.method == :deflate, do: :zlib.open()
 
     try do
-      if z, do: :ok = :zlib.inflateInit(z, -15)
+      # `:error` refuses bytes after the end of the stream; `ended/2` asks that it has one
+      if z, do: :ok = :zlib.inflateInit(z, -15, :error)
 
-      state = %{size: 0, crc: 0, hash: :crypto.hash_init(:sha256), acc: acc, done: z == nil}
+      state = %{size: 0, crc: 0, hash: :crypto.hash_init(:sha256), acc: acc}
 
       with {:ok, state} <- chunks(io, z, entry, entry.data, entry.compressed, state, fun),
-           :ok <- complete(state, entry) do
+           :ok <- complete(state, entry),
+           :ok <- ended(z, entry) do
         sha = state.hash |> :crypto.hash_final() |> Base.encode16(case: :lower)
         {:ok, {state.acc, sha}}
       end
@@ -201,8 +223,17 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
   defp complete(%{size: size}, %{size: declared, name: name}) when size != declared,
     do: {:error, {:size_mismatch, name}}
 
-  defp complete(%{crc: crc, done: done}, %{crc: declared, name: name}),
-    do: if(done and crc == declared, do: :ok, else: {:error, {:corrupt, name}})
+  defp complete(%{crc: crc}, %{crc: declared, name: name}),
+    do: if(crc == declared, do: :ok, else: {:error, {:corrupt, name}})
+
+  # Ending the inflation fails unless the final block of the stream was read.
+  defp ended(nil, _entry), do: :ok
+
+  defp ended(z, entry) do
+    :zlib.inflateEnd(z)
+  catch
+    :error, _ -> {:error, {:corrupt, entry.name}}
+  end
 
   defp chunks(_io, _z, _entry, _at, 0, state, _fun), do: {:ok, state}
 
@@ -236,7 +267,7 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
 
   defp continue(_more, _z, _entry, {:error, refusal}, _fun), do: {:error, refusal}
   defp continue(:continue, z, entry, {:ok, state}, fun), do: inflated(z, [], entry, state, fun)
-  defp continue(:finished, _z, _entry, {:ok, state}, _fun), do: {:ok, %{state | done: true}}
+  defp continue(:finished, _z, _entry, {:ok, state}, _fun), do: {:ok, state}
 
   defp safe_inflate(z, input) do
     :zlib.safeInflate(z, input)

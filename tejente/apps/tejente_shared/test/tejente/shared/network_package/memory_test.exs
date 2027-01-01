@@ -85,4 +85,75 @@ defmodule Tejente.Shared.NetworkPackage.MemoryTest do
     assert written < @ceiling, "writing used #{div(written, @megabyte)} MB"
     assert read < @ceiling, "reading used #{div(read, @megabyte)} MB"
   end
+
+  defp opened(path) do
+    case Reader.open(path, collections: collections()) do
+      {:ok, package} ->
+        result = Reader.verify(package)
+        Reader.close(package)
+        result
+
+      refusal ->
+        refusal
+    end
+  end
+
+  @tag timeout: 300_000
+  test "NP13 a line of nested arrays and a manifest padded with values are refused without being decoded" do
+    nested = String.duplicate("[", 2_000_000) <> String.duplicate("]", 2_000_000)
+    # under the floor of the bomb check, so that only the values stop them
+    wide = "[" <> String.duplicate("{},", 3_000_000) <> "{}]"
+
+    for {path, name} <- [
+          {zip_of_line(~s({"a":) <> nested <> "}\n"), "data/knowledge.claims.jsonl"},
+          {zip_of_line(~s({"a":) <> wide <> "}\n"), "data/knowledge.claims.jsonl"},
+          {zip_of_line("{}\n", ~s("x":) <> wide), "manifest.json"}
+        ] do
+      {result, used} = peak(fn -> opened(path) end)
+      assert result == {:error, {:too_complex, name}}
+      # the text itself, up to 32 MiB of a line, and no decoded value
+      assert used < 100 * @megabyte, "#{div(used, @megabyte)} MB"
+    end
+  end
+
+  @tag timeout: 300_000
+  test "NP13 the most complex line and the largest manifest that are taken stay within a bound" do
+    limits = Tejente.Shared.NetworkPackage.limits()
+    # the values that cost the most to decode: objects of one key, three of the count each
+    objects = div(limits.max_line_values - 3, 3)
+
+    line =
+      ~s({"a":[) <> Enum.map_join(1..objects, ",", &~s({"#{&1}":1})) <> "]}\n"
+
+    {result, used} = peak(fn -> opened(zip_of_line(line)) end)
+    assert result == :ok
+    assert used < 400 * @megabyte, "#{div(used, @megabyte)} MB"
+
+    # a manifest of a small package can say only what its few entries need: padding it is refused outright
+    padding = ~s("x":[) <> Enum.map_join(1..100_000, ",", &~s({"#{&1}":1})) <> "]"
+    {result, used} = peak(fn -> opened(zip_of_line("{}\n", padding)) end)
+    assert result == {:error, {:too_complex, "manifest.json"}}
+    assert used < 50 * @megabyte, "#{div(used, @megabyte)} MB"
+
+    path = temp("full.zip")
+    {:ok, w} = Writer.create(path, writer_options())
+
+    w =
+      Enum.reduce(1..(limits.max_entries - 1), w, fn n, w ->
+        content = Integer.to_string(n)
+        {:ok, w} = Writer.file(w, sha(content), [content])
+        w
+      end)
+
+    {:ok, _} = Writer.close(w)
+
+    {result, used} =
+      peak(fn ->
+        {:ok, package} = Reader.open(path, collections: collections())
+        Reader.close(package)
+      end)
+
+    assert result == :ok
+    assert used < 700 * @megabyte, "#{div(used, @megabyte)} MB"
+  end
 end
