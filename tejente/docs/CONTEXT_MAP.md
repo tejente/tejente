@@ -435,3 +435,7 @@ Words of the search (PF42–PF44, ADR-147). No port changes: the Ecto adapter of
 `lexical_words`, which a trigger of `lexical_index` keeps, and a migration fills the old rows. Those it cannot
 write are listed in `lexical_words_pending`, and the same adapter reads them from `lexical_index`. No context
 subscribes to anything new and no contract changes.
+
+The package of a network (SPRINT-179, ADR-156): `shared` gains `Tejente.Shared.NetworkPackage` (manifest, streaming
+zip writer, hostile-input reader and the `Table` classification), and `knowledge` and `networks` each declare
+`PackageTables` for their own tables in `shared/infrastructure`. No new context, aggregate, event or table.

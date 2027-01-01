@@ -5658,3 +5658,42 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 
 - The format of the fleet folder and the commands are public from here: a change has to read what is there.
 - `fleet-macos` is seen for the first time in the pull request of a release.
+
+## ADR-156: The package of a network, and where it lives
+
+- **Date:** 2027-01-01
+- **Status:** Accepted (scope decided by Ricardo, 2027-01-01)
+- **Context:** A network has to leave one instance and enter another. `network.json` carries areas and members,
+  no content. The two schemas of a network belong to two contexts that may not depend on each other, and the
+  format is of neither. The file is read on a server from whoever hands it over.
+
+### Decision
+
+- **The format is in the kernel** (`Tejente.Shared.NetworkPackage`): the only code every context may use. It
+  knows no table and no context; it uses Elixir, `:zlib`, `:crypto` and files. A new app for it was not made:
+  it would add a build and image step for a few modules.
+- **Each context declares its tables** (`<ctx>/shared/infrastructure/package_tables.ex`, beside
+  `TenantGuard`), as data of the kernel's `Table`. A test of each context compares it with the database.
+  Who composes an export passes the collections of both to the writer and the reader.
+- **A zip written by the project, not `:zip`.** The tests run on OTP 27.0.1, whose `:zip` has no Zip64, and
+  `:zip` was not known to keep an entry out of memory on any version. The writer deflates lines and stores
+  files, states every size with Zip64 and patches the local header instead of using data descriptors.
+- **The reader takes only what the writer writes:** no comment, no data descriptor, no extra field but Zip64,
+  no gap between entries. A package unzipped and zipped again by another tool is refused.
+- **JSON lines,** one file per table (`knowledge.claims`, `networks.roles`), so that nothing is loaded whole.
+- **Ids are kept.** Numbers of a sequence shared by the instance do not travel: lines go in their order.
+- **The address of an external system travels readable;** its signing secret does not (Ricardo).
+- **Left out beyond secrets** (to be corrected in review): usage and questions, open form links, MCP event
+  webhooks, whether the network is suspended, when each member joined and the wake preference, and the AI
+  settings, limits, vault prefix and key reference of the settings.
+
+### Consequences
+
+- The package is not encrypted: it holds the content of the network and the e-mails of its members (SPRINT-183
+  adds the password).
+- A piece of a `jsonb` column that must not travel has to be declared by path: the tests see a new column, not
+  a new field inside a document.
+- What the destination has to do: compute vectors and indexes, number sequences, give each external system a
+  new signing secret, point each document version at its own vault, and find members by e-mail.
+- `reduce_collection` and `reduce_file` check size and hash at the end of an entry: an import verifies the
+  package first, or undoes what it did when they refuse.
