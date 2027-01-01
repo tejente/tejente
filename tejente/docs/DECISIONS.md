@@ -5777,3 +5777,56 @@ take long, and download it later. TN6 gave "export" to the instance admin only.
 - A member removed and an area changed at once may make the rows be read again.
 - Rolling back the migration drops the table; sealed files it named stay until their network is deleted.
 
+## ADR-158: a network is imported as a new one that does not exist until it is whole (SPRINT-181)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+ADR-156 fixed the package and ADR-157 the export. The instance account must be able to bring one in. The package
+is written by somebody else, and files cannot be stored in the transaction of the rows.
+
+### Decision
+
+- **Who.** The permission `networks.network.import`, of `instance_admin` only, for a person signed in.
+- **A state, not one transaction.** `knowledge.network_status` records the import before any content. In
+  `networks` the row of the network only reserves the id (status `deleted` plus `importing_job`, so the previous
+  release takes it for a tombstone); every other row of `networks` is written in the activating transaction.
+- **One server at a time,** under a lease on the job, renewed by a heartbeat. Each claim raises an epoch, and
+  every write of `knowledge` rows checks it: a server that comes back writes and removes nothing. A server that
+  died is not resumed: what it wrote is purged and the import fails, to be asked again.
+- **The package is hostile.** Besides NP6 and NP10-NP13, every stored document is walked before `Codec` sees it:
+  closed lists of structs per column, atoms the code itself writes, closed values for states, bounded depth,
+  numbers and dates. Columns come from the static declarations.
+- **Rows** go in by `jsonb_populate_recordset`, in the order of the package, numbered again. Nothing goes through
+  the use cases, so nothing is emitted.
+- **Upload** in parts of 8 MiB, sealed in the vault under a scope of no network, dropped when the import ends and,
+  if never finished, after a day. The limit is `TEJENTE_IMPORT_MAX_MB` (5120).
+- **Members wait** in `networks.awaiting_members`. They are actors of the network with no account: LoadNetworkConfig
+  marks them `awaiting` and nothing is sent to them. Accepting an invitation for their actor id takes their name
+  and the end and reason of their roles. Nobody else can be given that actor id.
+- **The administrator** is invited as the instance (AUTH22). With mail the instance account never sees the link.
+- **External systems** get a new secret and wait (`waits_confirmation`). A phase may be theirs meanwhile; the
+  store queues nothing without a confirmed address, and the test that confirms queues the open phases.
+
+### What is not restored
+
+Accounts, sessions and API keys; invitations; links of forms (a submission keeps the id of its link, which no
+longer exists); webhook subscriptions of agents; the AI key, the mail, model settings and limits of the
+network; signing secrets, PINs and tests of external systems; leases and works held by agents or systems; the
+status and the last change date of the network (a suspended one comes in active); sequence numbers. Imports of
+documents pending or running arrive failed. Vectors, indexed words, pending trays and the storage count are
+rebuilt. The instance adds to the admin log what it does.
+
+### Consequences
+
+- The rows of `networks` are written in one transaction, with a limit of 200 000.
+- A node of the previous release that **boots** during an import takes the reserved row for a deleted network and
+  purges what was written: the import fails, and nothing else is lost.
+- A server that stalls past its lease while storing a file, and stores it after the purge, leaves that file
+  unreferenced until a network of that id is deleted.
+- A server that is alive but stuck keeps its import, as its heartbeat goes on.
+- The address of an external system is checked for its form on arrival, and for where it leads when something is
+  sent to it, as any address.
+- Skills and workflows of a package are instructions for agents: it must come from somebody trusted.
+- Rolling back the migrations drops the jobs and the members who wait; it is done by not importing.

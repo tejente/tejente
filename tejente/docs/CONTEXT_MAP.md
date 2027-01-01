@@ -446,3 +446,9 @@ table `knowledge.network_exports`; ports `PackageRows`, `NetworkSource`, `Export
 `ExportWorker`; `networks` gains the read `ReadPackageRows` (port `PackageRows`) and depends on
 `knowledge_contracts` for the event. The web composes `NetworkSource` (rows of `networks`, e-mails of `accounts`),
 `ExportNotifier` (mail) and the download route.
+
+The import of a whole network (SPRINT-181, ADR-158): `knowledge` gains the module `imports` (port `ImportData`) and
+the status `importing` of its projection; `networks` gains the import jobs (`network_imports`, ports
+`NetworkImportStore` and `ImportRows`) and the members who wait (`awaiting_members`). `shared` gains
+`NetworkPackage.Lines`. The web composes the whole (`TejenteWeb.NetworkImports` and its runner): contexts do not
+call each other, and no event is added.

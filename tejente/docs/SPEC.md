@@ -1751,3 +1751,43 @@ No screen yet: the use cases and the download address.
 - **NX15** An export is a copy of the network at its snapshot: the text of an entity purged and the content of a
   document retired later stay in it until it is removed or expires. Whoever needs them gone removes the export.
 
+## The import of a whole network (SPRINT-181, ADR-158)
+
+No screen yet: the use cases.
+
+- **NI1** Only the instance account, signed in on the web and checked on each call, shall start, send, see and
+  cancel an import. Never an agent key or an administrator of a network. It gets no access to what is imported.
+- **NI2** While a network is imported it shall be for everybody as one that does not exist: web, MCP, API,
+  search, form links, invitations, schedulers, event consumers and mail. The previous release, during a rolling
+  deploy, sees it as deleted, never as active.
+- **NI3** The package shall be checked whole before any content is written: format, hashes and counts, every row
+  against the columns and types of its collection, and every reference. A row that names another network or has a
+  column Tejente does not have refuses it.
+- **NI4** Nothing of the package shall be trusted as Tejente's own: a stored value is taken only when it decodes
+  to what its column holds, with the atoms and structs Tejente writes there; nobody in it may pass for Tejente or
+  the instance, or hold a permission outside the network.
+- **NI5** Every row and content of the package shall be in the new network, with the same ids and in the same
+  order. The server sets `network_id`; it is never read. Nothing emits an event for what is inserted.
+- **NI6** The id is that of the package or another the instance account gives; one that anything has, a deleted
+  network included, is refused. Files are sealed with the key of the new network under their own hash, recomputed.
+- **NI7** Nothing of the work of the origin runs: pending or running imports of documents fail, leases end, and
+  works held by an agent or a system are released.
+- **NI8** An import that fails, or whose server dies, shall leave no row, file nor id taken. Asking again with the
+  same request makes no second network.
+- **NI9** A server that lost the lease of an import shall neither write nor remove anything of it.
+- **NI10** The instance account gives the e-mail of the administrator, invited as in AUTH22. A member of the
+  package with that address keeps their actor id, with `admin` and `role:admin`; otherwise a new actor.
+- **NI11** The other members wait: actor id, name, kind, roles and e-mail, with no access. Their names show in the
+  history and what they owned or had assigned keeps resolving. Nothing is sent to them until they join. The
+  network has one network skill, and no mail but the invitation, webhook or event leaves for imported content.
+- **NI12** Follows and subscriptions come with their person and tell what happens after they join. Indexes are
+  rebuilt once active, which search and `whoami` say; with no model the search by words works.
+- **NI13** An external system comes with its address, areas and the workflows that name it, with a new signing
+  secret, waiting for the PIN and the test (XS3-XS5). Nothing is queued for it before; a phase that is its says it
+  waits, and confirming sends the notice of the phases open then.
+- **NI14** An e-mail of a platform account is refused for the administrator (AUTH21), when it is given and again
+  when the network is activated.
+- **NI15** A network exported from an instance with local storage shall be imported in one with S3, and the other
+  way round, with its documents inside the zip: every document downloads at the destination with the same bytes,
+  name and media type. The package holds the bytes of every file and nothing that depends on the backend (no
+  bucket, object key, path, wrapped key or backend name), and the destination does not reach the origin.
