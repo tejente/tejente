@@ -70,11 +70,38 @@ Tests first in each step, named after their R-id.
 
 ## Criterios de aceptación
 
-- [ ] A tenant table without a class, or a column of a travelling table that is neither declared as travelling nor as left out, fails a test — a test that adds one to the list and sees it fail.
-- [ ] A package written by the writer opens with `unzip -t` and Python's `zipfile` — test or script whose output is pasted.
-- [ ] Writing and reading a file of 300 MB does not hold it in memory — test that measures the memory of the process.
-- [ ] An entry and a package of more than 4 GB are written and read — run once by hand, output pasted.
-- [ ] A path out of the package, link, repeated or unexpected entry, wrong size or hash, missing entry, compression bomb and a newer format are each refused with their own reason — one test each.
+- [x] A tenant table without a class, or a column of a travelling table that is neither declared as travelling nor as left out, fails a test — a test that adds one to the list and sees it fail.
+  - `package_tables_test.exs` of `knowledge` (10 passed) and of `networks` (6 passed): each compares its declaration with the database and expects no gap, then adds `new_table` and `new_column` and expects `{:unclassified_table, …}` and `{:unclassified_column, …}`.
+- [x] A package written by the writer opens with `unzip -t` and Python's `zipfile` — test or script whose output is pasted.
+  - `writer_test.exs`, "NP7 unzip and the zipfile of Python open the package" (`unzip -t`: "No errors detected"; `testzip()` is `None`). Also by hand with `ditto -x -k` of macOS: extracted `manifest.json`, `files/<sha256>` and `data/knowledge.claims.jsonl`, read as `{"id":"c1","text":"Señal de obra: 30 %"}`. It was not opened by clicking in the Finder.
+- [x] Writing and reading a file of 300 MB does not hold it in memory — test that measures the memory of the process.
+  - `memory_test.exs` (300 MB file and 200,000 lines). Highest memory of the virtual machine over its baseline in three runs: writing 701, 218 and 671 KB, reading 870, 860 and 875 KB; the control that holds the file whole reads 308,012 to 308,058 KB.
+- [x] An entry and a package of more than 4 GB are written and read — run once by hand, output pasted.
+  - One file of 4,613,734,400 bytes, a collection and a second file after it, on OTP 27.0.1; files deleted afterwards:
+
+    ```
+    written in 2s: 4613735661 bytes
+    verify: :ok
+    large file bytes: {:ok, 4613734400}
+    file after 4 GB: {:ok, "after the large one"}
+    read in 5s; highest memory of the VM 86 MB
+    unzip -t: No errors detected in compressed data of .../big.zip.
+    python zipfile: files/6982… 4613734400 4613734400 0 0
+                    data/knowledge.claims.jsonl 12 14 4613734520 8
+                    files/e2b8… 19 19 4613734611 0
+    testzip: None
+    ```
+- [x] A path out of the package, link, repeated or unexpected entry, wrong size or hash, missing entry, compression bomb and a newer format are each refused with their own reason — one test each.
+  - `reader_test.exs`: `:path_traversal`, `:absolute_path`, `:backslash`, `:unexpected_entry`, `:link`, `:not_a_file`, `:duplicate_entry`, `:encrypted`, `:unsupported_method`, `:data_descriptor`, `:header_mismatch`, `:unaccounted_bytes`, `:not_a_package`, `:truncated`, `:size_mismatch`, `:hash_mismatch`, `:corrupt`, `:missing_entry`, `:count_mismatch`, `:bad_line`, `:compression_bomb`, `:line_too_long`, `:too_many_entries`, `:entry_too_large`, `:package_too_large`, `{:newer_format, 2}`; `:unknown_collection` and `:bad_manifest` in `manifest_test.exs`.
+
+## Decisions taken while executing
+
+- **Where it lives:** the format in `Tejente.Shared.NetworkPackage`; `PackageTables` in `shared/infrastructure` of `knowledge` and of `networks` (ADR-156).
+- **Own zip writer and reader, not `:zip`:** the worktree runs OTP 27.0.1, whose `:zip` has no Zip64. Nothing of `:zip` is used, so OTP 27.3.4.12 adds no assumption.
+- **Numbers of sequences do not travel** (`seq`, and `id` of the role histories and the admin log): several tables are keyed by them alone. Lines go in their order and are numbered again.
+- **The reader takes only the shape the writer gives:** no comment, data descriptor, extra field but Zip64 or gap. A package zipped again by another tool is refused.
+- **Left out, to be corrected in review:** `status`, `origin`, `opened_by` and `own_ai_key_required` of a network; `llm`, `quotas`, `vault_prefix` and `encryption_key_ref` of the settings; `joined_at` and `wake_on_handoff` of a member (the sprint lists the fields of a member); `answer_verdicts` and `work_claims` as rebuilt; `skill_refusals` with the installs; the unconfirmed draft and the last test of an external system.
+- **Out of the `jsonb`:** the lease of a work, the vectors of gaps and query subscriptions, `webhook_url` of an entity. Ids and names of keys stay as history.
 
 ## Verificación
 
