@@ -1,8 +1,8 @@
 ---
 id: SPRINT-181
-title: "Import a whole network as a new one"
+title: Import a whole network as a new one
 slug: import-whole-network
-status: queue
+status: running
 priority: 56
 created_at: 2027-01-01
 depends_on: [SPRINT-179, SPRINT-180]
@@ -122,3 +122,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2027-01-01T16:12:02+01:00
+- Branch: feat/export-import-network
