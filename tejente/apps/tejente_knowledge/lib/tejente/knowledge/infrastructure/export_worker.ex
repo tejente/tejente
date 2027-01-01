@@ -13,8 +13,8 @@ defmodule Tejente.Knowledge.Infrastructure.ExportWorker do
 
   alias Tejente.Knowledge.Exports.Application.{Prepare, Sweep, Workspace}
   alias Tejente.Knowledge.Infrastructure.Scheduler.Gate
-  alias Tejente.Knowledge.Shared.Infrastructure.SystemClock
   alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Shared.Infrastructure.SystemClock
 
   require Logger
 

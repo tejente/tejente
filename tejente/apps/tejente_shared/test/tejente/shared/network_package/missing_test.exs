@@ -76,9 +76,7 @@ defmodule Tejente.Shared.NetworkPackage.MissingTest do
       result =
         with {:ok, w} <- Writer.collection(w, "knowledge.claims", [%{"id" => "c1"}]),
              {:ok, w} <- Writer.file(w, sha("hello"), ["hello"]),
-             {:ok, manifest} <- Writer.close(w) do
-          {:ok, manifest}
-        end
+             do: Writer.close(w)
 
       assert result == {:error, {:unwritable, :enospc}} or match?({:ok, _}, result)
       if writes < 5, do: assert(result == {:error, {:unwritable, :enospc}})

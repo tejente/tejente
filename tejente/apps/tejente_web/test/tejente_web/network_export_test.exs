@@ -547,8 +547,8 @@ defmodule TejenteWeb.NetworkExportTest do
 
   # the events of `knowledge` to `networks`, delivered as the release does
   defp deliver_events do
-    alias Tejente.Networks.AdminLog.Infrastructure.KnowledgeSubscriber
     alias Tejente.KnowledgeContracts.NetworkExportActed
+    alias Tejente.Networks.AdminLog.Infrastructure.KnowledgeSubscriber
 
     for [payload] <-
           Repo.query!(
