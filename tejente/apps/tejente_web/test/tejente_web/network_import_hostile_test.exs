@@ -334,19 +334,29 @@ defmodule TejenteWeb.NetworkImportHostileTest do
 
   test "NI4 a document of the administration of another shape is refused",
        %{instance: instance, package: package, copy: copy} do
-    for {collection, change} <- [
-          {"networks.admin_log", &Map.put(&1, "detail", "text")},
-          {"networks.role_history", &Map.put(&1, "changes", [1])}
-        ] do
-      change = fn
-        ^collection, lines ->
-          [change.(%{"event" => "member.added", "action" => "created"}) | lines]
+    source = source_id(package)
 
-        _, lines ->
-          lines
+    for {collection, line, why} <- [
+          {"networks.admin_log",
+           %{"event" => "member.added", "detail" => "text", "by" => "boss", "on" => "writer"},
+           "a detail of the log is not one"},
+          {"networks.role_history",
+           %{
+             "role_id" => "role:partner",
+             "actor_id" => "boss",
+             "action" => "created",
+             "changes" => [1]
+           }, "a change of a role is not one"}
+        ] do
+      line =
+        Map.merge(line, %{"network_id" => source, "at" => "2027-01-01T00:00:00"})
+
+      change = fn
+        ^collection, lines -> [line | lines]
+        _, lines -> lines
       end
 
-      assert refused(instance, package, copy, change), collection
+      assert refused(instance, package, copy, change) == why
     end
   end
 
