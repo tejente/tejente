@@ -56,6 +56,7 @@ defmodule TejenteWeb.NetworkImportJsTest do
         const sent = JSON.parse(request.body)
         log.push("unlock " + sent.password + " " + request.headers["content-type"])
         if (options.unlockDrops-- > 0) throw new TypeError("offline")
+        if (options.unlockBusy) return reply(503, {error: "busy"})
         if (sent.password !== "right") return reply(422, {error: "no", field: "password"})
         return reply(200, {})
       }
@@ -105,7 +106,9 @@ defmodule TejenteWeb.NetworkImportJsTest do
   await run("protected", {magic: "TJNP", locks: true, password: "right"})
   await run("no_password", {magic: "TJNP"})
   await run("wrong_password", {magic: "TJNP", locks: true, password: "wrong"})
-  await run("resumed_locked", {magic: "TJNP", lockedAlready: true, password: "right", unlockDrops: 1})
+  await run("resumed_locked", {magic: "TJNP", lockedAlready: true, password: "right"})
+  await run("unlock_lost", {magic: "TJNP", lockedAlready: true, password: "right", unlockDrops: 1})
+  await run("unlock_busy", {magic: "TJNP", locks: true, password: "right", unlockBusy: true})
   await run("server_finds_it", {locks: true})
   await run("plain_with_password", {password: "right"})
   """
@@ -239,10 +242,22 @@ defmodule TejenteWeb.NetworkImportJsTest do
     refute "PUT /imp/parts/2" in run["log"]
   end
 
-  test "NI24 one that stayed locked is opened before the rest, also through a lost connection", %{
+  test "NI25 an unlock whose answer is lost or fails is not sent again by itself", %{
+    results: %{"unlock_lost" => lost, "unlock_busy" => busy}
+  } do
+    assert Enum.count(lost["log"], &(&1 == "POST /imp/unlock")) == 1
+    assert lost["result"] == %{"error" => nil, "field" => "password"}
+    refute "PUT /imp/parts/2" in lost["log"]
+
+    assert Enum.count(busy["log"], &(&1 == "POST /imp/unlock")) == 1
+    assert busy["result"] == %{"error" => "busy", "field" => "password"}
+    refute "PUT /imp/parts/2" in busy["log"]
+  end
+
+  test "NI24 one that stayed locked is opened before the rest", %{
     results: %{"resumed_locked" => run}
   } do
-    assert Enum.count(run["log"], &(&1 == "POST /imp/unlock")) == 2
+    assert Enum.count(run["log"], &(&1 == "POST /imp/unlock")) == 1
     refute "PUT /imp/parts/1" in run["log"]
     assert run["result"] == %{"ok" => true, "id" => "imp"}
   end

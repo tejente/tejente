@@ -20,6 +20,14 @@ class Expired extends Error {}
 class NoPassword extends Error {}
 class Stopped extends Error {}
 
+// an unlock whose answer did not come: it may have spent a try, so only the person sends it again
+class Unanswered extends Error {
+  constructor(message) {
+    super("unanswered")
+    this.message = message
+  }
+}
+
 // what a file with a password starts with (NI24)
 const magic = "TJNP"
 
@@ -109,7 +117,14 @@ export async function sendPackage(options) {
     const open = async () => {
       if (opened || !(locked || (protectedFile && kept.has(1)))) return
       if (!password) throw new NoPassword()
-      await through(() => answer("POST", `${base}/${id}/unlock`, {password}))
+      if (stopped()) throw new Stopped()
+      try {
+        await answer("POST", `${base}/${id}/unlock`, {password})
+      } catch (error) {
+        if (error instanceof Busy) throw new Unanswered(error.body.error || "")
+        if (error instanceof Refused || error instanceof Expired) throw error
+        throw new Unanswered("")
+      }
       opened = true
     }
     onProgress(kept.size, current.parts)
@@ -156,6 +171,7 @@ export async function sendPackage(options) {
     if (error instanceof Refused) return {error: error.body.error || null, field: error.body.field}
     if (error instanceof Expired) return {expired: true}
     if (error instanceof NoPassword) return {needPassword: true}
+    if (error instanceof Unanswered) return {error: error.message || null, field: "password"}
     if (error instanceof Stopped) return {stopped: true}
     throw error
   }
