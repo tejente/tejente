@@ -181,6 +181,12 @@ defmodule TejenteWeb.NetworkImportHostileTest do
         do: table
   end
 
+  defp source_id(bytes) do
+    opened = TejenteWeb.Test.ImportHelpers.opened!(bytes)
+    [%{"id" => id}] = TejenteWeb.Test.ImportHelpers.lines(opened, "networks.networks")
+    id
+  end
+
   # the first line of `collection` through `change`
   defp first(collection, change) do
     fn
@@ -290,5 +296,84 @@ defmodule TejenteWeb.NetworkImportHostileTest do
        %{instance: instance, package: package, copy: copy} do
     change = first("networks.networks", &Map.put(&1, "inserted_at", "not a date"))
     assert refused(instance, package, copy, change)
+  end
+
+  test "NI4 a value of a column, or of a list of a document, that no code writes is refused",
+       %{instance: instance, package: package, copy: copy} do
+    atom = "zz_never_seen_#{System.unique_integer([:positive])}"
+
+    for {collection, change} <- [
+          {"knowledge.cases", &Map.put(&1, "state", atom)},
+          {"knowledge.workflows", &Map.put(&1, "state", atom)},
+          {"knowledge.work_items", &put_in(&1, ["data", "f", "assignees"], ["boss"])},
+          {"knowledge.workflow_versions", &put_in(&1, ["data", "f", "phases"], ["plan"])},
+          {"networks.memberships", &Map.put(&1, "kind", atom)}
+        ] do
+      assert refused(instance, package, copy, first(collection, change)), collection
+    end
+
+    assert_raise ArgumentError, fn -> String.to_existing_atom(atom) end
+  end
+
+  test "NI4 an edge whose type is not one is refused",
+       %{instance: instance, package: package, copy: copy} do
+    source = source_id(package)
+    atom = "zz_never_seen_#{System.unique_integer([:positive])}"
+
+    change = fn
+      "knowledge.edges", lines ->
+        [%{"network_id" => source, "from_node" => "a", "to_node" => "b", "type" => atom} | lines]
+
+      _, lines ->
+        lines
+    end
+
+    assert refused(instance, package, copy, change) =~ "the type of a row of knowledge.edges"
+    assert_raise ArgumentError, fn -> String.to_existing_atom(atom) end
+  end
+
+  test "NI4 a document of the administration of another shape is refused",
+       %{instance: instance, package: package, copy: copy} do
+    for {collection, change} <- [
+          {"networks.admin_log", &Map.put(&1, "detail", "text")},
+          {"networks.role_history", &Map.put(&1, "changes", [1])}
+        ] do
+      change = fn
+        ^collection, lines ->
+          [change.(%{"event" => "member.added", "action" => "created"}) | lines]
+
+        _, lines ->
+          lines
+      end
+
+      assert refused(instance, package, copy, change), collection
+    end
+  end
+
+  test "NI4 an address of an external system that is not one is refused",
+       %{instance: instance, package: package, copy: copy} do
+    source = source_id(package)
+
+    for address <- ["javascript:alert(1)", "file:///etc/passwd"] do
+      change = fn
+        "knowledge.external_systems", _ ->
+          [
+            %{
+              "network_id" => source,
+              "id" => "sys_1",
+              "name" => "crm",
+              "address" => address,
+              "created_by" => "boss",
+              "created_at" => "2027-01-01T00:00:00",
+              "disabled" => false
+            }
+          ]
+
+        _, lines ->
+          lines
+      end
+
+      assert refused(instance, package, copy, change) =~ "an address that is not one"
+    end
   end
 end

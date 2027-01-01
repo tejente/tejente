@@ -25,7 +25,7 @@ defmodule TejenteWeb.NetworkImportStorageTest do
   alias Tejente.Shared.Actor
   alias Tejente.Shared.NetworkPackage.Reader
   alias TejenteWeb.{Composition, NetworkImports}
-  alias TejenteWeb.Test.{AuthHelpers, VaultStart}
+  alias TejenteWeb.Test.{AuthHelpers, ImportHelpers, NoLeakWorld, VaultStart}
 
   @endpoint TejenteWeb.Endpoint
 
@@ -115,22 +115,29 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     ]
   end
 
-  defp origin do
-    network = create_network(unique("from"))
+  # the network of the no-leak tests, which has something of every area of work, and these documents
+  defp origin(port) do
+    world =
+      NoLeakWorld.build(port,
+        areas: ~w(publica comercial finanzas direccion),
+        content: %{pub: :full, fin: :full, dir: :claim, res: :claim}
+      )
+
+    network = world.network
     admin = AuthHelpers.create_user()
-    add_member(network, admin, "boss", ["role:partner"], true)
+    add_member(network, admin, "mover", ["role:partner"], true)
     d = Composition.scheduled_deps(network)
 
     deposited =
       for {name, media_type, content} <- documents() do
         cmd = %{
           request_id: unique("dep"),
-          area: "projects",
+          area: "publica",
           title: name,
           file: %{content: content, name: name, media_type: media_type}
         }
 
-        {:ok, %{document_id: id}} = Deposit.run(d, "boss", cmd)
+        {:ok, %{document_id: id}} = Deposit.run(d, "mover", cmd)
         {id, name, media_type, content}
       end
 
@@ -224,23 +231,18 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     {package, files}
   end
 
-  defp lines(package, name) do
-    {:ok, lines} = Reader.reduce_collection(package, name, [], &[&1 | &2])
-    # the id of the network is the one thing that changes
-    lines |> Enum.map(&Map.delete(&1, "network_id")) |> Enum.sort()
-  end
-
   # -- the matrix -----------------------------------------------------------------------------
 
   for from <- [:disk, :s3], to <- [:disk, :s3] do
     if :s3 in [from, to], do: @tag(:s3)
 
-    test "NI15 a network of #{from} storage is imported in #{to} storage with its documents" do
-      round_trip(unquote(from), unquote(to))
+    test "NI15 a network of #{from} storage is imported in #{to} storage with its documents",
+         context do
+      round_trip(context.port, unquote(from), unquote(to))
     end
   end
 
-  defp round_trip(from, to) do
+  defp round_trip(port, from, to) do
     origin_storage = storage(from)
     use!(origin_storage)
     workspace = Path.join(System.tmp_dir!(), "matrix-work-#{System.unique_integer([:positive])}")
@@ -251,7 +253,7 @@ defmodule TejenteWeb.NetworkImportStorageTest do
       File.rm_rf!(workspace)
     end)
 
-    source = origin()
+    source = origin(port)
     backend_only = records(source.network) ++ origin_storage.names
     if from == :s3, do: assert(length(backend_only) > length(origin_storage.names))
 
@@ -279,14 +281,21 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     again = AuthHelpers.create_user()
     add_member(copy, again, "copy-admin", [], true)
     {package_again, _} = entries(package_of(copy, again))
-    assert lines(package_again, "knowledge.files") == lines(package, "knowledge.files")
-    assert lines(package_again, "knowledge.documents") == lines(package, "knowledge.documents")
+    assert ImportHelpers.lines(package, "knowledge.files") != []
+
+    assert ImportHelpers.differences(
+             package,
+             source.network,
+             package_again,
+             copy,
+             "copy-admin"
+           ) == []
 
     d = Composition.scheduled_deps(copy)
 
     for {id, name, media_type, content} <- source.documents do
       cmd = %{document_id: id, version: nil}
-      assert {:ok, got} = GetDocument.run(d, "boss", cmd, %{content: :stream})
+      assert {:ok, got} = GetDocument.run(d, "mover", cmd, %{content: :stream})
       assert {got.name, got.media_type} == {name, media_type}
       assert Enum.join(got.stream) == content
     end
