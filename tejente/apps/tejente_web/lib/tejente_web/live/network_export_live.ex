@@ -251,7 +251,7 @@ defmodule TejenteWeb.NetworkExportLive do
         title={gettext("Export network")}
         intro={
           gettext(
-            "A zip file with everything in this network, to keep it or to move it to another Tejente."
+            "A file with everything in this network, to keep it or to move it to another Tejente."
           )
         }
       />
@@ -358,6 +358,7 @@ defmodule TejenteWeb.NetworkExportLive do
       <form
         :if={!@preparing and !@off?}
         id="export-form"
+        method="post"
         class="cj-card cj-pad cj-stack"
         phx-submit="request"
         novalidate

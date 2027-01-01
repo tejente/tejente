@@ -40,6 +40,13 @@ defmodule TejenteWeb.Router do
     plug TejenteWeb.RequireMail
   end
 
+  # NX21: a form with a password sent with no script. No session is touched and nothing is logged: the names of
+  # its fields are not all among the filtered parameters.
+  scope "/", TejenteWeb do
+    post "/settings", PasswordFormController, :back, log: false
+    post "/n/:network/settings/export", PasswordFormController, :back, log: false
+  end
+
   scope "/password", TejenteWeb do
     pipe_through [:browser, :recovery]
 

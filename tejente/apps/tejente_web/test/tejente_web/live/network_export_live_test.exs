@@ -217,6 +217,33 @@ defmodule TejenteWeb.NetworkExportLiveTest do
     assert exports() == []
   end
 
+  test "NX21 without the script the form posts, and the password reaches no address nor log", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, path())
+    assert has_element?(view, "form#export-form[method=post]")
+
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    log =
+      ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+        posted =
+          post(conn, path(), %{
+            "export" => %{
+              "password" => "nutria without script",
+              "password_confirmation" => "nutria without script"
+            }
+          })
+
+        assert redirected_to(posted, 303) == path()
+        refute posted.resp_body =~ "nutria"
+      end)
+
+    refute log =~ "nutria"
+  end
+
   test "NX19 it offers an optional password, twice, and says nobody can recover it", %{conn: conn} do
     {view, html} = open!(conn)
     assert has_element?(view, "#export-password[type=password][autocomplete=new-password]")

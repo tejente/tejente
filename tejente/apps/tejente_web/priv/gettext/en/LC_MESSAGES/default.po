@@ -14247,11 +14247,6 @@ msgstr ""
 
 #: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
-msgid "A zip file with everything in this network, to keep it or to move it to another Tejente."
-msgstr ""
-
-#: lib/tejente_web/live/network_export_live.ex
-#, elixir-autogen, elixir-format
 msgid "Asking…"
 msgstr ""
 
@@ -15126,4 +15121,14 @@ msgstr ""
 #: lib/tejente_web/live/network_config_live.ex
 #, elixir-autogen, elixir-format
 msgid "Everything in the network, in one file"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "A file with everything in this network, to keep it or to move it to another Tejente."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Another account began this upload, and only that one can open the file with its password. To import it yourself, upload the file again."
 msgstr ""
