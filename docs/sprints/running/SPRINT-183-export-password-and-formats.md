@@ -1,8 +1,8 @@
 ---
 id: SPRINT-183
-title: "Password, older formats and the guide of export and import"
+title: Password, older formats and the guide of export and import
 slug: export-password-and-formats
-status: queue
+status: running
 priority: 52
 created_at: 2027-01-01
 depends_on: [SPRINT-182]
@@ -103,3 +103,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2027-01-01T20:47:53+01:00
+- Branch: feat/export-import-network
