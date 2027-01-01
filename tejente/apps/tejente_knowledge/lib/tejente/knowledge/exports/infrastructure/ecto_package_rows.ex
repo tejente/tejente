@@ -27,7 +27,7 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows do
 
     try do
       {:ok, result} =
-        Repo.transaction(fn -> read(network, deadline, acc, fun) end, timeout: limit)
+        Repo.transaction(fn -> read(network, deadline, limit, acc, fun) end, timeout: limit)
 
       result
     rescue
@@ -41,7 +41,7 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows do
     end
   end
 
-  defp read(network, deadline, acc, fun) do
+  defp read(network, deadline, limit, acc, fun) do
     Repo.query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
 
     Repo.query!(
@@ -54,19 +54,20 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows do
     |> Enum.reduce_while({:ok, acc}, fn table, {:ok, acc} ->
       check_time!(deadline)
 
-      case fun.(table.name, lines(table, network, deadline), acc) do
+      case fun.(table.name, lines(table, network, deadline, limit), acc) do
         {:ok, acc} -> {:cont, {:ok, acc}}
         error -> {:halt, error}
       end
     end)
   end
 
-  defp lines(table, network, deadline) do
+  defp lines(table, network, deadline, limit) do
     sql = query(table)
     TenantGuard.check_sql!(sql)
 
     Repo
-    |> Ecto.Adapters.SQL.stream(sql, [network], max_rows: @rows_at_once)
+    # the first block of a large table waits for its ordering: the limit of the read, not that of a query
+    |> Ecto.Adapters.SQL.stream(sql, [network], max_rows: @rows_at_once, timeout: limit)
     |> Stream.flat_map(fn %{rows: rows} ->
       check_time!(deadline)
       rows

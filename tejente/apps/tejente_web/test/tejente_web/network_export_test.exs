@@ -57,6 +57,19 @@ defmodule TejenteWeb.NetworkExportTest do
     seed_secrets(network)
     notifies(world, "extsys_out")
 
+    # a document of a restricted area shared with one member, who is not that admin
+    NoLeakWorld.ok(
+      NoLeakWorld.as(world, "boss", "custody", %{
+        "action" => "deposit",
+        "requestId" => unique("req"),
+        "area" => "finanzas",
+        "title" => "Shared ledger",
+        "name" => "ledger.md",
+        "text" => "the ledger shared with one person only",
+        "shareWith" => ["asker"]
+      })
+    )
+
     %{world: world, network: network, admin: admin, vault: vault, workspace: workspace}
   end
 
@@ -353,6 +366,7 @@ defmodule TejenteWeb.NetworkExportTest do
 
       documents = inspect(lines(package, "knowledge.documents"), limit: :infinity)
       assert documents =~ "Quetzal minutes"
+      assert documents =~ "Shared ledger"
     end
 
     test "NX3 members travel with their e-mail and no account", %{package: package, admin: admin} do
@@ -894,6 +908,25 @@ defmodule TejenteWeb.NetworkExportTest do
       refute json =~ "MARKER"
       refute json =~ "webhook_url"
     end
+  end
+
+  test "NX12 no room in the vault fails saying so and leaves nothing", %{vault: vault} do
+    %{network: network, admin: admin} = own_network()
+    %{id: id} = ask!(network, admin.actor)
+    before = vault_files(vault, network)
+    key = Tejente.Knowledge.Shared.Infrastructure.DiskVault
+    disk = Application.fetch_env!(:tejente_knowledge, key)
+    on_exit(fn -> Application.put_env(:tejente_knowledge, key, disk) end)
+    full = Keyword.put(disk, :write, fn _, _ -> {:error, :enospc} end)
+    Application.put_env(:tejente_knowledge, key, full)
+
+    :ok = Prepare.run(deps(network), id)
+
+    assert {:ok, [%{state: :failed, failure: "no_space"}]} =
+             Status.run(deps(network), admin.actor)
+
+    assert vault_files(vault, network) == before
+    assert File.ls!(Application.fetch_env!(:tejente_knowledge, :export_dir)) == []
   end
 
   test "NX12 a package past a limit of the format fails with the entry that passed it" do

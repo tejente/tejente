@@ -67,26 +67,20 @@ defmodule Tejente.Knowledge.Test.InMemory.ExportStore do
 
     if finished do
       lease(scope, id, 0)
-
-      replaced =
-        for old <- all(scope), old.id != id, old.state in [:ready, :failed] do
-          put(scope, %{old | state: :removed})
-
-          if old.state == :ready,
-            do:
-              record(scope, %{
-                export_id: old.id,
-                action: :removed,
-                by: "system",
-                at: done.ready_at
-              })
-
-          old.id
-        end
-
-      {:ok, replaced}
+      {:ok, replace(scope, id, done.ready_at)}
     else
       :lost
+    end
+  end
+
+  defp replace(scope, id, at) do
+    for old <- all(scope), old.id != id, old.state in [:ready, :failed] do
+      put(scope, %{old | state: :removed})
+
+      if old.state == :ready,
+        do: record(scope, %{export_id: old.id, action: :removed, by: "system", at: at})
+
+      old.id
     end
   end
 
