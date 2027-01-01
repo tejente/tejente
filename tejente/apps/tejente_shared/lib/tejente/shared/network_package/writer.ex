@@ -1,0 +1,351 @@
+defmodule Tejente.Shared.NetworkPackage.Writer do
+  @moduledoc """
+  Writes a package a piece at a time (NP7, NP8): `create/2`, then `collection/3` and `file/3` as often as
+  needed, then `close/1`, which writes the manifest and the directory of the zip. No entry is held in memory.
+  Lines are deflated, files stored as they are, and every entry says its sizes with Zip64, so that it opens
+  with any zip tool.
+
+  The writer belongs to the process that created it. After an error the entry it was on is not in the package:
+  the writer passed in can go on, or `abort/1` removes the file. It refuses what `Reader` would refuse.
+  """
+  import Bitwise
+
+  alias Tejente.Shared.NetworkPackage
+  alias Tejente.Shared.NetworkPackage.Manifest
+
+  defstruct [
+    :io,
+    :path,
+    :network,
+    :tejente_version,
+    :created_at,
+    :limits,
+    offset: 0,
+    total: 0,
+    records: [],
+    names: MapSet.new(),
+    collections: %{},
+    entries: %{}
+  ]
+
+  @type t :: %__MODULE__{}
+
+  @max32 0xFFFFFFFF
+  @max16 0xFFFF
+  @chunk 65_536
+  # a regular file with rw-r--r--, as unix writes it
+  @attributes 0o100644 * 0x10000
+
+  @doc "Options: `network` (`%{id:, name:}`), `tejente_version`, `created_at` and `limits`."
+  @spec create(Path.t(), keyword()) :: {:ok, t()} | {:error, NetworkPackage.refusal()}
+  def create(path, options) do
+    case :file.open(path, [:raw, :binary, :read, :write]) do
+      {:ok, io} ->
+        {:ok,
+         %__MODULE__{
+           io: io,
+           path: path,
+           network: Keyword.fetch!(options, :network),
+           tejente_version: Keyword.fetch!(options, :tejente_version),
+           created_at: Keyword.fetch!(options, :created_at),
+           limits: NetworkPackage.limits(Keyword.get(options, :limits, []))
+         }}
+
+      {:error, reason} ->
+        {:error, {:unwritable, reason}}
+    end
+  end
+
+  @doc "The lines of `collection`: each of `rows` (a map JSON can say) becomes one."
+  @spec collection(t(), String.t(), Enumerable.t()) ::
+          {:ok, t()} | {:error, NetworkPackage.refusal()}
+  def collection(%__MODULE__{} = writer, collection, rows) do
+    name = NetworkPackage.collection_path(collection)
+
+    with {:collection, ^collection} <- NetworkPackage.kind(name),
+         {:ok, writer, count} <- add(writer, name, :deflate, rows, &line(&1, name, writer.limits)) do
+      {:ok, %{writer | collections: Map.put(writer.collections, collection, count)}}
+    else
+      {:error, refusal} -> {:error, refusal}
+      _ -> {:error, {:bad_name, name}}
+    end
+  end
+
+  @doc """
+  The file whose sha256 (hex) is `sha256`, from its pieces. The same content is kept once: a second call
+  changes nothing and does not read the pieces.
+  """
+  @spec file(t(), String.t(), Enumerable.t()) :: {:ok, t()} | {:error, NetworkPackage.refusal()}
+  def file(%__MODULE__{} = writer, sha256, chunks) do
+    name = NetworkPackage.file_path(sha256)
+
+    cond do
+      not NetworkPackage.sha256?(sha256) -> {:error, {:bad_name, name}}
+      MapSet.member?(writer.names, name) -> {:ok, writer}
+      true -> with {:ok, writer, _} <- add(writer, name, :stored, chunks, & &1), do: {:ok, writer}
+    end
+  end
+
+  @doc "Writes the manifest and the directory, and closes the file."
+  @spec close(t()) :: {:ok, Manifest.t()} | {:error, NetworkPackage.refusal()}
+  def close(%__MODULE__{} = writer) do
+    manifest = %Manifest{
+      format_version: NetworkPackage.format_version(),
+      tejente_version: writer.tejente_version,
+      network: writer.network,
+      created_at: writer.created_at,
+      collections: writer.collections,
+      entries: writer.entries
+    }
+
+    text = Manifest.encode(manifest)
+    name = NetworkPackage.manifest_path()
+
+    with :ok <- within(byte_size(text), writer.limits.max_manifest_bytes, :entry_too_large, name),
+         {:ok, writer, _} <- add(writer, name, :deflate, [text], & &1),
+         :ok <- write_directory(writer),
+         :ok <- :file.close(writer.io) do
+      {:ok, manifest}
+    end
+  end
+
+  @doc "Closes and removes the file."
+  @spec abort(t()) :: :ok
+  def abort(%__MODULE__{io: io, path: path}) do
+    _ = :file.close(io)
+    _ = File.rm(path)
+    :ok
+  end
+
+  defp line(row, name, limits) do
+    text = JSON.encode!(row)
+
+    if byte_size(text) > limits.max_line_bytes,
+      do: throw({:refused, {:line_too_long, name}}),
+      else: [text, ?\n]
+  end
+
+  defp add(writer, name, method, items, to_bytes) do
+    count = MapSet.size(writer.names)
+    # the manifest is an entry too, and the last one
+    after_it = if name == NetworkPackage.manifest_path(), do: 0, else: 1
+
+    cond do
+      MapSet.member?(writer.names, name) ->
+        {:error, {:duplicate_entry, name}}
+
+      count + 1 + after_it > writer.limits.max_entries ->
+        {:error, {:too_many_entries, name}}
+
+      true ->
+        write_entry(writer, name, method, items, to_bytes)
+    end
+  end
+
+  # The local header goes first with no sizes, and is written again once they are known.
+  defp write_entry(%{io: io, offset: offset} = writer, name, method, items, to_bytes) do
+    start = offset + byte_size(local_header(writer, name, method, 0, 0, 0))
+    {:ok, ^offset} = :file.position(io, offset)
+    :ok = :file.write(io, local_header(writer, name, method, 0, 0, 0))
+
+    {size, crc, sha, count} = stream(writer, name, method, items, to_bytes)
+    {:ok, stop} = :file.position(io, :cur)
+    {method, stop} = readable(writer, method, start, stop, size)
+    compressed = stop - start
+
+    with :ok <- matching(name, sha) do
+      :ok = :file.pwrite(io, offset, local_header(writer, name, method, crc, compressed, size))
+
+      record = %{
+        name: name,
+        method: method,
+        crc: crc,
+        compressed: compressed,
+        size: size,
+        offset: offset
+      }
+
+      entries =
+        if name == NetworkPackage.manifest_path(),
+          do: writer.entries,
+          else: Map.put(writer.entries, name, %{size: size, sha256: sha})
+
+      writer = %{
+        writer
+        | offset: stop,
+          total: writer.total + size,
+          records: [record | writer.records],
+          names: MapSet.put(writer.names, name),
+          entries: entries
+      }
+
+      {:ok, writer, count}
+    end
+  catch
+    {:refused, refusal} -> {:error, refusal}
+  end
+
+  defp matching("files/" <> expected = name, sha) when expected != sha,
+    do: {:error, {:hash_mismatch, name}}
+
+  defp matching(_name, _sha), do: :ok
+
+  # Returns the size, the CRC, the sha256 and the number of items.
+  defp stream(writer, name, method, items, to_bytes) do
+    z = if method == :deflate, do: deflater()
+
+    try do
+      {size, crc, hash, count} =
+        Enum.reduce(items, {0, 0, :crypto.hash_init(:sha256), 0}, fn item,
+                                                                     {size, crc, hash, count} ->
+          bytes = to_bytes.(item)
+          size = size + IO.iodata_length(bytes)
+          bounded(writer, name, size)
+          out(writer.io, z, bytes)
+          {size, :erlang.crc32(crc, bytes), :crypto.hash_update(hash, bytes), count + 1}
+        end)
+
+      if z, do: :ok = :file.write(writer.io, :zlib.deflate(z, [], :finish))
+
+      {size, crc, hash |> :crypto.hash_final() |> Base.encode16(case: :lower), count}
+    after
+      if z, do: :zlib.close(z)
+    end
+  end
+
+  defp bounded(%{limits: limits, total: total}, name, size) do
+    cond do
+      size > limits.max_entry_bytes -> throw({:refused, {:entry_too_large, name}})
+      total + size > limits.max_total_bytes -> throw({:refused, {:package_too_large, name}})
+      true -> :ok
+    end
+  end
+
+  defp within(size, limit, reason, name),
+    do: if(size > limit, do: {:error, {reason, name}}, else: :ok)
+
+  defp deflater do
+    z = :zlib.open()
+    :ok = :zlib.deflateInit(z, :default, :deflated, -15, 8, :default)
+    z
+  end
+
+  defp out(io, nil, bytes), do: :ok = :file.write(io, bytes)
+  defp out(io, z, bytes), do: :ok = :file.write(io, :zlib.deflate(z, bytes))
+
+  # A reader refuses an entry that expands too much, so one that would is written again as it is.
+  defp readable(%{limits: limits} = writer, :deflate, start, stop, size) do
+    if size > limits.ratio_floor_bytes and size > limits.max_ratio * (stop - start),
+      do: {:stored, store(writer, start, stop)},
+      else: {:deflate, stop}
+  end
+
+  defp readable(_writer, method, _start, stop, _size), do: {method, stop}
+
+  defp store(%{io: io, path: path}, start, stop) do
+    spool = path <> ".spool"
+    {:ok, out} = :file.open(spool, [:raw, :binary, :read, :write])
+
+    try do
+      z = :zlib.open()
+      :ok = :zlib.inflateInit(z, -15)
+      inflate_region(io, z, start, stop, out)
+      :zlib.close(z)
+
+      {:ok, 0} = :file.position(out, 0)
+      {:ok, ^start} = :file.position(io, start)
+      {:ok, copied} = :file.copy(out, io)
+      start + copied
+    after
+      :file.close(out)
+      File.rm(spool)
+    end
+  end
+
+  defp inflate_region(_io, _z, stop, stop, _out), do: :ok
+
+  defp inflate_region(io, z, at, stop, out) do
+    {:ok, chunk} = :file.pread(io, at, min(@chunk, stop - at))
+    drain(z, :zlib.safeInflate(z, chunk), out)
+    inflate_region(io, z, at + byte_size(chunk), stop, out)
+  end
+
+  defp drain(_z, {:finished, output}, out), do: :ok = :file.write(out, output)
+
+  defp drain(z, {:continue, output}, out) do
+    :ok = :file.write(out, output)
+    drain(z, :zlib.safeInflate(z, []), out)
+  end
+
+  defp local_header(writer, name, method, crc, compressed, size) do
+    {time, date} = dos(writer.created_at)
+
+    <<0x04034B50::little-32, 45::little-16, 0::little-16, code(method)::little-16,
+      time::little-16, date::little-16, crc::little-32, @max32::little-32, @max32::little-32,
+      byte_size(name)::little-16, 20::little-16, name::binary, 1::little-16, 16::little-16,
+      size::little-64, compressed::little-64>>
+  end
+
+  defp central_header(writer, record) do
+    {time, date} = dos(writer.created_at)
+
+    # the Zip64 field holds, in this order, only what does not fit in the header
+    big = for value <- [record.size, record.compressed, record.offset], value >= @max32, do: value
+
+    extra =
+      if big == [],
+        do: <<>>,
+        else:
+          IO.iodata_to_binary([
+            <<1::little-16, 8 * length(big)::little-16>>,
+            Enum.map(big, &<<&1::little-64>>)
+          ])
+
+    <<0x02014B50::little-32, 0x032D::little-16, 45::little-16, 0::little-16,
+      code(record.method)::little-16, time::little-16, date::little-16, record.crc::little-32,
+      min(record.compressed, @max32)::little-32, min(record.size, @max32)::little-32,
+      byte_size(record.name)::little-16, byte_size(extra)::little-16, 0::little-16, 0::little-16,
+      0::little-16, @attributes::little-32, min(record.offset, @max32)::little-32,
+      record.name::binary, extra::binary>>
+  end
+
+  defp write_directory(%{io: io, offset: offset} = writer) do
+    {:ok, ^offset} = :file.position(io, offset)
+    headers = writer.records |> Enum.reverse() |> Enum.map(&central_header(writer, &1))
+    :ok = :file.write(io, headers)
+    size = IO.iodata_length(headers)
+    count = length(writer.records)
+    :ok = :file.write(io, ending(count, size, offset))
+    # what a failed entry left behind
+    :ok = :file.truncate(io)
+    :file.sync(io)
+  end
+
+  defp ending(count, size, offset) do
+    zip64 =
+      if count >= @max16 or size >= @max32 or offset >= @max32 do
+        <<0x06064B50::little-32, 44::little-64, 45::little-16, 45::little-16, 0::little-32,
+          0::little-32, count::little-64, count::little-64, size::little-64, offset::little-64,
+          0x07064B50::little-32, 0::little-32, offset + size::little-64, 1::little-32>>
+      else
+        <<>>
+      end
+
+    [
+      zip64,
+      <<0x06054B50::little-32, 0::little-16, 0::little-16, min(count, @max16)::little-16,
+        min(count, @max16)::little-16, min(size, @max32)::little-32,
+        min(offset, @max32)::little-32, 0::little-16>>
+    ]
+  end
+
+  defp code(:stored), do: 0
+  defp code(:deflate), do: 8
+
+  defp dos(%DateTime{year: year} = at) do
+    year = year |> max(1980) |> min(2107)
+
+    {at.hour <<< 11 ||| at.minute <<< 5 ||| div(at.second, 2),
+     (year - 1980) <<< 9 ||| at.month <<< 5 ||| at.day}
+  end
+end
