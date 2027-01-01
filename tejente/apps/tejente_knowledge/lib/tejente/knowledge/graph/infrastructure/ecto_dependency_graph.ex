@@ -231,7 +231,7 @@ defmodule Tejente.Knowledge.Graph.Infrastructure.EctoDependencyGraph do
     """
     |> Sql.rows([Sql.network(reader), nodes, types && Enum.map(types, &Atom.to_string/1)])
     |> Enum.map(fn [from, to, type, area, visibility] ->
-      %{from: from, to: to, type: String.to_atom(type), area: area, visibility: visibility}
+      %{from: from, to: to, type: type(type), area: area, visibility: visibility}
     end)
   end
 
@@ -316,7 +316,7 @@ defmodule Tejente.Knowledge.Graph.Infrastructure.EctoDependencyGraph do
       opts.direction != :up,
       frontier
     ])
-    |> Enum.map(fn [from, to, type] -> %{from: from, to: to, type: String.to_atom(type)} end)
+    |> Enum.map(fn [from, to, type] -> %{from: from, to: to, type: type(type)} end)
   end
 
   defp visit({n, edge}, depth, {next, visited, out}) do
@@ -343,4 +343,7 @@ defmodule Tejente.Knowledge.Graph.Infrastructure.EctoDependencyGraph do
       [Sql.network(reader), from, to, Enum.map(types, &Atom.to_string/1)]
     ) != []
   end
+
+  # never makes an atom of what a row holds: a type nothing names is an error
+  defp type(name), do: String.to_existing_atom(name)
 end

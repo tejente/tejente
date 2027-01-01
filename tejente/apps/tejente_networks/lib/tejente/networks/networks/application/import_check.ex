@@ -4,18 +4,63 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
   refused here too. No role gives anything outside the network, and no name may be taken for a process of
   Tejente or for the instance.
   """
+  alias Tejente.Networks.AdminLog.Domain.Entry
   alias Tejente.Networks.Memberships.Domain.Membership
-  alias Tejente.Networks.Roles.Domain.Matrix
+  alias Tejente.Networks.Roles.Domain.{Matrix, Templates}
+  alias Tejente.Networks.Settings.Domain.NetworkDefaults
 
   @actor ~r/\A[a-z0-9][a-z0-9:_-]{0,199}\z/
   @role ~r/\Arole:[a-z0-9][a-z0-9-]{0,99}\z/
   @email ~r/\A[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+\z/
 
+  @doc "`{table, column} => values` of the text columns that take a closed list; nil is always taken."
+  def closed do
+    %{
+      {"roles", "state"} => ["active", "archived"],
+      {"roles", "template"} => Enum.map(Templates.names(), &to_string/1),
+      {"roles", "area_scope"} => ["all", "internal"],
+      {"roles", "area_level"} => Matrix.levels(),
+      {"role_area_levels", "level"} => Matrix.levels(),
+      {"area_visibility", "visibility"} => Matrix.visibilities(),
+      {"role_history", "action"} => ~w(created updated matrix_changed archived deleted),
+      {"role_assignment_history", "action"} => ~w(granted revoked expired),
+      {"admin_log", "event"} => Entry.events(),
+      {"memberships", "kind"} => ["person", "agent"],
+      {"settings", "default_ttl"} => NetworkDefaults.ttl_options(),
+      {"settings", "default_level"} => NetworkDefaults.level_options(),
+      {"settings", "escalation_deadline"} => NetworkDefaults.escalation_options(),
+      {"settings", "expiry_warning"} => NetworkDefaults.warning_options()
+    }
+    |> Map.new(fn {{table, column}, values} -> {{"networks." <> table, column}, values} end)
+  end
+
+  # ids, names and prose, and the columns the rules below check by their form
+  @elsewhere %{
+    "admin_log" => ~w(by on reason source_id),
+    "area_visibility" => ~w(area_id),
+    "memberships" => ~w(actor_id name roles),
+    "networks" => ~w(id name),
+    "reserved_actors" => ~w(actor_id),
+    "role_area_levels" => ~w(role_id area_id),
+    "role_assignment_history" => ~w(actor_id role_id by reason request_id),
+    "role_history" => ~w(role_id actor_id reason request_id),
+    "roles" => ~w(id name description),
+    "settings" => ~w(retired_area_ids description)
+  }
+
+  @doc "The text columns that take any text, or whose form is checked."
+  def elsewhere do
+    for {table, columns} <- @elsewhere, column <- columns, into: MapSet.new() do
+      {"networks." <> table, column}
+    end
+  end
+
   @spec run(%{String.t() => [map()]}, module()) :: :ok | {:error, String.t()}
   def run(collections, area_validator) do
     rows = &Map.get(collections, "networks." <> &1, [])
 
-    with :ok <- one(rows.("networks")),
+    with :ok <- values(collections),
+         :ok <- one(rows.("networks")),
          :ok <- at_most_one(rows.("settings")),
          :ok <- areas(rows.("settings"), area_validator),
          :ok <- all(rows.("memberships"), &member/1, "a member is not right"),
@@ -34,6 +79,16 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
              &(&1["visibility"] in Matrix.visibilities()),
              "a visibility is not right"
            )
+  end
+
+  defp values(collections) do
+    Enum.find_value(closed(), :ok, fn {{table, column}, allowed} ->
+      unless Enum.all?(
+               Map.get(collections, table, []),
+               &(is_nil(&1[column]) or &1[column] in allowed)
+             ),
+             do: {:error, "the #{column} of a row of #{table} is not one of its values"}
+    end)
   end
 
   # what their readers take them for: an object, or nothing

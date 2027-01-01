@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
   alias Tejente.Knowledge.ExternalSystems.Domain.{Address, ExternalSystem, Signature}
   alias Tejente.Knowledge.ExternalSystems.Infrastructure.Sealed
   alias Tejente.Knowledge.Imports.Domain.Fence
-  alias Tejente.Knowledge.Imports.Infrastructure.Shapes
+  alias Tejente.Knowledge.Imports.Infrastructure.{Columns, Shapes}
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, EctoUnitOfWork, PackageTables, Repo, Sql}
   alias Tejente.Knowledge.Shared.Infrastructure.TenantGuard
   alias Tejente.Knowledge.Skills.Domain.SkillVersion
@@ -35,6 +35,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
     with :ok <- each(lines, &Lines.check(table, &1, network)),
          :ok <- each(lines, &documents(table, &1)),
          :ok <- each(lines, &required(table, &1)),
+         :ok <- each(lines, &Columns.check(table.name, &1)),
          :ok <- each(lines, &own_rules(table.name, &1)),
          do: types(table, lines)
   end

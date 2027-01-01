@@ -26,17 +26,40 @@ defmodule Tejente.Knowledge.Imports.Domain.References do
     {"knowledge.workflow_follows", "workflow_id", "knowledge.workflows"},
     {"knowledge.form_versions", "form_id", "knowledge.forms"},
     {"knowledge.form_submissions", "form_id", "knowledge.forms"},
-    {"knowledge.form_submissions", "case_id", "knowledge.cases"}
+    {"knowledge.form_submissions", "case_id", "knowledge.cases"},
+    {"knowledge.disputes", "against", "knowledge.claims"},
+    {"knowledge.gaps", "proposal", "knowledge.claims"}
   ]
+
+  # a column that names one of several collections, as another column says which
+  @typed [
+    {"knowledge.entity_links", "type", "target_id",
+     %{"claim" => "knowledge.claims", "work" => "knowledge.work_items"}},
+    {"knowledge.pointer_links", "from_type", "from_id",
+     %{"claim" => "knowledge.claims", "entity" => "knowledge.entities"}}
+  ]
+
+  # what the links of a work name, inside its document
+  @work_links %{
+    "claim" => "knowledge.claims",
+    "document" => "knowledge.documents",
+    "work" => "knowledge.work_items"
+  }
 
   # columns that name a member, or somebody who was one
   @members [
     {"knowledge.subscriptions", "recipient"},
     {"knowledge.workflow_follows", "recipient"},
-    {"knowledge.onboarding_choices", "actor"}
+    {"knowledge.onboarding_choices", "actor"},
+    {"knowledge.handoffs", "sender"},
+    {"knowledge.handoffs", "recipient"},
+    {"knowledge.access_grants", "beneficiary"},
+    {"knowledge.access_requests", "requester"}
   ]
 
-  @targets @references |> Enum.map(&elem(&1, 2)) |> MapSet.new()
+  @targets (Enum.map(@references, &elem(&1, 2)) ++
+              Enum.flat_map(@typed, &Map.values(elem(&1, 3))) ++ Map.values(@work_links))
+           |> MapSet.new()
 
   @type t :: %{ids: map(), wanted: map()}
 
@@ -69,6 +92,7 @@ defmodule Tejente.Knowledge.Imports.Domain.References do
 
   # a role, or a process of Tejente, is not a member
   defp member?("role:" <> _, _actors), do: true
+  defp member?(actor, _actors) when actor in ["system", "instance-admin"], do: true
   defp member?("system:" <> _, _actors), do: true
   defp member?(actor, actors), do: MapSet.member?(actors, actor)
 
@@ -93,16 +117,30 @@ defmodule Tejente.Knowledge.Imports.Domain.References do
 
     members = for {^collection, column} <- @members, do: {column, :member}
 
-    Enum.reduce(references ++ members, acc, fn {column, target}, acc ->
-      case line[column] do
-        nil ->
-          acc
+    named =
+      for {column, target} <- references ++ members,
+          do: {{collection, column, target}, line[column]}
 
-        value ->
-          wanted(acc, {collection, column, target}, value)
-      end
+    Enum.reduce(named ++ typed(collection, line) ++ linked(collection, line), acc, fn
+      {_key, nil}, acc -> acc
+      {key, value}, acc -> wanted(acc, key, value)
     end)
   end
+
+  defp typed(collection, line) do
+    for {^collection, type, column, targets} <- @typed,
+        target = targets[line[type]],
+        do: {{collection, column, target}, line[column]}
+  end
+
+  defp linked("knowledge.work_items" = collection, %{"data" => %{"f" => %{"links" => links}}})
+       when is_list(links) do
+    for %{"$am" => %{"type" => %{"$a" => type}, "id" => id}} <- links,
+        target = @work_links[type],
+        do: {{collection, "data.links", target}, id}
+  end
+
+  defp linked(_collection, _line), do: []
 
   defp wanted(acc, key, value) do
     update_in(

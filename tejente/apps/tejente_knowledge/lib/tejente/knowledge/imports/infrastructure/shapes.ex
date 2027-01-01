@@ -61,6 +61,69 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.Shapes do
     {"knowledge.form_submissions", "data"} => Submission
   }
 
+  # What a field holds where its default does not say it: `:map`, `:text`, `:boolean`, a closed list of atoms, or
+  # `{:list, element}` with element `:map`, `:text`, `:atom` or `{:struct, module}`. A default that is a
+  # boolean, an integer, a map or a list says it; a list has its elements declared here.
+  @kinds %{
+    {AccessRequest, :history} => {:list, :map},
+    {AccessRequest, :level} => {:one_of, [:read, :propose]},
+    {AccessRequest, :state} => {:one_of, [:pending, :approved, :rejected, :cancelled, :expired]},
+    {AccessGrant, :level} => {:one_of, [:read, :propose]},
+    {AccessGrant, :state} => {:one_of, [:active, :revoked, :expired]},
+    {Case, :history} => {:list, :map},
+    {Case, :attachments} => {:list, :map},
+    {Case, :steps} => {:list, :map},
+    {Claim, :context} => {:list, :text},
+    {Claim, :suspicion_causes} => {:list, {:struct, SuspicionCause}},
+    {Claim, :tags} => {:list, :text},
+    {Claim, :pending_links} => {:list, :map},
+    {Claim, :source} => :map,
+    {Dispute, :reasons} => {:list, :text},
+    {Dispute, :reporters} => {:list, :text},
+    {Document, :versions} => {:list, :map},
+    {Document, :downloads} => {:list, :map},
+    {Document, :share_with} => {:list, :map},
+    {Document, :tags} => {:list, :text},
+    {Entity, :aliases} => {:list, :text},
+    {Entity, :history} => {:list, :map},
+    {Follow, :events} => {:list, :map},
+    {Form, :state} => {:one_of, [:draft, :published, :paused, :archived]},
+    {Form, :visibility} => {:one_of, [:inherit, :listed, :hidden]},
+    {FormVersion, :fields} => {:list, {:struct, Field}},
+    {FormVersion, :state} => {:one_of, [:draft, :published]},
+    {Field, :options} => {:list, :text},
+    {Gap, :requesters} => {:list, :text},
+    {Gap, :roles} => {:list, :text},
+    {Handoff, :messages} => {:list, :map},
+    {Handoff, :acks} => {:list, :map},
+    {ImportJob, :context} => {:list, :text},
+    {ImportJob, :counts} => :map,
+    {ImportJob, :status} => {:one_of, [:pending, :running, :done, :failed]},
+    {ImportJob, :mode} => {:one_of, [:once, :pre_extracted]},
+    {ImportJob, :official} => :boolean,
+    {ImportJob, :links} => {:list, :map},
+    {ImportJob, :pre_extracted} => {:list, :map},
+    {Pointer, :history} => {:list, :map},
+    {Pointer, :state} => {:one_of, [:proposed, :active, :retired, :rejected]},
+    {PointerRevision, :state} => {:one_of, [:pending, :approved, :rejected]},
+    {PointerRevision, :params} => :map,
+    {Skill, :history} => {:list, :map},
+    {Skill, :level} => {:one_of, [:optional, :recommended, :required]},
+    {Skill, :kind} => {:one_of, [:area, :system]},
+    {SkillVersion, :history} => {:list, :map},
+    {Subscription, :events} => {:list, :atom},
+    {Subscription, :target} => :map,
+    {Work, :assignees} => {:list, :map},
+    {Work, :links} => {:list, :map},
+    {Work, :history} => {:list, :map},
+    {Work, :claim} => :map,
+    {Workflow, :state} => {:one_of, [:proposed, :active, :rejected, :archived]},
+    {WorkflowVersion, :phases} => {:list, {:struct, Phase}},
+    {WorkflowVersion, :notifies} => {:list, :map},
+    {WorkflowVersion, :state} => {:one_of, [:pending, :approved, :rejected]},
+    {Phase, :branches} => {:list, :map}
+  }
+
   # columns that are plain JSON of what somebody wrote, read as it is and never decoded
   @plain [{"knowledge.form_submissions", "content"}]
 
@@ -145,20 +208,64 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.Shapes do
 
   @texts [:id, :area, :name, :text, :title, :description, :author, :owner, :recipient, :question]
 
-  defp fields(%module{} = term) do
+  @doc "`:ok`, or which field of a struct, or of one inside it, is of another kind."
+  @spec fields(struct()) :: :ok | {:error, String.t()}
+  def fields(%module{} = term) do
     defaults = module.__struct__()
 
     Enum.find_value(Map.from_struct(term), :ok, fn {field, value} ->
-      default = Map.fetch!(defaults, field)
+      kind = Map.get(@kinds, {module, field}) || kind(Map.fetch!(defaults, field))
 
       cond do
         field in @texts and not (is_nil(value) or is_binary(value)) -> wrong(field)
         String.ends_with?(Atom.to_string(field), "_at") and not time?(value) -> wrong(field)
-        is_list(default) and not is_list(value) -> wrong(field)
-        true -> nil
+        true -> of_kind(field, kind, Map.fetch!(defaults, field), value)
       end
     end)
   end
+
+  defp kind(default) when is_boolean(default), do: :boolean
+  defp kind(default) when is_integer(default), do: :integer
+  defp kind(default) when is_list(default), do: {:list, :undeclared}
+  defp kind(%{} = default) when not is_struct(default), do: :map
+  defp kind(_default), do: :any
+
+  # a field that starts empty may be empty; one that starts with a value keeps having one
+  defp of_kind(field, _kind, default, nil), do: unless(is_nil(default), do: wrong(field))
+
+  defp of_kind(field, {:list, element}, _default, values) do
+    if is_list(values),
+      do: Enum.find_value(values, &element(field, element, &1)),
+      else: wrong(field)
+  end
+
+  defp of_kind(field, kind, _default, value) do
+    unless is_kind?(kind, value), do: wrong(field)
+  end
+
+  defp is_kind?(:any, value), do: inner(value) == :ok
+  defp is_kind?(:boolean, value), do: is_boolean(value)
+  defp is_kind?(:integer, value), do: is_integer(value)
+  defp is_kind?(:text, value), do: is_binary(value)
+  defp is_kind?(:atom, value), do: is_atom(value)
+  defp is_kind?(:map, value), do: is_map(value) and not is_struct(value)
+  defp is_kind?({:one_of, allowed}, value), do: value in allowed
+
+  # an element of a list whose kind nobody declared is whatever the document may hold
+  defp element(field, :undeclared, value), do: element(field, :any, value)
+
+  defp element(field, {:struct, module}, %module{} = value) do
+    case fields(value) do
+      :ok -> nil
+      _ -> wrong(field)
+    end
+  end
+
+  defp element(field, {:struct, _module}, _value), do: wrong(field)
+  defp element(field, kind, value), do: unless(is_kind?(kind, value), do: wrong(field))
+
+  defp inner(%module{} = value) when module in @inner, do: fields(value)
+  defp inner(_value), do: :ok
 
   defp wrong(field), do: {:error, "has a #{field} of another kind"}
 
