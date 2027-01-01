@@ -35,6 +35,11 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
         "what the background process finds across every network, which an in-memory world of one scope cannot answer; the web tests of the export run a whole round on Postgres"
       ),
       entry(
+        :import_data,
+        ~w(check collections destroy held? insert reserve set_indexing take)a,
+        "the lines of a package written into the database's own tables under a fence: there is no in-memory form of it; the web tests of the import cover it on Postgres"
+      ),
+      entry(
         :package_rows,
         ~w(collections reduce)a,
         "the rows of the database's own tables as the lines of a package, from one snapshot: there is no in-memory form of it; the web tests of the export cover it on Postgres"

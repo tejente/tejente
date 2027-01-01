@@ -63,6 +63,7 @@ defmodule Tejente.Knowledge.ContractCoverageTest do
                :destinations,
                # reads that only the database can make: every network, and the rows of its own tables
                :exports,
+               :import_data,
                :package_rows
              ]
     end
