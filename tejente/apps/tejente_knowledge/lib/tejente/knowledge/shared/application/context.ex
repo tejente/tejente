@@ -69,7 +69,7 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
       :suspended ->
         fail!(:network_suspended, "Network #{d.scope.network_id} is suspended: reads only")
 
-      :deleted ->
+      status when status in [:deleted, :importing] ->
         network_not_found!(d)
     end
   end
@@ -90,7 +90,7 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
 
   @doc "The actor of the network; unknown actors are refused, and a deleted network does not exist."
   def resolve!(%Deps{} = d, actor_id) do
-    if d.network_status.status(d.scope) == :deleted, do: network_not_found!(d)
+    if d.network_status.status(d.scope) in [:deleted, :importing], do: network_not_found!(d)
 
     case d.access.resolve(d.scope, actor_id) do
       {:ok, actor} -> actor
@@ -107,12 +107,20 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
 
   def can_see?(%Deps{} = d, actor, item), do: d.access.can_see?(d.scope, actor, item)
 
+  @doc """
+  Whether the actor is a member of an imported network who has not joined yet (ADR-158): nothing is sent to
+  them, so that once they join they hear of what happens from then on.
+  """
+  @spec awaiting?(Deps.t(), String.t()) :: boolean()
+  def awaiting?(%Deps{access: nil}, _actor_id), do: false
+  def awaiting?(%Deps{} = d, actor_id), do: match?(%{awaiting: true}, resolve(d, actor_id))
+
   @spec notify(t(), Tx.t(), String.t(), map(), String.t(), String.t() | nil) :: :ok
   def notify(%__MODULE__{deps: d, ref: ref}, tx, recipient, event, summary, about \\ nil) do
     key = {recipient, event.id}
     sent = Process.get({__MODULE__, ref}, MapSet.new())
 
-    if MapSet.member?(sent, key) do
+    if MapSet.member?(sent, key) or awaiting?(d, recipient) do
       :ok
     else
       Process.put({__MODULE__, ref}, MapSet.put(sent, key))

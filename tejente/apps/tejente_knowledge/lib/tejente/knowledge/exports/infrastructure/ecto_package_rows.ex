@@ -81,8 +81,8 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows do
 
   @doc false
   def query(table) do
-    fields = Enum.map_join(table.columns, ", ", &"'#{&1}', #{quoted(&1)}")
-    extra = table.carried_as |> Map.keys() |> Enum.map(&(", " <> quoted(&1)))
+    fields = Enum.map_join(table.columns, ", ", &"'#{&1}', #{column(table.name, &1)}")
+    extra = table.carried_as |> Map.keys() |> Enum.map(&(", " <> column(table.name, &1)))
     order = Enum.map_join(table.order, ", ", &quoted/1)
 
     "SELECT jsonb_build_object(#{fields})#{extra} FROM #{table.name} " <>
@@ -90,6 +90,16 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows do
   end
 
   defp quoted(column), do: ~s("#{column}")
+
+  # A system that came in with an import and waits to be confirmed (ADR-158) keeps its address in the values
+  # that wait: it travels on as the one it had.
+  defp column("knowledge.external_systems", "confirmed_areas"),
+    do: "CASE WHEN waits_confirmation THEN draft_areas ELSE confirmed_areas END"
+
+  defp column("knowledge.external_systems", "confirmed_sealed"),
+    do: "CASE WHEN waits_confirmation THEN draft_sealed ELSE confirmed_sealed END"
+
+  defp column(_table, column), do: quoted(column)
 
   # A row that is not as the classification was written for ends the export: what cannot be found cannot be
   # said to be left out.
@@ -130,7 +140,12 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows do
        do: line
 
   defp carry(line, {"knowledge.external_systems", "confirmed_sealed"}, field, network, sealed) do
-    %{url: url} = Sealed.open("#{network}|#{line["id"]}|confirmed", sealed)
+    url =
+      Enum.find_value(
+        ~w(confirmed draft),
+        &Sealed.open("#{network}|#{line["id"]}|#{&1}", sealed).url
+      )
+
     if is_nil(url), do: raise(ArgumentError, "the address cannot be read")
     Map.put(line, field, url)
   end

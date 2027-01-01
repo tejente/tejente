@@ -159,7 +159,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.PackageTables do
           "last_test_result" => "a test made from this instance",
           "last_test_status" => "a test made from this instance",
           "last_test_at" => "a test made from this instance",
-          "tests" => "the limit of tests of this instance"
+          "tests" => "the limit of tests of this instance",
+          "waits_confirmation" => "that it came in with an import and is not confirmed here"
         }
       ),
       travels("forms", "forms", "id area state data"),

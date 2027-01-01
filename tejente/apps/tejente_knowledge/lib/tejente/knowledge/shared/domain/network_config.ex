@@ -74,7 +74,7 @@ defmodule Tejente.Knowledge.Shared.Domain.NetworkConfig do
   @policy_keys ~w(level ttl requiredFields officialSource forbiddenData retention delegations defaultVisibility escalationDeadline custody)
   @area_keys ~w(id parent owner steward policy status retirementRejection description)
   @max_description 1000
-  @actor_keys ~w(id kind roles tokenSha256 admin)
+  @actor_keys ~w(id kind roles tokenSha256 admin awaiting)
   @default %WritePolicy{level: :reviewed, default_visibility: "internal"}
 
   @spec parse(map()) :: {:ok, t()} | {:error, [String.t()]}
@@ -415,7 +415,9 @@ defmodule Tejente.Knowledge.Shared.Domain.NetworkConfig do
 
   defp actor(a) do
     actor = %{id: a["id"], kind: String.to_existing_atom(a["kind"]), roles: a["roles"] || []}
-    if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+    actor = if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+    # of an imported network, not yet joined (ADR-158): nothing is sent to them
+    if a["awaiting"] == true, do: Map.put(actor, :awaiting, true), else: actor
   end
 
   # -- helpers -------------------------------------------------------------------

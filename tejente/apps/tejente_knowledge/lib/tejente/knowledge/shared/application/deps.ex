@@ -188,6 +188,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :export_notifier,
     # true when nothing here prepares an export (ADR-157)
     :exports_off,
+    # the import of a whole network (ADR-158)
+    :import_data,
     :trays,
     # set only on deps a round of the scheduler shared (PF13): loads them again
     :current,

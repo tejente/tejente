@@ -6,9 +6,12 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus do
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
 
-  @type status :: :active | :suspended | :deleted
+  @type status :: :active | :suspended | :deleted | :importing
 
-  @doc "The current status; a network Knowledge never heard of is `:active` until told otherwise."
+  @doc """
+  The current status; a network Knowledge never heard of is `:active` until told otherwise. One being imported
+  (ADR-158) is `:importing`: for its members it does not exist.
+  """
   @callback status(Scope.t()) :: status()
 
   @doc """

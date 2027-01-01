@@ -32,6 +32,7 @@ defmodule Tejente.Knowledge.Infrastructure do
       Tejente.Knowledge.Exports.Application,
       Tejente.Knowledge.Exports.Domain,
       Tejente.Knowledge.Exports.Infrastructure,
+      Tejente.Knowledge.Imports.Infrastructure,
       Tejente.Knowledge.Subscriptions.Application,
       Tejente.Knowledge.Claims.Infrastructure,
       Tejente.Knowledge.Disputes.Infrastructure,
