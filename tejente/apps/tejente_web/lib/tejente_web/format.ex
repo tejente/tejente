@@ -85,6 +85,22 @@ defmodule TejenteWeb.Format do
     end
   end
 
+  @doc ~s|A size in bytes: `512 KB`, `1.5 MB`, `5 GB` (`1,5 MB` in `es`).|
+  @spec bytes(non_neg_integer() | nil, String.t()) :: String.t()
+  def bytes(value, locale \\ current())
+  def bytes(nil, _locale), do: ""
+  def bytes(value, locale) when value < 1024, do: number(value, locale) <> " B"
+  def bytes(value, locale), do: scaled(value / 1024, ~w(KB MB GB TB), locale)
+
+  defp scaled(value, [unit | rest], locale) when value < 1024 or rest == [] do
+    rounded = Float.round(value, 1)
+    whole = trunc(rounded)
+    shown = if rounded == whole, do: whole, else: rounded
+    number(shown, locale) <> " " <> unit
+  end
+
+  defp scaled(value, [_ | rest], locale), do: scaled(value / 1024, rest, locale)
+
   @doc ~s|`1,234,567.5` in `en`, `1.234.567,5` in `es`. A float keeps at most two decimals.|
   @spec number(number() | nil, String.t()) :: String.t()
   def number(value, locale \\ current())

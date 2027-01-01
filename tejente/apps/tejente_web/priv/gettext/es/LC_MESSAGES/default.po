@@ -2602,6 +2602,7 @@ msgid "Done."
 msgstr "Hecho."
 
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "Download"
 msgstr "Descargar"
@@ -10861,6 +10862,7 @@ msgid "Provider"
 msgstr "Proveedor"
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "Remove it"
 msgstr "Quitarlo"
@@ -11358,6 +11360,7 @@ msgstr "Escribe la contraseña: se pide de nuevo cuando cambian el servidor, el 
 #: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
@@ -14215,3 +14218,169 @@ msgid "%{count} document in custody"
 msgid_plural "%{count} documents in custody"
 msgstr[0] "%{count} documento en custodia"
 msgstr[1] "%{count} documentos en custodia"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{size}. It is removed on %{day}."
+msgstr "%{size}. Se borra el %{day}."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "A document could not be read, so no package was made. Retire it or ask whoever runs this Tejente."
+msgstr "No se pudo leer un documento y no se hizo el paquete. Retíralo o avisa a quien administra este Tejente."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "A zip file with everything in this network, to keep it or to move it to another Tejente."
+msgstr "Un zip con todo lo de esta red, para guardarlo o llevarlo a otro Tejente."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Asking…"
+msgstr "Pidiendo…"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claims, documents with their files, works, cases, workflows, members with their e-mails and the settings: also what you cannot see. Passwords, keys and secrets are not in it."
+msgstr "Afirmaciones, documentos con sus archivos, trabajos, casos, flujos, miembros con su correo y la configuración: también lo que tú no puedes ver. No lleva contraseñas, claves ni secretos."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copying the files: %{done} of %{total}"
+msgstr "Copiando los archivos: %{done} de %{total}"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Detail: %{detail}"
+msgstr "Detalle: %{detail}"
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Everything in the network, as a zip file"
+msgstr "Todo lo de la red, en un zip"
+
+#: lib/tejente_web/live/network_config_live.ex
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Export network"
+msgstr "Exportar red"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Export removed."
+msgstr "Exportación borrada."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be prepared. Ask again; if it fails again, give the detail to whoever runs this Tejente."
+msgstr "No se pudo preparar. Vuelve a pedirla; si falla otra vez, pasa el detalle a quien administra este Tejente."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Make another"
+msgstr "Hacer otra"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Preparing the export"
+msgstr "Preparando la exportación"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Progress of the export"
+msgstr "Progreso de la exportación"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Reading the network took too long. Ask again at a quieter time."
+msgstr "Leer la red tardó demasiado. Vuelve a pedirla en un momento con menos uso."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Reading the network…"
+msgstr "Leyendo la red…"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove this export? It cannot be downloaded afterwards."
+msgstr "¿Borrar esta exportación? Después no se podrá descargar."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Removing…"
+msgstr "Borrando…"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sealing the package…"
+msgstr "Cifrando el paquete…"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop it"
+msgstr "Pararla"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "That export no longer exists."
+msgstr "Esa exportación ya no existe."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The areas or roles kept changing while it was read. Ask again when nobody is changing them."
+msgstr "Las áreas o los roles cambiaban mientras se leían. Vuelve a pedirla cuando nadie los esté cambiando."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The export is ready"
+msgstr "La exportación está lista"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The last export was removed after its seven days."
+msgstr "La última exportación se borró al cumplir sus siete días."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network is too large for one package. Ask whoever runs this Tejente."
+msgstr "La red es demasiado grande para un solo paquete. Avisa a quien administra este Tejente."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The other administrators are told by e-mail. Whoever has the file can read all of it. It is removed seven days after it is ready."
+msgstr "Se avisa por correo a los demás administradores. Quien tenga el archivo puede leerlo todo. Se borra a los siete días de estar lista."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The place where files are kept did not answer. Ask again in a while."
+msgstr "El almacén de archivos no respondió. Vuelve a pedirla dentro de un rato."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server has no room for it. Ask whoever runs this Tejente to free space, then ask again."
+msgstr "El servidor no tiene sitio. Pide a quien administra este Tejente que libere espacio y vuelve a pedirla."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server stopped several times while preparing it. Ask for it again."
+msgstr "El servidor se paró varias veces mientras la preparaba. Vuelve a pedirla."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "This server prepares no exports: its background jobs are off (TEJENTE_JOBS_INTERVAL=0). Ask whoever runs it."
+msgstr "Este servidor no prepara exportaciones: tiene apagadas las tareas en segundo plano (TEJENTE_JOBS_INTERVAL=0). Avisa a quien lo administra."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for the server to start…"
+msgstr "Esperando a que el servidor empiece…"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it holds"
+msgstr "Qué lleva"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "You can leave this page: it goes on by itself."
+msgstr "Puedes salir de esta página: sigue sola."

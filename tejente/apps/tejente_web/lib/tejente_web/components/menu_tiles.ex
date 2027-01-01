@@ -74,6 +74,7 @@ defmodule TejenteWeb.MenuTiles do
     "networks" => "M4 4h4v4H4z M16 4h4v4h-4z M10 16h4v4h-4z M8 6h8 M7 8l4 8 M17 8l-4 8",
     "ai-costs" => "M4 20V10 M10 20V4 M16 20v-7 M2 20h20",
     "outbox" => "M3 7h13l-3-3 M21 17H8l3 3",
+    "export" => "M12 4v11 M7 11l5 5 5-5 M4 20h16",
     "ai" => "M12 3v4 M12 17v4 M3 12h4 M17 12h4 M8 8h8v8H8z",
     "email" => "M3 5h18v14H3z M3 6l9 7 9-7",
     "systems" => "M3 4h18v6H3z M3 14h18v6H3z M7 7h.5 M7 17h.5",

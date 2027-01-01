@@ -374,6 +374,7 @@ msgstr "«%{id}» ya está en uso en esta red. Elige otro nombre."
 
 #: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/net_scope.ex
 #, elixir-autogen, elixir-format

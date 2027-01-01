@@ -2602,6 +2602,7 @@ msgid "Done."
 msgstr ""
 
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "Download"
 msgstr ""
@@ -10861,6 +10862,7 @@ msgid "Provider"
 msgstr ""
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "Remove it"
 msgstr ""
@@ -11358,6 +11360,7 @@ msgstr ""
 #: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
@@ -14215,3 +14218,169 @@ msgid "%{count} document in custody"
 msgid_plural "%{count} documents in custody"
 msgstr[0] ""
 msgstr[1] ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{size}. It is removed on %{day}."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "A document could not be read, so no package was made. Retire it or ask whoever runs this Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "A zip file with everything in this network, to keep it or to move it to another Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Asking…"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claims, documents with their files, works, cases, workflows, members with their e-mails and the settings: also what you cannot see. Passwords, keys and secrets are not in it."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copying the files: %{done} of %{total}"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Detail: %{detail}"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Everything in the network, as a zip file"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Export network"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Export removed."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be prepared. Ask again; if it fails again, give the detail to whoever runs this Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Make another"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Preparing the export"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Progress of the export"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Reading the network took too long. Ask again at a quieter time."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Reading the network…"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove this export? It cannot be downloaded afterwards."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Removing…"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sealing the package…"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop it"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "That export no longer exists."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The areas or roles kept changing while it was read. Ask again when nobody is changing them."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The export is ready"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The last export was removed after its seven days."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network is too large for one package. Ask whoever runs this Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The other administrators are told by e-mail. Whoever has the file can read all of it. It is removed seven days after it is ready."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The place where files are kept did not answer. Ask again in a while."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server has no room for it. Ask whoever runs this Tejente to free space, then ask again."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server stopped several times while preparing it. Ask for it again."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "This server prepares no exports: its background jobs are off (TEJENTE_JOBS_INTERVAL=0). Ask whoever runs it."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for the server to start…"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it holds"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "You can leave this page: it goes on by itself."
+msgstr ""

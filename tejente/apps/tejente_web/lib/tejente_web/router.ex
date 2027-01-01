@@ -158,6 +158,7 @@ defmodule TejenteWeb.Router do
       live "/n/:network/settings/network", NetworkSettingsLive
       live "/n/:network/settings/email", NetworkMailLive
       live "/n/:network/settings/ai", NetworkAiKeyLive
+      live "/n/:network/settings/export", NetworkExportLive
       live "/n/:network/settings/systems", ExternalSystemsLive, :index
       live "/n/:network/settings/systems/new", ExternalSystemsLive, :new
       live "/n/:network/settings/systems/:id", ExternalSystemsLive, :show

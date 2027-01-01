@@ -1,5 +1,5 @@
 defmodule TejenteWeb.NetworkConfigLive do
-  @moduledoc "The settings of a network for its administrators (ML6): a second grid, General, E-mail, AI and External systems."
+  @moduledoc "The settings of a network for its administrators (ML6): a second grid, General, E-mail, AI, External systems and Export network."
   use TejenteWeb, :live_view
 
   import TejenteWeb.MenuTiles
@@ -53,6 +53,12 @@ defmodule TejenteWeb.NetworkConfigLive do
           label={gettext("External systems")}
           text={gettext("Where the cases of the network may be sent")}
           note={if @failing?, do: {:bad, gettext("A system is failing")}}
+        />
+        <.tile
+          id="export"
+          path={~p"/n/#{@network}/settings/export"}
+          label={gettext("Export network")}
+          text={gettext("Everything in the network, as a zip file")}
         />
       </div>
     </Layouts.net>
