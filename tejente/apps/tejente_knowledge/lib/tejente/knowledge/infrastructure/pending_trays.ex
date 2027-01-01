@@ -30,11 +30,10 @@ defmodule Tejente.Knowledge.Infrastructure.PendingTrays do
   def poll(network, deps) do
     scope = Scope.new(network)
     %{trays: trays} = Stores.postgres()
-    now = SystemClock.now(scope)
 
-    if trays.waiting?(scope, now) and EctoNetworkStatus.status(scope) != :importing,
-      do: ApplyChanges.run(deps.(network)),
-      else: :idle
+    ApplyChanges.poll(scope, trays, EctoNetworkStatus, SystemClock.now(scope), fn ->
+      deps.(network)
+    end)
   end
 
   @doc "Tells the process of `network` to apply what changed."

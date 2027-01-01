@@ -22,11 +22,15 @@ defmodule Tejente.Knowledge.Pending.Application.ApplyChanges do
 
   @doc """
   PF12: a poll of the network. It asks the trays first and only with something to do loads the deps (`load`),
-  and with them the configuration, and runs; else `:idle`.
+  and with them the configuration, and runs; else `:idle`. A network still being imported (NI2) is not open:
+  nothing of it can be loaded yet, and what waits stays waiting.
   """
-  @spec poll(Scope.t(), module(), DateTime.t(), (-> Deps.t())) :: {:ok, result()} | :idle
-  def poll(%Scope{} = scope, trays, now, load) do
-    if trays.waiting?(scope, now), do: run(load.()), else: :idle
+  @spec poll(Scope.t(), module(), module(), DateTime.t(), (-> Deps.t())) ::
+          {:ok, result()} | :idle
+  def poll(%Scope{} = scope, trays, status, now, load) do
+    if trays.waiting?(scope, now) and status.status(scope) != :importing,
+      do: run(load.()),
+      else: :idle
   end
 
   @spec run(Deps.t()) :: {:ok, result()}
