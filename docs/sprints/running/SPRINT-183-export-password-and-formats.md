@@ -130,4 +130,12 @@ scripts/verify.sh
   6. Pressing «Import» with no password; with a wrong one (said after the first part); the tenth wrong one.
   7. A `.tejente` file with its last bytes cut (`head -c <size-5>`): «It failed», damaged.
   8. The settings of a network: the tile of the export now says «in one file».
+- **Open after the review.**
+  - Test-first was not complete: the tests of the password export, of the protected file, of the import with a
+    password and of the examples were not seen failing before their code. The converter tests and the items of
+    the review fix round were, and the shape and lossy converter checks were shown red by breaking them.
+  - `member_tool_test.exs` holds the date 2027-03-31, which will expire. Not changed here.
+  - «Invite the administrator again» is open to any instance account (ADR-158), and where there is no mail it
+    shows the link: of a protected import another account can take that link once it has been imported. Not
+    changed; to decide.
 

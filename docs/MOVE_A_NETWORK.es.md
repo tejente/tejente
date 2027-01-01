@@ -12,6 +12,8 @@ secretos se quedan. Sigue haciendo [copias de la instancia](INSTALL.md#backups-b
 ## Antes de empezar
 
 - Hace falta administrar la red en el origen y tener la **cuenta de la instancia** en el destino.
+- `TEJENTE_JOBS_INTERVAL=0` deja apagadas las dos cosas: en el origen se rechaza la exportación y en el destino
+  el archivo sube y se queda esperando sin importarse.
 - El destino debe tener la misma versión de Tejente o una más nueva. Un archivo de un formato más nuevo se
   rechaza y lo dice: actualiza el destino.
 - Cada versión admite los formatos que escribieron las versiones de los dos últimos años.
@@ -32,6 +34,10 @@ secretos se quedan. Sigue haciendo [copias de la instancia](INSTALL.md#backups-b
 
 Sin contraseña se descarga un `.zip` que abre cualquier programa: quien lo tenga puede leerlo todo. Con
 contraseña se descarga un archivo `.tejente` que solo abre Tejente.
+
+Si los archivos se guardan en el disco del servidor, una exportación lista y una subida en curso están entre
+ellos: la [copia de cada noche](../tejente/README.md#nightly-backups-in-another-place) las incluye, así que crece
+y tiene la aplicación parada más tiempo. Quita la exportación cuando termines con ella.
 
 La exportación se guarda en el servidor **7 días**. Lo que se purgue o se retire después sigue dentro: cuando ya
 tengas lo que necesitas, pulsa **Quitarlo**.
@@ -72,8 +78,15 @@ shasum -a 256 example.tejente
 - El archivo más grande que se admite es `TEJENTE_IMPORT_MAX_MB`, 5120 MB si no lo cambias
   ([ENVIRONMENT.md](ENVIRONMENT.md#jobs-and-limits)).
 - Mientras importa, el servidor guarda lo subido, una copia abierta y los archivos de la red nueva. Si los
-  archivos se guardan en el disco del servidor, ten libre **tres veces el tamaño del archivo**. `df -h /tmp`
-  muestra el sitio de la carpeta de trabajo.
+  archivos se guardan en el disco del servidor, ten libre **tres veces el tamaño del archivo**. La copia abierta
+  se hace en la carpeta de trabajo, `/tmp` de la aplicación: en una instalación con Docker Compose está dentro
+  del contenedor `app`. Desde la carpeta de `docker-compose.yml` (`/opt/tejente` con el script de instalación):
+
+  ```sh
+  sudo docker compose exec app df -h /tmp /data/vault
+  ```
+
+  Si Tejente corre sin contenedor, `df -h /tmp`.
 - Un proxy inverso delante de Tejente tiene que admitir peticiones de **al menos 8 MiB**, lo que mide cada parte.
   Caddy las admite; nginx admite 1 MiB si no pones `client_max_body_size`
   ([INSTALL.md](INSTALL.md#3-docker-compose-behind-your-own-proxy)).
@@ -87,7 +100,8 @@ shasum -a 256 example.tejente
    (`/admin/networks/import`).
 2. Elige el archivo. Si tiene contraseña, la página la pide enseguida.
 3. Escribe el correo de quien administrará allí la red. No puede ser una cuenta de las que gestionan la
-   instancia.
+   instancia. Un archivo con contraseña solo lo puede abrir e importar la cuenta que empezó su subida: desde
+   otra, súbelo de nuevo.
 4. Pulsa **Importar** y **deja la página abierta** mientras sube. Si se corta la conexión, se reintenta; si
    pulsas **Parar la subida**, al pulsar **Importar** de nuevo sigue por donde iba.
 5. Una contraseña equivocada se dice tras enviar la primera parte, y puedes probar otra vez sin reenviar el
@@ -111,7 +125,9 @@ Quien recibe la invitación la acepta y después:
   `instance-admin` hace que se rechace el archivo entero: cámbiale el nombre en el origen antes de exportar.
 - **Sistemas externos.** Sus direcciones viajan, legibles dentro del archivo; sus secretos de firma no. Abre
   **Configuraciones**, **Sistemas externos**, crea el secreto nuevo de cada uno, ponlo en tu sistema y confirma con el
-  PIN y la prueba. Hasta entonces no se les envía nada.
+  PIN y la prueba. Hasta entonces no se les envía nada. El PIN llega por correo: si ni el destino ni la red
+  envían correo, no se puede crear el secreto ni confirmar el sistema. Los ajustes de correo de una red no
+  viajan, así que configura antes el correo (**Configuraciones**, **Correo**).
 - **Claves de API de los agentes** y sus conexiones (Claude, ChatGPT): crea otras.
 - **Webhooks** a los que se suscribieron los agentes.
 - **Enlaces abiertos de formularios**: crea otros. Lo ya enviado está.

@@ -11,6 +11,8 @@ as one file and come into another. It is for moving to your own server, or to ha
 ## Before you start
 
 - You need an **administrator of the network** at the origin, and the **instance account** at the destination.
+- `TEJENTE_JOBS_INTERVAL=0` leaves both off: at the origin an export is refused, and at the destination the file
+  uploads and then waits without being imported.
 - The destination should run the same version of Tejente or a newer one. A file of a newer format is refused
   and says so: update the destination.
 - Every release takes the formats written by the releases of the last two years.
@@ -30,6 +32,10 @@ as one file and come into another. It is for moving to your own server, or to ha
 
 Without a password you get a `.zip` that any tool opens: whoever has it can read everything. With one you get a
 `.tejente` file that only Tejente opens.
+
+With files kept on the server's disk, a ready export and an upload in progress are among them: the
+[nightly backup](../tejente/README.md#nightly-backups-in-another-place) includes them, so it grows and keeps the
+application stopped for longer. Remove an export when you are done with it.
 
 The export stays on the server for **7 days**. What is purged or retired afterwards is still inside it: when you
 have what you need, press **Remove it**.
@@ -69,8 +75,15 @@ shasum -a 256 example.tejente
 - The largest file taken is `TEJENTE_IMPORT_MAX_MB`, 5120 MB unless you change it
   ([ENVIRONMENT.md](ENVIRONMENT.md#jobs-and-limits)).
 - While it imports, the server holds the upload, an opened copy and the files of the new network. With files kept
-  on the server's disk, have **three times the size of the file** free. `df -h /tmp` shows the room of the folder
-  of work.
+  on the server's disk, have **three times the size of the file** free. The opened copy is made in the folder of
+  work, `/tmp` of the application: in an installation with Docker Compose that is inside the `app` container. From
+  the folder of `docker-compose.yml` (`/opt/tejente` with the install script):
+
+  ```sh
+  sudo docker compose exec app df -h /tmp /data/vault
+  ```
+
+  Running Tejente with no container, `df -h /tmp`.
 - A reverse proxy in front of Tejente has to take request bodies of **at least 8 MiB**, the size of each part.
   Caddy does; nginx takes 1 MiB unless you set `client_max_body_size`
   ([INSTALL.md](INSTALL.md#3-docker-compose-behind-your-own-proxy)).
@@ -83,7 +96,8 @@ shasum -a 256 example.tejente
    (`/admin/networks/import`).
 2. Choose the file. If it has a password, the page asks for it at once.
 3. Write the e-mail of whoever will administer the network there. It cannot be an account that runs the
-   instance.
+   instance. A file with a password can only be opened and imported by the account that began its upload: from
+   another one, upload it again.
 4. Press **Import** and **keep the page open** while it uploads. A lost connection is retried; if you press
    **Stop the upload**, pressing **Import** again goes on from where it was.
 5. A wrong password is said after the first part is sent, and you can try again without sending the file again.
@@ -107,7 +121,9 @@ The new administrator accepts the invitation and then:
   `instance-admin` make the whole file be refused: rename them at the origin before exporting.
 - **External systems.** Their addresses travel, readable in the file; their signing secrets do not. Open
   **Settings**, **External systems**, make the new secret of each one, give it to your system and confirm with
-  the PIN and the test. Nothing is sent to them before.
+  the PIN and the test. Nothing is sent to them before. The PIN goes by mail: where neither the destination nor
+  the network sends mail, the secret cannot be made nor the system confirmed. The mail settings of a network do
+  not travel, so set up the mail first (**Settings**, **E-mail**).
 - **API keys of agents** and their connections (Claude, ChatGPT): make new ones.
 - **Webhooks** that agents subscribed.
 - **Open links of forms**: make new ones. What was already submitted is there.

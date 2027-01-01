@@ -5881,6 +5881,9 @@ rebuilt. The instance adds to the admin log what it does.
 - Skills and workflows of a package are instructions for agents: it must come from somebody trusted.
 - Rolling back the migrations drops the jobs and the members who wait; it is done by not importing.
 
+*Added by SPRINT-183:* of a protected package, only the account that began the upload unlocks and hands it over
+(ADR-160). The rest of this decision holds for plain packages and for cancelling.
+
 ## ADR-159: who waits after an import is invited by an administrator, and the package is sent by its own doors (SPRINT-182)
 
 Status: accepted. Date: 2027-01-01.
@@ -5967,7 +5970,13 @@ not encrypt and the image has no program for it.
   fails or is cancelled, and with the row. The column is redacted in `inspect` and written with `log: false`.
 - **Importing** reads the first bytes, in the browser before sending anything and again on the server. The password
   is asked at once and tried when the first part is there, so a wrong one costs no second upload. Tries are counted
-  in the row before each one; after 10 the file is removed and the import fails. The protected file is opened into
+  in the row before each one; after 10 the file is removed and the import fails, also when the server that
+  counted the last one died (the next try ends it). The script never sends a password again by itself: an
+  unanswered try is shown, and the person presses again; once opened, asking again costs nothing.
+- **Of whoever began it.** A protected upload is opened and handed over only by the account that started it
+  (`requested_by`), checked in the use cases with the row locked: otherwise another instance account could take
+  an opened upload under its own e-mail without knowing the password. A plain package keeps the rule of
+  ADR-158, and cancelling either stays open to any instance account. The protected file is opened into
   the swept workspace and from there it is a package as any other.
 
 ### Consequences
