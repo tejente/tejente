@@ -70,14 +70,16 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   @spec attempt(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def attempt(input, deps \\ deps()) do
     with :ok <- authorize(input[:actor]) do
-      change(deps, input[:id], [:uploading], fn job ->
-        tried = NetworkImport.attempts(job)
-
-        if tried < NetworkImport.max_attempts(),
-          do: {:ok, protection(job, "attempts", tried + 1)},
-          else: {:error, :too_many_passwords}
-      end)
+      change(deps, input[:id], [:uploading], &counted/1)
     end
+  end
+
+  defp counted(job) do
+    tried = NetworkImport.attempts(job)
+
+    if tried < NetworkImport.max_attempts(),
+      do: {:ok, protection(job, "attempts", tried + 1)},
+      else: {:error, :too_many_passwords}
   end
 
   @doc "Keeps what opens the file; the try that found it is not counted."

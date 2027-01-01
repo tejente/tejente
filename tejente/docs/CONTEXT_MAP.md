@@ -453,6 +453,11 @@ the status `importing` of its projection; `networks` gains the import jobs (`net
 `NetworkPackage.Lines`. The web composes the whole (`TejenteWeb.NetworkImports` and its runner): contexts do not
 call each other, and no event is added.
 
+Passwords and formats of the package (SPRINT-183, ADR-160, ADR-161): `knowledge` gains the port `PackageSeal`
+(adapter `ProtectedPackage`), which the web also uses to open an import, and the value `PackagePassword`;
+`shared` gains `NetworkPackage.Formats` and `NetworkPackage.Converter`. One column in `network_exports` and one in
+`network_imports`. No new context, aggregate, event or table.
+
 The screens of both, and who waits (SPRINT-182, ADR-159): `networks` → `memberships` gains `ListAwaiting`,
 `InviteAwaiting`, `ChangeAwaitingEmail` and `DiscardAwaiting` (which publishes `MemberRemoved`), with the admin log
 events `member.awaiting_changed` and `member.awaiting_discarded`; `knowledge` → `external_systems` gains the read

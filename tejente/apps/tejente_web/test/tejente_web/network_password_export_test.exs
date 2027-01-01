@@ -12,8 +12,8 @@ defmodule TejenteWeb.NetworkPasswordExportTest do
   alias Tejente.Knowledge.Exports.Application.{Prepare, Remove, Request, Status}
   alias Tejente.Knowledge.Exports.Infrastructure.EctoExportStore
   alias Tejente.Knowledge.Shared.Domain.Scope
-  alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Shared.Infrastructure.ProtectedPackage
+  alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias TejenteWeb.Composition
   alias TejenteWeb.Test.AuthHelpers
 
@@ -58,7 +58,9 @@ defmodule TejenteWeb.NetworkPasswordExportTest do
         %{rows: [[n]]} =
           Repo.query!(
             "SELECT count(*) FROM #{table} AS t WHERE position($1 in t::text) > 0",
-            [text], log: false),
+            [text],
+            log: false
+          ),
         n > 0,
         do: table
   end

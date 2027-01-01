@@ -5923,3 +5923,98 @@ An import that fails drops its upload (ADR-158): an address already taken means 
 invitation whose role is archived before it is accepted is refused, and the administrator revokes it and invites
 again.
 
+
+## ADR-160: an export may take a password, applied when it is prepared, and the file is sealed by the project (SPRINT-183)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+The package is a plain zip with everything in a network (ADR-156). Whoever asks may want it protected. `:zip` does
+not encrypt and the image has no program for it.
+
+### Decision
+
+- **Optional.** The plain zip stays the default (Ricardo). A password is 12 to 256 characters, at most 1024 bytes,
+  in NFC, typed twice.
+- **Applied when the export is prepared, not when it is downloaded.** The password is sent once, in the body of
+  the request; the download stays a plain `GET` with nothing secret; the vault holds the protected file, so what is
+  stored is already protected. Applying it on downloading would ask for it each time and encrypt while streaming.
+- **A file of its own,** extension `.tejente`. All numbers big-endian:
+
+  | Offset | Bytes | What |
+  |---|---|---|
+  | 0 | 4 | `TJNP` |
+  | 4 | 1 | version of this layout, 1 |
+  | 5 | 1 | derivation: 1 is PBKDF2-HMAC-SHA256 |
+  | 6 | 4 | iterations |
+  | 10 | 16 | salt of the password |
+  | 26 | 16 | salt of the file, new each time it is written |
+  | 42 | 4 | size of a block of clear text, 1048576 |
+  | 46 | 32 | check of the password |
+  | 78 | | blocks: ciphertext (at most one block) and a tag of 16 bytes |
+
+  `master = PBKDF2(password, salt, iterations, 32)`. `check = HMAC(master, "tejente-protected-package:check:v1")`.
+  The file key is `HMAC(master, "tejente-protected-package:file:v1" || file salt)`. The blocks are those of
+  `BlockFile` (ADR-092): AES-256-GCM, the nonce four zero bytes and the index of the block in 8, and as
+  authenticated data the whole header, the index and whether it is the last. So a block moved, repeated, dropped or
+  appended, a file cut and a header changed do not open.
+- **Cost.** 600,000 iterations, the figure of today's recommendations for PBKDF2-HMAC-SHA256; 42 ms on the
+  development machine (Apple silicon; 1,000,000 took 70 ms). Before deriving, an import takes only 600,000 to
+  5,000,000 (352 ms): more would be a way to keep the server busy, less a downgrade.
+- **The password is not kept.** What waits for the background job is the master key, sealed with AES-GCM under a key
+  of the instance (from `event_secret_key`) and bound to that export or import. It is removed when the job ends,
+  fails or is cancelled, and with the row. The column is redacted in `inspect` and written with `log: false`.
+- **Importing** reads the first bytes, in the browser before sending anything and again on the server. The password
+  is asked at once and tried when the first part is there, so a wrong one costs no second upload. Tries are counted
+  in the row before each one; after 10 the file is removed and the import fails. The protected file is opened into
+  the swept workspace and from there it is a package as any other.
+
+### Consequences
+
+- Nobody can recover a password.
+- A wrong password and a changed byte in the salt, cost or check of the header cannot be told apart: both are
+  said as a password that does not open the file. Anything changed in the blocks, and a file cut, are said as
+  damaged.
+- The check lets whoever has the file try passwords without opening any block; so would the first block. The
+  defence is the password and the cost.
+- An instance whose `event_secret_key` changes while a job waits cannot open the sealed key: the job fails.
+- An export asked where the background jobs never run keeps its sealed key until it is removed.
+- While a protected export is prepared, the plain zip is in the workspace (mode 600) until the sealed one is
+  written, and the disk holds both.
+- One additive column in each of `knowledge.network_exports` and `networks.network_imports`. Rolling them back
+  loses only the passwords of jobs in progress.
+
+## ADR-161: a release takes the formats of the last two years, through converters, with an example of each (SPRINT-183)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+A package exported today must be imported later. Nothing proves it unless a file of each format is kept and imported.
+
+### Decision
+
+- **Two years** (Ricardo) means: a release takes the present format and every earlier one that a release of the
+  last two years wrote. `Formats.history/0` says, of each format, when a release first wrote a later one; two
+  years after that date its converter and example may be removed. A test fails if one is missing before.
+- **A converter takes a package of one format to the next** (`Converter`), pure: which collections the earlier one
+  had, which make each of the next, and what a line becomes. `Formats.upgrade/5` applies them in turn and writes
+  each result with `Writer`, in the workspace, and reads it back with `Reader` and its limits. Then it is checked
+  as any package (NI3, NI4). A line a converter makes keeps the limits of a line; one that fails refuses the
+  package. There is none today: format 1 is the only one. The chain is proved with an invented format 0 that
+  lives only in the tests.
+- **One example per format, not per release** (`test/fixtures/network_packages/format-N`): the source as text, the
+  zip packed from it, what it must hold once imported and which tables and columns travelled. The tests of CI
+  import all of them; there is no new job.
+- **The shape is pinned.** A test compares the tables and columns both contexts declare with those of the example
+  of the present format; a change fails until the format is raised. `/release` checks that an example a release
+  has written was not edited.
+
+### Consequences
+
+- The shape does not see inside a `jsonb` column: a change of what is stored there is seen only if the example has
+  it and its import changes. Whoever changes a stored document decides whether it is a new format.
+- The example is made from the invented network of the tests. It has what that network has: a kind of row added
+  later is not in it until the next format.
+- Converting takes room in the workspace for one more package.

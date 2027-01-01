@@ -1689,7 +1689,7 @@ The guide is [`FLEET.md`](FLEET.md).
 ## The package of a network (SPRINT-179, ADR-156)
 
 The file a network is exported to. This section is the format and what travels in it; reading and writing the
-database, screens, the password and converters are SPRINT-180 to 183. `ExportNetwork` (`network.json`) is
+database and screens are SPRINT-180 to 182, the password and converters SPRINT-183. `ExportNetwork` (`network.json`) is
 another thing and keeps its meaning.
 
 - **NP1** *(implemented, SPRINT-179)* Each context shall declare every table of a network that it owns as travelling, rebuilt or left out, with its reason, and of a travelling table every column as carried, carried as a part of it, or left out with a reason. A table or a column with no class, a class for one that does not exist and one declared twice fail a test. — `classification_test.exs`
@@ -1708,6 +1708,10 @@ another thing and keeps its meaning.
 - **NP14** *(SPRINT-180)* The manifest may list contents the network refers to and the package does not hold,
   each with its sha256, a reason and the ids of its documents.
 - **NP15** *(SPRINT-180)* A disk that cannot take a write shall be a refusal of the writer, not a crash.
+- **NP16** *(implemented, SPRINT-183)* A package of an earlier format shall be brought to the present one by pure converters, one format at a time, before being checked and imported as any other; a newer format is refused asking to update, and one no converter reaches is refused. — `formats_test.exs`, `network package example › NP16 …`
+- **NP17** *(implemented, SPRINT-183)* Each format taken shall have an example package, made from an invented network, that imports with its lines and contents. — `network package example › NP17 …`
+- **NP18** *(implemented, SPRINT-183)* A change of the tables or columns that travel shall fail a test until the format is raised. — `network package example › NP18 …`
+- **NP19** *(implemented, SPRINT-183)* A release shall take every format that a release of the last two years wrote. — `formats_test.exs`
 
 ## The export of a whole network (SPRINT-180, ADR-157)
 
@@ -1753,6 +1757,11 @@ The screen is NX16–NX18 (SPRINT-182).
 - **NX16** *(implemented, SPRINT-182)* The settings of a network shall lead its administrators, and nobody else, to «Export network»: what the package holds, that it includes what they may not see, that the other administrators are told, and the button, which cannot be pressed twice. Where the server prepares no exports it says so. The mail and the screen of the last days of a demo (OR13) link to it. Who follows that link signed out comes back to it after signing in. — `network export live › NX16 …`, `network expiry › OR13 …`
 - **NX17** *(implemented, SPRINT-182)* The page shall say the progress, announced to a screen reader, go on showing it after leaving and coming back, and of a ready export its size, the day it is removed, the download and a button that removes it. — `network export live › NX17 …`
 - **NX18** *(implemented, SPRINT-182)* A failed export shall say why in the reader's words and what to do; who stops administering with the page open does nothing more. — `network export live › NX18 …`
+
+- **NX19** *(implemented, SPRINT-183)* Whoever asks for an export may give a password, typed twice, of 12 to 256 characters; the page says before that nobody can recover it, and of an export being prepared or ready whether it has one. Without one the download is the plain zip. — `network export live`, `network password export › NX19 …`
+- **NX20** *(implemented, SPRINT-183)* With a password the download shall be a `.tejente` file, sealed in authenticated blocks under a key derived with PBKDF2-HMAC-SHA256, the salt and cost in its header (ADR-160). It does not open with `unzip`; a wrong password, a cut file and any byte changed do not open it. — `protected_package_test.exs`, `network password export › NX20 …`
+- **NX21** *(implemented, SPRINT-183)* The password shall not be stored, logged nor sent in an address; the derived key is kept, sealed with a key of the instance, only while the export is prepared. — `network password export › NX21 …`
+- **NX22** *(implemented, SPRINT-183)* A password given while another export is being prepared shall be refused, not dropped. — `network password export › NX22 …`
 
 ## The import of a whole network (SPRINT-181, ADR-158)
 
@@ -1816,3 +1825,6 @@ The screens and the members who wait are NI16–NI23 (SPRINT-182).
 - **NI21** *(implemented, SPRINT-182)* The export and import screens and the members who wait shall be in Spanish and English and keep the checks of accessibility of the project. — `screens accessibility › AX2 NX16 …`, `AX2 NI16 …`, `AX2 NI18 …`
 - **NI22** *(implemented, SPRINT-182)* The settings shall say to the administrators which external systems of an import wait to be confirmed, and warn while one that a workflow uses does. Its page makes the signing secret, shows it once (XS3) and takes the PIN and the test. Where the network sends no mail the secret cannot be made, as nothing could confirm it. — `external systems waiting › NI22 …`, `external systems live › NI22 …`, `network move screens › NI22 …`
 - **NI23** *(implemented, SPRINT-182)* While the search of an imported network is being built, or after it was given up, its screens shall say so. — `import notices live › NI23 …`
+- **NI24** *(implemented, SPRINT-183)* A protected file shall be recognised from its first bytes, by the page before it sends anything and by the server, and its password asked at once; a wrong one is said when the first part has arrived, and trying again sends nothing again. A plain file is asked for none. — `network password import › NI24 …`, `network import js › NI24 …`
+- **NI25** *(implemented, SPRINT-183)* The tries of a password shall be counted in the database; after 10 the file is removed and the import fails. The password is in no table nor log; the derived key is kept sealed only until the import ends, fails or is cancelled. — `network password import › NI25 …`
+- **NI26** *(implemented, SPRINT-183)* A file that is cut, changed or extended shall be refused as damaged and leave nothing, and one whose header asks for a cost out of bounds or a layout not known is refused before deriving. — `network password import › NI26 …`, `protected_package_test.exs`

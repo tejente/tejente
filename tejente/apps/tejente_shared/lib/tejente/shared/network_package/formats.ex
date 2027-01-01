@@ -158,16 +158,19 @@ defmodule Tejente.Shared.NetworkPackage.Formats do
     File.open!(spool, [:write, :binary], fn io ->
       Enum.reduce_while(sources, :ok, fn source, :ok ->
         convert = &converted(converter, source, target, &1, io, limits)
-
-        case Reader.reduce_collection(package, source, :ok, fn line, :ok -> convert.(line) end) do
-          {:ok, :ok} -> {:cont, :ok}
-          error -> {:halt, error}
-        end
+        read(package, source, convert)
       end)
     end)
   catch
     {__MODULE__, refusal} -> {:error, refusal}
     _, _ -> {:error, {:not_convertible, converter.from()}}
+  end
+
+  defp read(package, source, convert) do
+    case Reader.reduce_collection(package, source, :ok, fn line, :ok -> convert.(line) end) do
+      {:ok, :ok} -> {:cont, :ok}
+      error -> {:halt, error}
+    end
   end
 
   # the limits of a line are checked before it is kept, and again by the writer with its own
@@ -191,17 +194,20 @@ defmodule Tejente.Shared.NetworkPackage.Formats do
     shas = for "files/" <> sha <- Map.keys(package.manifest.entries), do: sha
 
     Enum.reduce_while(shas, {:ok, writer}, fn sha, {:ok, writer} ->
-      copied =
-        File.open!(spool, [:write, :binary], fn io ->
-          Reader.reduce_file(package, sha, :ok, fn chunk, :ok -> IO.binwrite(io, chunk) end)
-        end)
-
-      with {:ok, :ok} <- copied,
-           {:ok, writer} <- Writer.file(writer, sha, File.stream!(spool, 65_536)) do
-        {:cont, {:ok, writer}}
-      else
+      case file(writer, package, sha, spool) do
+        {:ok, writer} -> {:cont, {:ok, writer}}
         error -> {:halt, error}
       end
     end)
+  end
+
+  defp file(writer, package, sha, spool) do
+    copied =
+      File.open!(spool, [:write, :binary], fn io ->
+        Reader.reduce_file(package, sha, :ok, fn chunk, :ok -> :ok = IO.binwrite(io, chunk) end)
+      end)
+
+    with {:ok, :ok} <- copied,
+         do: Writer.file(writer, sha, File.stream!(spool, 65_536))
   end
 end

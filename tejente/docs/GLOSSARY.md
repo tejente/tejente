@@ -67,6 +67,8 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Collection** | The lines of one table in a package, `data/<context>.<table>.jsonl`. | Colección |
 | **Travels / rebuilt / left out** | What a package does with a table: carries it, leaves it to the destination to compute again, or does not take it (NP1). | Viaja / se rehace / se queda |
 | **Format version** | The integer of the package format, apart from the version of Tejente. | Versión del formato |
+| **Protected package** | A package sealed with a password, a `.tejente` file (ADR-160). | Paquete protegido |
+| **Converter** | What takes a package of one format to the next (ADR-161). | Conversor |
 
 ## Claim states
 

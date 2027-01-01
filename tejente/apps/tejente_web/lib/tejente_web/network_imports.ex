@@ -108,14 +108,13 @@ defmodule TejenteWeb.NetworkImports do
 
     with {:ok, _} <- header(seal, head),
          {:ok, password} <- typed(password),
-         {:ok, job} <- Imports.attempt(%{actor: actor, id: job.id}) do
-      case seal.unlock(head, password, context(job)) do
-        {:ok, lock} ->
-          with {:ok, _} <- Imports.unlock(%{actor: actor, id: job.id, lock: lock}), do: :ok
-
-        {:error, :wrong_password} ->
-          wrong_password(actor, job)
-      end
+         {:ok, job} <- Imports.attempt(%{actor: actor, id: job.id}),
+         {:ok, lock} <- seal.unlock(head, password, context(job)),
+         {:ok, _} <- Imports.unlock(%{actor: actor, id: job.id, lock: lock}) do
+      :ok
+    else
+      {:error, :wrong_password} -> wrong_password(actor, job.id)
+      error -> error
     end
   end
 
@@ -138,14 +137,19 @@ defmodule TejenteWeb.NetworkImports do
     end
   end
 
-  defp wrong_password(actor, job) do
-    if NetworkImport.attempts(job) >= NetworkImport.max_attempts() do
-      with {:ok, job} <- Imports.give_up(%{actor: actor, id: job.id}) do
-        drop_upload(job)
-        {:error, :too_many_passwords}
-      end
-    else
-      {:error, :wrong_password}
+  # read again: the try just made is counted in the row
+  defp wrong_password(actor, id) do
+    with {:ok, job} <- Imports.get(%{actor: actor, id: id}) do
+      if NetworkImport.attempts(job) >= NetworkImport.max_attempts(),
+        do: too_many(actor, id),
+        else: {:error, :wrong_password}
+    end
+  end
+
+  defp too_many(actor, id) do
+    with {:ok, job} <- Imports.give_up(%{actor: actor, id: id}) do
+      drop_upload(job)
+      {:error, :too_many_passwords}
     end
   end
 
@@ -154,15 +158,18 @@ defmodule TejenteWeb.NetworkImports do
     {vault, scope} = upload_store(job)
     wanted = seal(job).header_bytes()
 
-    if Map.has_key?(vault.stage_parts(scope, job.id), 1) do
-      Enum.reduce_while(vault.stage_stream(scope, job.id, 1), <<>>, fn chunk, head ->
-        head = head <> chunk
+    if Map.has_key?(vault.stage_parts(scope, job.id), 1),
+      do: first_bytes(vault.stage_stream(scope, job.id, 1), wanted)
+  end
 
-        if byte_size(head) < wanted,
-          do: {:cont, head},
-          else: {:halt, binary_part(head, 0, wanted)}
-      end)
-    end
+  defp first_bytes(chunks, wanted) do
+    Enum.reduce_while(chunks, <<>>, fn chunk, head ->
+      head = head <> chunk
+
+      if byte_size(head) < wanted,
+        do: {:cont, head},
+        else: {:halt, binary_part(head, 0, wanted)}
+    end)
   end
 
   defp protected?(job) do
@@ -177,12 +184,12 @@ defmodule TejenteWeb.NetworkImports do
 
   # a protected file is handed over only once it can be opened
   defp opened(job) do
-    if protected?(job) do
-      with {:ok, _} <- header(seal(job), head(job)),
-           do: if(NetworkImport.lock(job), do: :ok, else: {:error, :password_required})
-    else
-      :ok
-    end
+    if protected?(job), do: unlocked(job), else: :ok
+  end
+
+  defp unlocked(job) do
+    with {:ok, _} <- header(seal(job), head(job)),
+         do: if(NetworkImport.lock(job), do: :ok, else: {:error, :password_required})
   end
 
   @doc "The upload is complete: the import is queued. `email` is the administrator's."
@@ -478,13 +485,15 @@ defmodule TejenteWeb.NetworkImports do
 
   defp joined(pieces, path) do
     File.open!(path, [:write, :binary, :raw], fn io ->
-      Enum.reduce_while(pieces, :ok, fn piece, :ok ->
-        case :file.write(io, piece) do
-          :ok -> {:cont, :ok}
-          {:error, reason} -> {:halt, unwritable(reason, path)}
-        end
-      end)
+      Enum.reduce_while(pieces, :ok, fn piece, :ok -> written(io, piece, path) end)
     end)
+  end
+
+  defp written(io, piece, path) do
+    case :file.write(io, piece) do
+      :ok -> {:cont, :ok}
+      {:error, reason} -> {:halt, unwritable(reason, path)}
+    end
   end
 
   defp unwritable(reason, _path) when reason in [:enospc, :edquot], do: {:failed, "no_space"}

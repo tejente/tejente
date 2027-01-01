@@ -46,6 +46,13 @@ Change nothing.
 7. When `git diff --stat origin/main..origin/dev -- tejente/deploy/fleet` is not empty, ask the user for the
    report of `tejente/deploy/fleet/droplet_test.sh` (ADR-155), and put it in the pull request of gate 1. It costs
    money and only the user runs it: never run it, nor ask for its tokens. Without a report, say it at gate 1.
+8. The examples of the package of a network that a release has written never change (ADR-161):
+   `git diff --diff-filter=MDR --name-only "$(git describe --tags --abbrev=0 origin/main)" origin/dev -- tejente/apps/tejente_web/test/fixtures/network_packages`
+   has to print nothing. A file removed is right only for a format superseded more than two years ago, removed
+   with its converter; a file changed never is. Stop otherwise.
+9. When `format_version` of `Tejente.Shared.NetworkPackage` is higher than in the last tag, the entry of the
+   format before in `Formats.history/0` has to hold the date of this release. The tests already fail without its
+   converter and the example of the new format.
 
 Report: number of commits, expected version and risks.
 
