@@ -5680,6 +5680,13 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   files, states every size with Zip64 and patches the local header instead of using data descriptors.
 - **The reader takes only what the writer writes:** no comment, no data descriptor, no extra field but Zip64,
   no gap between entries. A package unzipped and zipped again by another tool is refused.
+- **JSON is measured before it is decoded.** Decoding takes many times the memory of the text (a 260 KB zip
+  reached 2.4 GB) and raises on a huge integer. One pass that keeps three counts refuses depth, number of values
+  and length of numbers; the decoder's failures, raised or returned, are refusals. The values of the manifest are
+  also bounded by the number of entries of the zip. Measured peaks: refusing a hostile line or manifest, under
+  65 MB; the most complex line taken, 60 MB; the manifest of 200,000 entries, about 530 MB.
+- **The writer guarantees the reader takes it:** an entry that would expand too much is stored, with a floor of
+  `total floor / max entries`, so that what stays below it never adds up to more than the whole may expand.
 - **JSON lines,** one file per table (`knowledge.claims`, `networks.roles`), so that nothing is loaded whole.
 - **Ids are kept.** Numbers of a sequence shared by the instance do not travel: lines go in their order.
 - **The address of an external system travels readable;** its signing secret does not (Ricardo).
@@ -5695,5 +5702,9 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   a new field inside a document.
 - What the destination has to do: compute vectors and indexes, number sequences, give each external system a
   new signing secret, point each document version at its own vault, and find members by e-mail.
+- The largest legitimate rows are an import of 25 MB of text in segments and long histories, tens of thousands
+  of values. A row beyond a limit stops the export with its reason.
+- The package is created with mode 600. It is empty and has the mode of the umask for an instant before that:
+  Erlang cannot create it with the mode.
 - `reduce_collection` and `reduce_file` check size and hash at the end of an entry: an import verifies the
   package first, or undoes what it did when they refuse.

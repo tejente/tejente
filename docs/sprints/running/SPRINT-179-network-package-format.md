@@ -94,7 +94,17 @@ Tests first in each step, named after their R-id.
 - [x] A path out of the package, link, repeated or unexpected entry, wrong size or hash, missing entry, compression bomb and a newer format are each refused with their own reason — one test each.
   - `reader_test.exs`: `:path_traversal`, `:absolute_path`, `:backslash`, `:unexpected_entry`, `:link`, `:not_a_file`, `:duplicate_entry`, `:encrypted`, `:unsupported_method`, `:data_descriptor`, `:header_mismatch`, `:unaccounted_bytes`, `:not_a_package`, `:truncated`, `:size_mismatch`, `:hash_mismatch`, `:corrupt`, `:missing_entry`, `:count_mismatch`, `:bad_line`, `:compression_bomb`, `:line_too_long`, `:too_many_entries`, `:entry_too_large`, `:package_too_large`, `{:newer_format, 2}`; `:unknown_collection` and `:bad_manifest` in `manifest_test.exs`.
 
+### Fix round 1 (review)
+
+- A huge integer in a line or in the manifest is refused and the file closed (`reader_test.exs`, "NP12 a number too large to decode…": `:too_complex`, and `:bad_line` / `:bad_manifest` with the limit raised, where the decoder itself raises `system_limit`; open handles counted on `/dev/fd`).
+- Decoded memory is bounded (`memory_test.exs`, OTP 27.0.1, peak over baseline in three runs): refusing a line of nested arrays 7 MB, a line and a manifest of 3,000,000 objects 8 to 17 MB, a padded manifest of a small package 1 MB (bound asserted 100 and 50 MB); the most complex line taken 37 to 60 MB (bound 400 MB); the manifest of 199,999 files 481 to 533 MB (bound 700 MB). The reviewer's crafted zips are all refused but its two good ones, highest peak +61 MB (a 32 MiB line).
+- The largest legitimate rows are taken: "NP13 the largest rows the network writes are within the limits" (6,250 segments of 4,000 characters, a history of 20,000 entries).
+
 ## Decisions taken while executing
+
+- **Limits of the JSON, checked before decoding:** depth 128 (the stored documents nest some tens), 500,000 values a line (the largest rows have some tens of thousands), 1,600,000 for the manifest (seven for each of 200,000 entries) and never more than ten for each entry of the zip plus a hundred, numbers of 512 characters (Postgres writes the largest float in 309 digits). The manifest went from 64 to 48 MiB (200,000 entries take some 36). The line stays at 32 MiB: ingest reads files of up to 25 MB and their text travels in one row.
+- **The total expansion** a reader takes is now 200 times the file plus 1 GiB (before: above 1 GiB, 200 times), so that the writer can guarantee it.
+- **Collection names** are limited to 63 characters a part.
 
 - **Where it lives:** the format in `Tejente.Shared.NetworkPackage`; `PackageTables` in `shared/infrastructure` of `knowledge` and of `networks` (ADR-156).
 - **Own zip writer and reader, not `:zip`:** the worktree runs OTP 27.0.1, whose `:zip` has no Zip64. Nothing of `:zip` is used, so OTP 27.3.4.12 adds no assumption.
