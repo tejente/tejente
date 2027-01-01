@@ -238,6 +238,16 @@ defmodule TejenteWeb.Router do
       live "/admin/networks", AdminNetworksLive
     end
 
+    # NI16: the import of a whole network
+    live_session :instance_import,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.import"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/networks/import", NetworkImportLive
+    end
+
     live_session :instance_costs,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "knowledge.ai_cost.read"}},
@@ -248,6 +258,11 @@ defmodule TejenteWeb.Router do
     end
 
     get "/admin/networks/:id/export", NetworkExportController, :show
+    # NI16: the package of a network to import, by parts
+    post "/admin/networks/imports", NetworkImportController, :create
+    get "/admin/networks/imports/:id", NetworkImportController, :show
+    put "/admin/networks/imports/:id/parts/:number", NetworkImportController, :part
+    post "/admin/networks/imports/:id/submit", NetworkImportController, :submit
     get "/admin/ai-costs.csv", AiCostsExportController, :show
 
     live_session :ops,

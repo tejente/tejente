@@ -13,7 +13,7 @@ defmodule Tejente.Networks.Networks.Application.Imports do
 
   @doc "Only a person signed in who holds the permission: never a key."
   def authorize(%Actor{kind: :user} = actor), do: Authorization.authorize(actor, @permission)
-  def authorize(actor), do: Authorization.authorize(actor && %{actor | scopes: []}, @permission)
+  def authorize(_actor), do: {:error, {:forbidden, @permission}}
 
   @impl true
   def run(input, deps \\ deps()) do

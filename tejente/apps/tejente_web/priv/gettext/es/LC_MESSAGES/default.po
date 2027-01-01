@@ -153,6 +153,7 @@ msgstr "Entre 12 y 72 caracteres. Mejor una frase que una palabra."
 #: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/role_live.ex
@@ -6015,11 +6016,6 @@ msgstr "Cada llamada a OpenRouter queda registrada con su red, su modelo, quién
 msgid "Explore · inverse questions"
 msgstr "Explorar · preguntas inversas"
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Export"
-msgstr "Exportar"
-
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #, elixir-autogen, elixir-format
 msgid "Export CSV"
@@ -6114,6 +6110,7 @@ msgid "Invitation link"
 msgstr "Enlace de invitación"
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Invitation link (shown once)"
 msgstr "Enlace de invitación (se muestra una vez)"
@@ -9242,7 +9239,7 @@ msgstr "hasta el %{date}"
 #, elixir-autogen, elixir-format
 msgctxt "secret"
 msgid "Cancelled"
-msgstr "Cancelado"
+msgstr "Cancelada"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -9266,7 +9263,7 @@ msgstr "Pendiente"
 #, elixir-autogen, elixir-format
 msgctxt "secret audit"
 msgid "Cancelled"
-msgstr "Cancelado"
+msgstr "Cancelada"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -10015,6 +10012,7 @@ msgstr "Recibe una invitación y crea su cuenta."
 
 #: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "We have e-mailed the invitation to %{email}."
 msgstr "Hemos enviado la invitación a %{email}."
@@ -10039,6 +10037,7 @@ msgstr "Escribe un nombre de hasta %{count} caracteres."
 msgid "Write a name of up to 60 characters, without “@”."
 msgstr "Escribe un nombre de hasta 60 caracteres, sin «@»."
 
+#: lib/tejente_web/controllers/network_import_controller.ex
 #: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
@@ -10152,6 +10151,7 @@ msgstr "Invita a las primeras personas. Podrán leer y aportar en las áreas int
 msgid "Invite your team"
 msgstr "Invitar a tu equipo"
 
+#: lib/tejente_web/live/network_import_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Inviting…"
@@ -10576,6 +10576,7 @@ msgid "Invitation withdrawn."
 msgstr "Invitación retirada."
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Mail is not configured: pass the link to %{email} yourself."
 msgstr "El correo no está configurado: envía tú el enlace a %{email}."
@@ -14250,6 +14251,7 @@ msgid "Copying the files: %{done} of %{total}"
 msgstr "Copiando los archivos: %{done} de %{total}"
 
 #: lib/tejente_web/live/network_export_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Detail: %{detail}"
 msgstr "Detalle: %{detail}"
@@ -14384,3 +14386,296 @@ msgstr "Qué lleva"
 #, elixir-autogen, elixir-format
 msgid "You can leave this page: it goes on by itself."
 msgstr "Puedes salir de esta página: sigue sola."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Another address for the network (lowercase letters and hyphens)"
+msgstr "Otra dirección para la red (minúsculas y guiones)"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Brings in a network exported from a Tejente, as a new one. You give the e-mail of its administrator and get no access to it."
+msgstr "Trae como red nueva una exportada de un Tejente. Das el correo de su administrador y no obtienes acceso a ella."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Build the search again"
+msgstr "Volver a construir la búsqueda"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancelled"
+msgstr "Cancelada"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancelling…"
+msgstr "Cancelando…"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Choose the file of the export."
+msgstr "Elige el archivo de la exportación."
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Download configuration (network.json)"
+msgstr "Descargar la configuración (network.json)"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail of its administrator"
+msgstr "Correo de su administrador"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "File of the export (.zip)"
+msgstr "Archivo de la exportación (.zip)"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Import"
+msgstr "Importar"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Import cancelled."
+msgstr "Importación cancelada."
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Import network"
+msgstr "Importar red"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Imported"
+msgstr "Importada"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Importing: nobody can use the network yet"
+msgstr "Importando: todavía nadie puede usar la red"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Imports"
+msgstr "Importaciones"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite the administrator again"
+msgstr "Volver a invitar al administrador"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be done. Try again."
+msgstr "No se pudo hacer. Inténtalo de nuevo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be imported and nothing was left. Send the file again; if it fails again, give the detail to whoever runs this Tejente."
+msgstr "No se pudo importar y no quedó nada. Envía el archivo de nuevo; si falla otra vez, pasa el detalle a quien administra este Tejente."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It failed"
+msgstr "Falló"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It had already ended."
+msgstr "Ya había terminado."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is already being imported and cannot be cancelled."
+msgstr "Ya se está importando y no se puede cancelar."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not everything arrived. Nothing was left: send the file again."
+msgstr "No llegó todo. No quedó nada: envía el archivo de nuevo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only import a file that comes from somebody you trust: its workflows and skills are instructions for agents."
+msgstr "Importa solo un archivo que venga de alguien de confianza: sus flujos y skills son instrucciones para agentes."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Progress of the upload"
+msgstr "Progreso de la subida"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the upload"
+msgstr "Parar la subida"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "That e-mail is now of an account that runs this Tejente. Send the file again with another one."
+msgstr "Ese correo es ahora de una cuenta que administra este Tejente. Envía el archivo de nuevo con otro."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "That e-mail is of an account that runs this Tejente. To administer a network, that person needs another account."
+msgstr "Ese correo es de una cuenta que administra este Tejente. Para administrar una red, esa persona necesita otra cuenta."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "That file was already sent. Look at it below."
+msgstr "Ese archivo ya se envió. Míralo abajo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "That import no longer exists."
+msgstr "Esa importación ya no existe."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "That import no longer exists. Choose the file and send it again."
+msgstr "Esa importación ya no existe. Elige el archivo y envíalo de nuevo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The address of the network in the file is not valid here. Send the file again with another one."
+msgstr "La dirección de la red del archivo no vale aquí. Envía el archivo de nuevo con otra."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The address of the network is already used here, perhaps by a deleted one. Send the file again with another address."
+msgstr "La dirección de la red ya está usada aquí, quizá por una eliminada. Envía el archivo de nuevo con otra dirección."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The connection was lost. Trying again…"
+msgstr "Se cortó la conexión. Reintentando…"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} could not be sent. Try again."
+msgstr "No se pudo enviar el correo a %{email}. Inténtalo de nuevo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file arrived. The import goes on by itself."
+msgstr "El archivo llegó. La importación sigue sola."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file could not be sent. Try again."
+msgstr "No se pudo enviar el archivo. Inténtalo de nuevo."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The file did not arrive whole. Press the button again."
+msgstr "El archivo no llegó entero. Pulsa el botón de nuevo."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The file is empty."
+msgstr "El archivo está vacío."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is larger than the %{size} this Tejente takes."
+msgstr "El archivo supera los %{size} que admite este Tejente."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is not a package that can be imported: it may be damaged, changed or of a newer version. Export it again."
+msgstr "El archivo no es un paquete que se pueda importar: puede estar dañado, cambiado o ser de una versión más nueva. Vuelve a exportarlo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network is ready. Building the search…"
+msgstr "La red está lista. Construyendo la búsqueda…"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network was deleted while it was being imported. It cannot be recovered from here."
+msgstr "La red se eliminó mientras se importaba. No se puede recuperar desde aquí."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The search could not be built: the network works, and finds less."
+msgstr "No se pudo construir la búsqueda: la red funciona y encuentra menos."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The server cannot keep the file now."
+msgstr "El servidor no puede guardar el archivo ahora."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server stopped while importing. Nothing was left: send the file again."
+msgstr "El servidor se paró mientras importaba. No quedó nada: envía el archivo de nuevo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no AI model here: search finds by words. Build it again once there is one."
+msgstr "Aquí no hay modelo de IA: la búsqueda encuentra por palabras. Vuelve a construirla cuando haya uno."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no invitation to send again. Name the administrator in the list of networks."
+msgstr "No hay invitación que volver a enviar. Nombra al administrador en la lista de redes."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing left to build."
+msgstr "No queda nada por construir."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This import no longer takes the file. Look at it below."
+msgstr "Esta importación ya no admite el archivo. Mírala abajo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Up to %{size}. A suspended network arrives active."
+msgstr "Hasta %{size}. Una red suspendida llega activa."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Upload stopped. Press the button again to go on."
+msgstr "Subida parada. Pulsa el botón de nuevo para seguir."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Uploading: {percent}%. Keep this page open."
+msgstr "Subiendo: {percent}%. Deja esta página abierta."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Use lowercase letters, numbers and hyphens."
+msgstr "Usa minúsculas, números y guiones."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for the file"
+msgstr "Esperando el archivo"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for the server"
+msgstr "Esperando al servidor"
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "You are not allowed to import networks."
+msgstr "No puedes importar redes."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "← Networks of the instance"
+msgstr "← Redes de la instancia"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured here: once it is imported, press «Invite the administrator again» to get the link of the invitation."
+msgstr "Aquí no hay correo configurado: cuando esté importada, pulsa «Volver a invitar al administrador» para obtener el enlace de la invitación."

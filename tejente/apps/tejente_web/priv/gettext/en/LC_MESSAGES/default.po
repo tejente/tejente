@@ -153,6 +153,7 @@ msgstr ""
 #: lib/tejente_web/live/form_links.ex
 #: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/role_live.ex
@@ -6015,11 +6016,6 @@ msgstr ""
 msgid "Explore · inverse questions"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Export"
-msgstr ""
-
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #, elixir-autogen, elixir-format
 msgid "Export CSV"
@@ -6114,6 +6110,7 @@ msgid "Invitation link"
 msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Invitation link (shown once)"
 msgstr ""
@@ -10015,6 +10012,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "We have e-mailed the invitation to %{email}."
 msgstr ""
@@ -10039,6 +10037,7 @@ msgstr ""
 msgid "Write a name of up to 60 characters, without “@”."
 msgstr ""
 
+#: lib/tejente_web/controllers/network_import_controller.ex
 #: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
@@ -10152,6 +10151,7 @@ msgstr ""
 msgid "Invite your team"
 msgstr ""
 
+#: lib/tejente_web/live/network_import_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Inviting…"
@@ -10576,6 +10576,7 @@ msgid "Invitation withdrawn."
 msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Mail is not configured: pass the link to %{email} yourself."
 msgstr ""
@@ -14250,6 +14251,7 @@ msgid "Copying the files: %{done} of %{total}"
 msgstr ""
 
 #: lib/tejente_web/live/network_export_live.ex
+#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Detail: %{detail}"
 msgstr ""
@@ -14383,4 +14385,297 @@ msgstr ""
 #: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "You can leave this page: it goes on by itself."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Another address for the network (lowercase letters and hyphens)"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Brings in a network exported from a Tejente, as a new one. You give the e-mail of its administrator and get no access to it."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Build the search again"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancelled"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancelling…"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Choose the file of the export."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Download configuration (network.json)"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail of its administrator"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "File of the export (.zip)"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Import"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Import cancelled."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Import network"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Imported"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Importing: nobody can use the network yet"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Imports"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite the administrator again"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be done. Try again."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be imported and nothing was left. Send the file again; if it fails again, give the detail to whoever runs this Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It failed"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It had already ended."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is already being imported and cannot be cancelled."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not everything arrived. Nothing was left: send the file again."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only import a file that comes from somebody you trust: its workflows and skills are instructions for agents."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Progress of the upload"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the upload"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "That e-mail is now of an account that runs this Tejente. Send the file again with another one."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "That e-mail is of an account that runs this Tejente. To administer a network, that person needs another account."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "That file was already sent. Look at it below."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "That import no longer exists."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "That import no longer exists. Choose the file and send it again."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The address of the network in the file is not valid here. Send the file again with another one."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The address of the network is already used here, perhaps by a deleted one. Send the file again with another address."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The connection was lost. Trying again…"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} could not be sent. Try again."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file arrived. The import goes on by itself."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file could not be sent. Try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The file did not arrive whole. Press the button again."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The file is empty."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is larger than the %{size} this Tejente takes."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is not a package that can be imported: it may be damaged, changed or of a newer version. Export it again."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network is ready. Building the search…"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network was deleted while it was being imported. It cannot be recovered from here."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The search could not be built: the network works, and finds less."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The server cannot keep the file now."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server stopped while importing. Nothing was left: send the file again."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no AI model here: search finds by words. Build it again once there is one."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no invitation to send again. Name the administrator in the list of networks."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing left to build."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This import no longer takes the file. Look at it below."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Up to %{size}. A suspended network arrives active."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Upload stopped. Press the button again to go on."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Uploading: {percent}%. Keep this page open."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Use lowercase letters, numbers and hyphens."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for the file"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for the server"
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "You are not allowed to import networks."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "← Networks of the instance"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured here: once it is imported, press «Invite the administrator again» to get the link of the invitation."
 msgstr ""
