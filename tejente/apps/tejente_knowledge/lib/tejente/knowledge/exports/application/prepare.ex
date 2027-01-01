@@ -336,9 +336,16 @@ defmodule Tejente.Knowledge.Exports.Application.Prepare do
     )
 
     expires_at = DateTime.add(Context.now(d), Export.retention_seconds())
-    _ = d.exports.fail(d.scope, job.id, job.holder, failure, detail, expires_at)
+    # Only whoever still holds it drops its contents. A server that lost the lease touches nothing the row
+    # names: another one may be preparing it, or have made it ready. What it stored itself it shreds where it
+    # learns it lost it (`finish/3`).
+    if d.exports.fail(d.scope, job.id, job.holder, failure, detail, expires_at),
+      do: shred_all(d, job.id),
+      else: :ok
+  end
 
-    with %Export{} = export <- d.exports.get(d.scope, job.id),
+  defp shred_all(d, id) do
+    with %Export{} = export <- d.exports.get(d.scope, id),
          do: Enum.each(export.refs, &(:ok = d.vault.shred(d.scope, &1)))
 
     :ok

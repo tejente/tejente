@@ -1015,6 +1015,103 @@ defmodule TejenteWeb.NetworkExportTest do
            end)
   end
 
+  # -- a server that lost its lease (NX8) ------------------------------------------------------
+
+  defp lose_lease(network) do
+    Repo.query!(
+      "UPDATE knowledge.network_exports SET lease_until = clock_timestamp() - interval '1 second' " <>
+        "WHERE network_id = $1",
+      [network]
+    )
+  end
+
+  # what server A does while it is stalled: `meanwhile` runs, then its read of the rows fails
+  defp stalled_then_failing(network, id, meanwhile) do
+    Process.put(:stalled, fn ->
+      lose_lease(network)
+      meanwhile.()
+    end)
+
+    :ok = Prepare.run(%{deps(network) | package_rows: __MODULE__.Stalled}, id)
+  end
+
+  test "NX8 a server that lost its lease and fails touches nothing of the export another made",
+       %{vault: vault} do
+    %{network: network, admin: admin} = own_network()
+    %{id: id} = ask!(network, admin.actor)
+    before = length(vault_files(vault, network))
+
+    stalled_then_failing(network, id, fn ->
+      fn -> :ok = Prepare.run(deps(network), id) end |> Task.async() |> Task.await(60_000)
+    end)
+
+    assert {:ok, [%{id: ^id, state: :ready}]} = Status.run(deps(network), admin.actor)
+    assert length(vault_files(vault, network)) == before + 1
+    assert download(admin, network, id).status == 200
+  end
+
+  test "NX8 nor of one another server is still preparing and already stored", %{vault: vault} do
+    %{network: network, admin: admin} = own_network()
+    %{id: id} = ask!(network, admin.actor)
+    before = length(vault_files(vault, network))
+    test = self()
+    other = %{deps(network) | exports: __MODULE__.Held}
+
+    stalled_then_failing(network, id, fn ->
+      Process.put(
+        :other,
+        Task.async(fn ->
+          Process.put(:held_for, test)
+          Prepare.run(other, id)
+        end)
+      )
+
+      assert_receive :stored, 30_000
+    end)
+
+    assert length(vault_files(vault, network)) == before + 1
+    task = Process.get(:other)
+    send(task.pid, :go)
+    assert Task.await(task, 60_000) == :ok
+
+    assert {:ok, [%{id: ^id, state: :ready}]} = Status.run(deps(network), admin.actor)
+    assert length(vault_files(vault, network)) == before + 1
+    assert download(admin, network, id).status == 200
+  end
+
+  test "NX8 a server that stores after losing its lease leaves no file", %{vault: vault} do
+    %{network: network, admin: admin} = own_network()
+    %{id: id} = ask!(network, admin.actor)
+    before = length(vault_files(vault, network))
+
+    Process.put(:stalled, fn ->
+      lose_lease(network)
+      fn -> :ok = Prepare.run(deps(network), id) end |> Task.async() |> Task.await(60_000)
+    end)
+
+    :ok = Prepare.run(%{deps(network) | vault: __MODULE__.StalledVault}, id)
+
+    assert {:ok, [%{id: ^id, state: :ready}]} = Status.run(deps(network), admin.actor)
+    assert length(vault_files(vault, network)) == before + 1
+    assert download(admin, network, id).status == 200
+  end
+
+  test "NX8 nor one of an export removed while it was stalled", %{vault: vault} do
+    %{network: network, admin: admin} = own_network()
+    %{id: id} = ask!(network, admin.actor)
+    before = length(vault_files(vault, network))
+
+    Process.put(:stalled, fn ->
+      lose_lease(network)
+      {:ok, _} = Remove.run(deps(network), admin.actor, id)
+    end)
+
+    :ok = Prepare.run(%{deps(network) | vault: __MODULE__.StalledVault}, id)
+
+    assert count("knowledge.network_exports", network) == 0
+    assert length(vault_files(vault, network)) == before
+  end
+
   defp wait_until(fun, tries \\ 300) do
     cond do
       fun.() -> true
@@ -1084,6 +1181,52 @@ defmodule TejenteWeb.NetworkExportTest do
 
         result
       end)
+    end
+  end
+
+  # a server whose read of the rows stops for as long as `:stalled` takes, and then fails
+  defmodule Stalled do
+    @moduledoc false
+    def reduce(_scope, _acc, _fun) do
+      Process.get(:stalled).()
+      {:error, :too_slow}
+    end
+  end
+
+  # a server that stalls before it hands the package to the vault
+  defmodule StalledVault do
+    @moduledoc false
+    alias Tejente.Knowledge.Shared.Infrastructure.DiskVault
+
+    defdelegate open(scope, ref), to: DiskVault
+    defdelegate exists?(scope, ref), to: DiskVault
+    defdelegate shred(scope, ref), to: DiskVault
+    defdelegate purge(scope), to: DiskVault
+
+    def put_stream(scope, content, meta, expected) do
+      # only once: the server that takes over uses the vault as it is
+      if stall = Process.delete(:stalled), do: stall.()
+      DiskVault.put_stream(scope, content, meta, expected)
+    end
+  end
+
+  # a server that waits to be told before it says its export is ready
+  defmodule Held do
+    @moduledoc false
+    alias Tejente.Knowledge.Exports.Infrastructure.EctoExportStore, as: Store
+
+    defdelegate claim(s, i, h, n), to: Store
+    defdelegate renew(s, i, h, n, p), to: Store
+    defdelegate add_ref(s, i, h, r), to: Store
+    defdelegate get(s, i), to: Store
+    defdelegate release(s, i, h), to: Store
+
+    def finish(scope, id, holder, done) do
+      send(Process.get(:held_for), :stored)
+
+      receive do
+        :go -> Store.finish(scope, id, holder, done)
+      end
     end
   end
 
