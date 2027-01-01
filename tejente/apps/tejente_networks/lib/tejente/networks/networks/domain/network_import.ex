@@ -71,6 +71,9 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   def attempts(%__MODULE__{protection: %{"attempts" => n}}), do: n
   def attempts(%__MODULE__{}), do: 0
 
+  @doc "NI27: whether `principal` is the account that began the import, the only one a protected file is of."
+  def begun_by?(%__MODULE__{requested_by: requested_by}, principal), do: requested_by == principal
+
   @doc "What opens the file, or nil."
   def lock(%__MODULE__{protection: %{"lock" => lock}}), do: lock
   def lock(%__MODULE__{}), do: nil

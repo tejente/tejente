@@ -36,6 +36,8 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   @doc """
   The upload is complete: `email` is the administrator's and `platform?` says whether it is of a platform
   account, which is refused (AUTH21). `network_id` gives another id than the package's. The import is queued.
+  `protected?` says the file has a password: then, or once a password was tried on it, only the account that
+  began it hands it over, and only opened (NI27).
   """
   @spec submit(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def submit(input, deps \\ deps()) do
@@ -44,15 +46,17 @@ defmodule Tejente.Networks.Networks.Application.Imports do
          :ok <- eligible(input[:platform?]),
          {:ok, network} <- requested(input[:network_id]) do
       change(deps, input[:id], [:uploading], fn job ->
-        # whoever was looking at the upload has nothing to do with the import
-        {:ok,
-         %{
-           job
-           | state: :queued,
-             email: email,
-             requested_network_id: network,
-             lease_until: nil
-         }}
+        with :ok <- handed_over(job, input) do
+          # whoever was looking at the upload has nothing to do with the import
+          {:ok,
+           %{
+             job
+             | state: :queued,
+               email: email,
+               requested_network_id: network,
+               lease_until: nil
+           }}
+        end
       end)
     end
   end
@@ -70,7 +74,9 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   @spec attempt(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def attempt(input, deps \\ deps()) do
     with :ok <- authorize(input[:actor]) do
-      change(deps, input[:id], [:uploading], &counted/1)
+      change(deps, input[:id], [:uploading], fn job ->
+        with :ok <- begun_by(job, input), do: counted(job)
+      end)
     end
   end
 
@@ -87,8 +93,10 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   def unlock(%{lock: %{} = lock} = input, deps \\ deps()) do
     with :ok <- authorize(input[:actor]) do
       change(deps, input[:id], [:uploading], fn job ->
-        job = protection(job, "attempts", max(NetworkImport.attempts(job) - 1, 0))
-        {:ok, protection(job, "lock", lock)}
+        with :ok <- begun_by(job, input) do
+          job = protection(job, "attempts", max(NetworkImport.attempts(job) - 1, 0))
+          {:ok, protection(job, "lock", lock)}
+        end
       end)
     end
   end
@@ -98,8 +106,28 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   def give_up(input, deps \\ deps()) do
     with :ok <- authorize(input[:actor]) do
       change(deps, input[:id], [:uploading], fn job ->
-        {:ok, %{job | state: :failed, failure: "password_attempts", lease_until: nil}}
+        with :ok <- begun_by(job, input),
+             do: {:ok, %{job | state: :failed, failure: "password_attempts", lease_until: nil}}
       end)
+    end
+  end
+
+  # NI27: a protected file is of the account that began its upload
+  defp begun_by(job, input) do
+    if NetworkImport.begun_by?(job, Actor.principal_id(input.actor)),
+      do: :ok,
+      else: {:error, :not_requester}
+  end
+
+  # `protection` is there once a password was tried, whatever the parts hold now
+  defp handed_over(%{protection: protection} = job, input) do
+    protected? = input[:protected?] == true
+
+    cond do
+      not protected? and is_nil(protection) -> :ok
+      begun_by(job, input) != :ok -> {:error, :not_requester}
+      protected? and is_nil(NetworkImport.lock(job)) -> {:error, :password_required}
+      true -> :ok
     end
   end
 

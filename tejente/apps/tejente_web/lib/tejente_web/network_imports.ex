@@ -97,9 +97,17 @@ defmodule TejenteWeb.NetworkImports do
   @spec unlock(Actor.t(), String.t(), term()) :: :ok | {:error, term()}
   def unlock(actor, id, password) do
     with {:ok, job} <- Imports.get(%{actor: actor, id: id}),
-         :ok <- uploading(job) do
+         :ok <- uploading(job),
+         :ok <- begun_by(job, actor) do
       if NetworkImport.lock(job), do: :ok, else: try_password(actor, job, password)
     end
+  end
+
+  # the use cases ask it again with the row locked: this one says it before anything is read of the file
+  defp begun_by(job, actor) do
+    if NetworkImport.begun_by?(job, Actor.principal_id(actor)),
+      do: :ok,
+      else: {:error, :not_requester}
   end
 
   defp try_password(actor, job, password) do
@@ -114,6 +122,8 @@ defmodule TejenteWeb.NetworkImports do
       :ok
     else
       {:error, :wrong_password} -> wrong_password(actor, job.id)
+      # the last try was counted and nobody ended the job: a server that died, or tries at once
+      {:error, :too_many_passwords} -> too_many(actor, job.id)
       error -> error
     end
   end
@@ -182,14 +192,15 @@ defmodule TejenteWeb.NetworkImports do
   # what the sealed key of a password is bound to
   defp context(job), do: "import:" <> job.id
 
-  # a protected file is handed over only once it can be opened
-  defp opened(job) do
-    if protected?(job), do: unlocked(job), else: :ok
+  # a protected file is handed over only by who began it, once it can be opened (the use case asks both again)
+  defp opened(job, actor) do
+    if protected?(job), do: unlocked(job, actor), else: {:ok, false}
   end
 
-  defp unlocked(job) do
-    with {:ok, _} <- header(seal(job), head(job)),
-         do: if(NetworkImport.lock(job), do: :ok, else: {:error, :password_required})
+  defp unlocked(job, actor) do
+    with :ok <- begun_by(job, actor),
+         {:ok, _} <- header(seal(job), head(job)),
+         do: if(NetworkImport.lock(job), do: {:ok, true}, else: {:error, :password_required})
   end
 
   @doc "The upload is complete: the import is queued. `email` is the administrator's."
@@ -198,8 +209,9 @@ defmodule TejenteWeb.NetworkImports do
     with {:ok, job} <- Imports.get(%{actor: actor, id: id}),
          :ok <- uploading(job),
          :ok <- complete(job),
-         :ok <- opened(job) do
+         {:ok, protected?} <- opened(job, actor) do
       Imports.submit(%{
+        protected?: protected?,
         actor: actor,
         id: id,
         email: params[:email],

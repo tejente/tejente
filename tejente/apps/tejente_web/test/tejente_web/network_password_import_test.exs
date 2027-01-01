@@ -12,6 +12,7 @@ defmodule TejenteWeb.NetworkPasswordImportTest do
 
   alias Tejente.Knowledge.Exports.Application.{Prepare, Remove, Request, Status}
   alias Tejente.Knowledge.Shared.Infrastructure.{ProtectedPackage, Repo}
+  alias Tejente.Networks.Networks.Application.Imports
   alias Tejente.Networks.Networks.Domain.NetworkImport
   alias TejenteWeb.{Composition, NetworkImports}
   alias TejenteWeb.Test.{AuthHelpers, BrowserUpload}
@@ -198,6 +199,104 @@ defmodule TejenteWeb.NetworkPasswordImportTest do
     run()
     assert [["failed", "password_attempts", _, true]] = job_row(id)
     assert_nothing_left(ctx.copy, ctx.vault)
+  end
+
+  defp other_account do
+    other = AuthHelpers.create_user(["instance_admin"])
+
+    conn =
+      build_conn()
+      |> init_test_session(%{"user_token" => other.token})
+      |> put_req_header("accept-language", "en")
+
+    %{actor: other.actor, page: BrowserUpload.open(conn, "/admin/networks/import")}
+  end
+
+  test "NI27 only the account that began a protected upload opens it and hands it over", ctx do
+    other = other_account()
+    %{"id" => id} = create(ctx.page, ctx.sealed)
+    put_part(ctx.page, id, 1, ctx.sealed)
+
+    # locked: another account neither tries a password nor spends one of the tries
+    assert %{"field" => "file", "error" => error} =
+             unlock(other.page, id, @password) |> json_response(403)
+
+    assert error =~ "upload the file again"
+    assert submit(other.page, id, ctx.copy).status == 403
+
+    # opened by who began it: the other still hands nothing over, with any e-mail of theirs
+    assert unlock(ctx.page, id, @password).status == 200
+    assert unlock(other.page, id, @password).status == 403
+    assert submit(other.page, id, ctx.copy).status == 403
+
+    assert NetworkImports.submit(other.actor, id, %{email: email()}) == {:error, :not_requester}
+
+    # nor by the use cases, which the web is not alone to call
+    assert Imports.submit(%{actor: other.actor, id: id, email: email(), platform?: false}) ==
+             {:error, :not_requester}
+
+    assert Imports.attempt(%{actor: other.actor, id: id}) == {:error, :not_requester}
+    assert Imports.unlock(%{actor: other.actor, id: id, lock: %{}}) == {:error, :not_requester}
+    assert Imports.give_up(%{actor: other.actor, id: id}) == {:error, :not_requester}
+    assert [["uploading", nil, %{"attempts" => 0}, false]] = job_row(id)
+
+    assert submit(ctx.page, id, ctx.copy) |> json_response(200)
+    {:ok, _} = NetworkImports.cancel(other.actor, id)
+    assert [["cancelled", _, _, _]] = job_row(id)
+  end
+
+  test "NI27 the atomic hand over refuses a protected file that has no key yet", ctx do
+    %{"id" => id} = create(ctx.page, ctx.sealed)
+
+    input = %{
+      actor: ctx.instance.actor,
+      id: id,
+      email: email(),
+      platform?: false,
+      protected?: true
+    }
+
+    assert Imports.submit(input) == {:error, :password_required}
+
+    assert Imports.submit(%{input | actor: other_account().actor}) == {:error, :not_requester}
+  end
+
+  test "NI27 a plain upload may still be handed over by another instance account", ctx do
+    other = other_account()
+    %{"id" => id} = create(ctx.page, ctx.world.package)
+    assert put_part(ctx.page, id, 1, ctx.world.package).status == 204
+    assert submit(other.page, id, ctx.copy) |> json_response(200)
+    {:ok, _} = NetworkImports.cancel(ctx.instance.actor, id)
+  end
+
+  test "NI25 a job left at the last try, as by a server that died, is ended by the next", ctx do
+    %{"id" => id} = create(ctx.page, ctx.sealed)
+    put_part(ctx.page, id, 1, ctx.sealed)
+
+    Repo.query!(
+      "UPDATE networks.network_imports SET protection = '{\"attempts\": 10}' WHERE id = $1",
+      [id]
+    )
+
+    assert %{"field" => "file", "error" => error} =
+             unlock(ctx.page, id, @password) |> json_response(422)
+
+    assert error =~ "removed"
+    assert [["failed", "password_attempts", _, _]] = job_row(id)
+  end
+
+  test "NI25 tries at once never leave the job waiting", ctx do
+    %{"id" => id} = create(ctx.page, ctx.sealed)
+    put_part(ctx.page, id, 1, ctx.sealed)
+
+    1..14
+    |> Task.async_stream(&NetworkImports.unlock(ctx.instance.actor, id, "wrong number #{&1}"),
+      max_concurrency: 14,
+      timeout: 60_000
+    )
+    |> Enum.each(fn {:ok, answer} -> assert {:error, _} = answer end)
+
+    assert [["failed", "password_attempts", %{"attempts" => 10}, _]] = job_row(id)
   end
 
   test "NI25 a cancelled one keeps no key", ctx do

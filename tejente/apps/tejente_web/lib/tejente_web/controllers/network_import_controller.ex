@@ -157,6 +157,13 @@ defmodule TejenteWeb.NetworkImportController do
   defp refusal(:password_required),
     do: {422, "password", gettext("This file has a password. Write it.")}
 
+  defp refusal(:not_requester),
+    do:
+      {403, "file",
+       gettext(
+         "Another account began this upload, and only that one can open the file with its password. To import it yourself, upload the file again."
+       )}
+
   defp refusal(:not_protected),
     do: {422, "password", gettext("That file has no password.")}
 
