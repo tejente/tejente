@@ -76,17 +76,17 @@ Evidence unless said otherwise: `tejente/apps/tejente_web/test/tejente_web/netwo
 4011/4013 with `--stale` (PF42, PF44 fail on the base), networks 334, accounts 250, shared 89, event_bus 38, knowledge
 contracts 2; web 1222/1223 and 1591/1592 in two partitions (MC4 and MC1 fail on the base).
 
-- [ ] In a rich network the counts of the manifest are those of the tables, and every document is there with its hash — integration test on disk and on S3.
+- [x] In a rich network the counts of the manifest are those of the tables, and every document is there with its hash — integration test on disk and on S3.
   - Disk: met. "NX3 the manifest counts what the tables hold", "NX6 every document is there with its hash…".
-  - **S3: not run** (no S3 on this machine). Written in `network_export_s3_test.exs`, tagged `:s3`.
+  - S3: met, run during SPRINT-181 on a local SeaweedFS 4.58 (the image of CI): `network_export_s3_test.exs`, 4 passed, once the setup of the tests was corrected (key of the instance, a name that clashed with the tag).
 - [x] Secrets seeded in every place the classification leaves out are not in the bytes of any entry — "NX4 no secret of any place left out is in the bytes of any entry": unzips and searches plain, base64 and hex. API keys are the real ones of the world and their sha256; the others are rows written straight into their tables.
 - [x] Follows, subscriptions, external systems with their address, and `notifies` — "NX3 follows, subscriptions, systems with their address and notifies travel".
 - [x] A claim and a shared document that the admin cannot see — "NX3 a claim and a document the administrator cannot see travel".
 - [x] Refused: member, API key of the admin, admin of another network, instance account — one "NX2 …" test each, plus nobody signed in and an admin who stopped being one.
 - [x] Writes during the export leave no dangling reference — "NX5 what is written while the rows are read is in none of them…" (fails with `READ COMMITTED`: 2 documents instead of 1; passes with `REPEATABLE READ`) and "NX5 writes that race the export…".
-- [ ] After seven days, and after deleting the network, there is no file nor row of it — test with the clock, disk and S3.
+- [x] After seven days, and after deleting the network, there is no file nor row of it — test with the clock, disk and S3.
   - Disk: met. "NX9 after seven days…", "NX9 NX14 a deleted network…".
-  - **S3: not run.** Written in `network_export_s3_test.exs`.
+  - S3: met, same run: "NX9 on S3…", with the objects of the bucket listed.
 - [x] A server that dies half way: another finishes and one file is left — "NX8 a server that dies half way…".
 - [x] The file kept on the server does not open as a zip nor contain a known text — "NX10 what the server keeps opens as no zip…".
 
@@ -162,6 +162,6 @@ Fix round 1 (review):
 - Review: sprint-reviewer: 1 blocker (a server that lost its lease destroyed the ready export of another), fixed in round 1; the diff of the fixes was read by the orchestrator
 - Merge (commit):
 - End:
-- Notes / blockers: two criteria stay open for their S3 half: those tests are written and have never run. Also not run: CI, `scripts/verify.sh`, the check by hand (to be done with the screens of SPRINT-182). Tests were `mix test --stale`; only MC1, MC4, PF42 and PF44 fail, as on the base 759ede57.
+- Notes / blockers: the S3 tests were run later, during SPRINT-181. Not run: CI, `scripts/verify.sh`, the check by hand (to be done with the screens of SPRINT-182). Tests were `mix test --stale`; only MC1, MC4, PF42 and PF44 fail, as on the base 759ede57.
 - Start: 2027-01-01T14:50:08+01:00
 - End: 2027-01-01T16:12:02+01:00

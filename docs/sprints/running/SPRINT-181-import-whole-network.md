@@ -102,8 +102,8 @@ Tests first in each step, named after their R-id.
   - `network_import_test.exs` "NI13 ..." (the administrator of the package joins and keeps works and authorship).
 - [x] Search by words answers at the end, and by meaning once indexed — test with the stub embedder.
   - `network_import_test.exs` "NI12 search answers by words and by meaning once indexed..." and "NI12 with no model the network works and its words are indexed".
-- [ ] A network exported from an instance with local storage is imported in one with S3, and the other way round, with its documents inside the zip: every document downloads at the destination with the same bytes, name and media type — test for disk to disk, disk to S3, S3 to disk and S3 to S3 (NI15).
-  - Disk to disk met, S3 not run (`network_import_storage_test.exs`, tag `:s3` on the three other cases).
+- [x] A network exported from an instance with local storage is imported in one with S3, and the other way round, with its documents inside the zip: every document downloads at the destination with the same bytes, name and media type — test for disk to disk, disk to S3, S3 to disk and S3 to S3 (NI15).
+  - `network_import_storage_test.exs`, the four cases passed on a local SeaweedFS 4.58, each side with its own storage and key and the origin deleted before importing (`Result: 8 passed` with `network_export_s3_test.exs`).
 
 ## Verificación
 
