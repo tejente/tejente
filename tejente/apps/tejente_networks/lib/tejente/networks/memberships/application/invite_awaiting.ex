@@ -9,7 +9,10 @@ defmodule Tejente.Networks.Memberships.Application.InviteAwaiting do
   when accepting: a package can put any address there. It counts for the invitations of a day (OR6). Refused,
   they go on waiting.
 
-  `input`: `actor`, `network`, `actor_id`, `user_id`. Returns `{:ok, %{invitation, token, dropped}}`, where
+  `email` is the address the administrator was looking at, the one whose account the edge resolved: if it was
+  corrected meanwhile nobody is invited (`:email_changed`).
+
+  `input`: `actor`, `network`, `actor_id`, `email`, `user_id`. Returns `{:ok, %{invitation, token, dropped}}`, where
   `dropped` are the roles the network no longer gives.
   """
   alias Tejente.Networks.Memberships.Application.{
@@ -28,17 +31,23 @@ defmodule Tejente.Networks.Memberships.Application.InviteAwaiting do
     end
   end
 
-  # the account is locked before the row of the network, as accepting locks it before it writes
+  # the account first and then those who wait, as accepting does; both before the row of the network
   defp invite(deps, network, by, input) do
     net = network.id.value
+    if user_id = input[:user_id], do: :ok = deps.account_lock.lock(user_id)
     :ok = Awaiting.lock(deps, net)
 
-    with {:ok, member} <- Awaiting.find(deps, net, input[:actor_id]) do
+    with {:ok, member} <- Awaiting.find(deps, net, input[:actor_id]),
+         :ok <- has_email(member),
+         :ok <- seen(member, input[:email]) do
       if invited?(deps, net, member),
         do: {:ok, :already_invited},
         else: send_one(deps, network, by, member, input[:user_id])
     end
   end
+
+  defp seen(member, email),
+    do: if(Awaiting.same_email?(member.email, email), do: :ok, else: {:error, :email_changed})
 
   defp invited?(deps, net, member) do
     deps
@@ -52,8 +61,7 @@ defmodule Tejente.Networks.Memberships.Application.InviteAwaiting do
     given = MapSet.new(for r <- deps.roles.list(net), r.state != :archived, do: r.id)
     %{roles: roles, gone: gone} = ListAwaiting.roles(member, given, now)
 
-    with :ok <- has_email(member),
-         :ok <- eligible(deps, net, user_id),
+    with :ok <- eligible(deps, net, user_id),
          :ok <- free(deps, net, member.actor_id),
          {:ok, invitation, token} <-
            Invitation.issue(
@@ -81,8 +89,6 @@ defmodule Tejente.Networks.Memberships.Application.InviteAwaiting do
   defp eligible(_deps, _net, nil), do: :ok
 
   defp eligible(deps, net, user_id) do
-    :ok = deps.account_lock.lock(user_id)
-
     with :ok <- Eligibility.check(deps, user_id) do
       if deps.memberships.search(user_id, net),
         do: {:error, {:already_member, net}},

@@ -11,6 +11,7 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
   alias Tejente.Knowledge.Cases.Application.{Get, Start}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
+  alias Tejente.Knowledge.Infrastructure.PendingTrays
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Work.Application.Close
   alias Tejente.Knowledge.Workflows.Application.Propose
@@ -336,6 +337,25 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
   end
 
   # -- failure --------------------------------------------------------------------------------
+
+  test "PF12 NI2 the trays of a network still being imported are left alone, and are read once open",
+       %{instance: instance, copy: copy, source: source} do
+    job = queued(instance.actor, source.package, copy)
+    load = &Composition.scheduled_deps/1
+
+    # a poll after each step, as the notification of what was written asks for one
+    run(step: fn name -> send(self(), {:polled, name, PendingTrays.poll(copy, load)}) && :ok end)
+
+    assert job!(instance.actor, job).state == :done
+    assert_received {:polled, "knowledge.claims", :idle}
+
+    case PendingTrays.poll(copy, load) do
+      :idle -> :ok
+      {:ok, result} -> assert result.failed == []
+    end
+
+    assert PendingTrays.poll(copy, load) == :idle
+  end
 
   describe "an import that fails" do
     test "NI8 a failure after any step leaves nothing and the id is free",

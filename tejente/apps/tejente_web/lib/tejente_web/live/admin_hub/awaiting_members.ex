@@ -57,10 +57,12 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
            links: Map.put(socket.assigns.links, actor_id, %{sent | link: Hidden.new(sent.link)}),
            notes: note_dropped(socket.assigns.notes, actor_id, made.dropped)
          )
+         |> focus("awaiting-sent-" <> actor_id)
          |> changed()}
 
       {:ok, :already_invited} ->
-        {:noreply, socket |> assign(info: gettext("They were already invited.")) |> changed()}
+        socket = assign(socket, info: gettext("They were already invited."))
+        {:noreply, socket |> focus("awaiting-messages") |> changed()}
 
       {:error, error} ->
         {:noreply, refused(socket, actor_id, error)}
@@ -86,6 +88,7 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
              ngettext("%{count} invitation made.", "%{count} invitations made.", length(made)),
            error: limit_text(limit)
          )
+         |> focus("awaiting-messages")
          |> changed()}
     end
   end
@@ -93,11 +96,18 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
   def handle_event("edit", %{"id" => actor_id}, socket),
     do: {:noreply, socket |> clear() |> assign(editing: actor_id, email: nil)}
 
-  def handle_event("cancel_edit", _params, socket),
-    do: {:noreply, assign(socket, editing: nil, email_error: nil)}
+  def handle_event("cancel_edit", _params, socket) do
+    socket = focus(socket, "email-" <> to_string(socket.assigns.editing))
+    {:noreply, assign(socket, editing: nil, email_error: nil)}
+  end
 
   def handle_event("save_email", %{"email" => email}, socket) do
-    input = Map.merge(base(socket), %{actor_id: socket.assigns.editing, email: email})
+    input =
+      Map.merge(base(socket), %{
+        actor_id: socket.assigns.editing,
+        email: email,
+        user_id: account_of(String.trim(email))
+      })
 
     case ChangeAwaitingEmail.run(input) do
       :ok ->
@@ -109,13 +119,15 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
            notes: Map.delete(socket.assigns.notes, input.actor_id),
            links: Map.delete(socket.assigns.links, input.actor_id)
          )
+         |> focus("email-" <> input.actor_id)
          |> changed()}
 
       {:error, {:forbidden, _}} ->
         {:noreply, away(socket)}
 
       {:error, error} ->
-        {:noreply, assign(socket, email: email, email_error: describe(error))}
+        socket = assign(socket, email: email, email_error: email_error(error))
+        {:noreply, focus(socket, "awaiting_email")}
     end
   end
 
@@ -154,18 +166,26 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
     load(socket)
   end
 
+  # the address shown here travels with the account looked up for it: one corrected meanwhile invites nobody
   defp invite(socket, actor_id) do
-    user_id =
-      with %{email: email} when is_binary(email) <-
-             Enum.find(socket.assigns.waiting, &(&1.actor_id == actor_id)),
-           {:ok, id} <- FindUserIdByEmail.run(%{actor: Actor.system(), email: email}) do
-        id
-      else
-        _ -> nil
-      end
+    email =
+      Enum.find_value(socket.assigns.waiting, &(&1.actor_id == actor_id && &1.email))
 
-    InviteAwaiting.run(Map.merge(base(socket), %{actor_id: actor_id, user_id: user_id}))
+    InviteAwaiting.run(
+      Map.merge(base(socket), %{actor_id: actor_id, email: email, user_id: account_of(email)})
+    )
   end
+
+  defp account_of(email) do
+    with true <- is_binary(email),
+         {:ok, id} <- FindUserIdByEmail.run(%{actor: Actor.system(), email: email}) do
+      id
+    else
+      _ -> nil
+    end
+  end
+
+  defp focus(socket, id), do: push_event(socket, "focus", %{id: id})
 
   # one by one, so that what is made stays made: past the limit of a day nothing more is tried
   defp invite_all(_socket, [], made, notes), do: {:done, Enum.reverse(made), notes, nil}
@@ -232,6 +252,7 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
     do:
       socket
       |> assign(notes: Map.put(socket.assigns.notes, actor_id, describe(error)))
+      |> focus("awaiting-messages")
       |> changed()
 
   # who no longer administers the network is sent out of it
@@ -252,9 +273,17 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
         "Their name in the network is taken by somebody else. Discard them and invite them as a new person."
       )
 
+  defp describe(:email_changed),
+    do: gettext("Their e-mail changed since this page was loaded. Check it and invite again.")
+
   defp describe(:invalid_email), do: gettext("Write a valid e-mail.")
   defp describe(:email_taken), do: gettext("Another person who waits has that e-mail.")
   defp describe(error), do: MemberErrors.describe(error, %{})
+
+  defp email_error({:already_member, _}),
+    do: gettext("That e-mail is of somebody who is already a member of this network.")
+
+  defp email_error(error), do: describe(error)
 
   defp note_dropped(notes, _actor_id, []), do: notes
 
@@ -269,20 +298,34 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
   defp roles([]), do: "—"
   defp roles(roles), do: Enum.map_join(roles, ", ", &Layouts.role_label([&1]))
 
-  defp admins(waiting),
-    do: for(m <- waiting, m.admin, m.invitation != :pending, do: m.name)
+  # who would govern the network or some of its areas, by name and address: both come from the package
+  defp rulers(waiting),
+    do: for(m <- waiting, rules?(m), m.invitation != :pending, do: who(m))
+
+  defp rules?(member), do: member.admin or member.owns != []
+
+  defp who(%{name: name, email: nil}), do: name
+  defp who(%{name: name, email: email}), do: "#{name} (#{email})"
 
   defp confirm_all(waiting) do
-    case admins(waiting) do
-      [] -> nil
-      names -> gettext("Invite all? %{names} will administer the network.", names: listed(names))
+    case rulers(waiting) do
+      [] ->
+        nil
+
+      names ->
+        gettext("Invite all? %{who} will administer the network or own its areas.",
+          who: listed(names)
+        )
     end
   end
 
-  defp confirm_one(%{admin: true, name: name}),
-    do: gettext("%{name} will administer the network. Invite them?", name: name)
-
-  defp confirm_one(_member), do: nil
+  defp confirm_one(member) do
+    if rules?(member),
+      do:
+        gettext("%{who} will administer the network or own its areas. Invite them?",
+          who: who(member)
+        )
+  end
 
   defp listed(names), do: Enum.join(names, ", ")
 
@@ -294,16 +337,22 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
   def render(assigns) do
     ~H"""
     <div id="awaiting" class="cj-stack">
-      <Cajetin.notice :if={@info} kind={:ok}>✓ {@info}</Cajetin.notice>
-      <Cajetin.notice :if={@error} id="awaiting-error" kind={:error}>! {@error}</Cajetin.notice>
+      <div id="awaiting-messages" tabindex="-1" aria-live="polite">
+        <Cajetin.notice :if={@info} kind={:ok}>✓ {@info}</Cajetin.notice>
+        <Cajetin.notice :if={@error} id="awaiting-error" kind={:error}>! {@error}</Cajetin.notice>
+      </div>
 
       <section
-        :if={@links != %{}}
         id="awaiting-links"
-        class="cj-card cj-pad cj-stack"
+        class={@links != %{} && "cj-card cj-pad cj-stack"}
         aria-live="polite"
       >
-        <div :for={{actor_id, sent} <- @links} class="cj-field">
+        <div
+          :for={{actor_id, sent} <- @links}
+          id={"awaiting-sent-#{actor_id}"}
+          class="cj-field"
+          tabindex="-1"
+        >
           <%= if sent.mail == :sent do %>
             <p>✓ {gettext("We have e-mailed the invitation to %{email}.", email: sent.email)}</p>
           <% else %>
@@ -332,12 +381,12 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
             "They came with the imported network. They have no access until you invite them and they accept."
           )}
         </p>
-        <Cajetin.notice :if={admins(@waiting) != []} id="awaiting-admins" kind={:warn}>
+        <Cajetin.notice :if={rulers(@waiting) != []} id="awaiting-admins" kind={:warn}>
           ! {ngettext(
-            "%{names} will administer the network if they accept. Invite them only if you want that.",
-            "%{names} will administer the network if they accept. Invite them only if you want that.",
-            length(admins(@waiting)),
-            names: listed(admins(@waiting))
+            "%{who} will administer the network or own its areas if they accept. Invite this person only if you want that.",
+            "%{who} will administer the network or own its areas if they accept. Invite these people only if you want that.",
+            length(rulers(@waiting)),
+            who: listed(rulers(@waiting))
           )}
         </Cajetin.notice>
         <div
@@ -355,7 +404,7 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
           >{gettext("Invite all")}</Cajetin.button>
         </div>
         <div class="cj-table-wrap">
-          <table class="cj-table">
+          <table class="cj-table cj-stacked">
             <thead>
               <tr>
                 <th>{gettext("Member")}</th>
@@ -375,7 +424,7 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
                     <br />! {@notes[m.actor_id]}
                   </span>
                 </td>
-                <td>
+                <td data-label={gettext("Roles")}>
                   {roles(m.roles)}
                   <span :if={m.ended != []} class="cj-label">
                     <br />{gettext("Ended, not given back: %{roles}", roles: roles(m.ended))}
@@ -384,8 +433,10 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
                     <br />{gettext("No longer in the network: %{roles}", roles: roles(m.gone))}
                   </span>
                 </td>
-                <td>{if m.admin, do: gettext("administers"), else: "—"}</td>
-                <td>{status(m.invitation)}</td>
+                <td data-label={gettext("Administration")}>
+                  {if m.admin, do: gettext("administers"), else: "—"}
+                </td>
+                <td data-label={gettext("Status")}>{status(m.invitation)}</td>
                 <td>
                   <div class="cj-actions">
                     <button

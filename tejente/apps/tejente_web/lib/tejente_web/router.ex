@@ -25,6 +25,16 @@ defmodule TejenteWeb.Router do
     plug TejenteWeb.ApiAuth
   end
 
+  # NI16: the doors that the script of a page calls with `accept: application/json`, as a signed in person
+  pipeline :browser_json do
+    plug :accepts, ["json"]
+    plug :fetch_session
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+    plug :fetch_current_actor
+    plug TejenteWeb.Locale
+  end
+
   # PWR1, CL1: without mail configured the doors by e-mail (recovery link, sign-in code) do not exist
   pipeline :recovery do
     plug TejenteWeb.RequireMail
@@ -258,11 +268,6 @@ defmodule TejenteWeb.Router do
     end
 
     get "/admin/networks/:id/export", NetworkExportController, :show
-    # NI16: the package of a network to import, by parts
-    post "/admin/networks/imports", NetworkImportController, :create
-    get "/admin/networks/imports/:id", NetworkImportController, :show
-    put "/admin/networks/imports/:id/parts/:number", NetworkImportController, :part
-    post "/admin/networks/imports/:id/submit", NetworkImportController, :submit
     get "/admin/ai-costs.csv", AiCostsExportController, :show
 
     live_session :ops,
@@ -273,6 +278,16 @@ defmodule TejenteWeb.Router do
       ] do
       live "/outbox", OutboxLive
     end
+  end
+
+  # NI16: the package of a network to import, by parts
+  scope "/admin/networks/imports", TejenteWeb do
+    pipe_through :browser_json
+
+    post "/", NetworkImportController, :create
+    get "/:id", NetworkImportController, :show
+    put "/:id/parts/:number", NetworkImportController, :part
+    post "/:id/submit", NetworkImportController, :submit
   end
 
   scope "/api", TejenteWeb do

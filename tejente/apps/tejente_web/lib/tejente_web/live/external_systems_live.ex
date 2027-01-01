@@ -692,7 +692,7 @@ defmodule TejenteWeb.ExternalSystemsLive do
             id="make-secret"
             type="button"
             phx-click="new_secret"
-            disabled={@busy or @read_only}
+            disabled={@busy or @read_only or !@mail?}
           >
             {gettext("Make the signing secret")}
           </Cajetin.button>

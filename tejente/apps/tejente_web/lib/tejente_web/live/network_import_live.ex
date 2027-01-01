@@ -72,9 +72,12 @@ defmodule TejenteWeb.NetworkImportLive do
   end
 
   defp event("invite", %{"id" => id}, actor, socket) do
+    network = Enum.find_value(socket.assigns.imports, &(&1.id == id && &1.network_id))
+
     case NetworkImports.invite_administrator(actor, id) do
       {:ok, sent} ->
-        socket |> assign(invited: sent, error: nil, info: nil) |> load(actor)
+        invited = Map.put(sent, :network, network)
+        socket |> assign(invited: invited, error: nil, info: nil) |> load(actor)
 
       {:error, error} ->
         socket |> assign(error: refusal(error), info: nil, invited: nil) |> load(actor)
@@ -88,8 +91,10 @@ defmodule TejenteWeb.NetworkImportLive do
     end
   end
 
-  # the script says the file arrived
-  defp event("sent", _params, actor, socket), do: load(socket, actor)
+  # the script says a file arrived: what was shown of an earlier one no longer belongs here
+  defp event("sent", _params, actor, socket),
+    do: socket |> assign(invited: nil, error: nil, info: nil) |> load(actor)
+
   defp event(_event, _params, _actor, socket), do: socket
 
   defp load(socket, actor) do
@@ -192,6 +197,41 @@ defmodule TejenteWeb.NetworkImportLive do
 
   defp unindexed(_), do: nil
 
+  # what the reader of the package refused, as a code and a path of it, in words; the rest as it was written
+  defp detail(text) do
+    case Regex.run(~r/\A([a-z_]+)(?: (\S+))?\z/, text) do
+      [_, code] -> refused_words(code) || short(text)
+      [_, code, path] -> at(path, refused_words(code)) || short(text)
+      nil -> short(text)
+    end
+  end
+
+  defp at(_path, nil), do: nil
+  defp at(path, words), do: "#{path}: #{words}"
+
+  defp refused_words("bad_line"), do: gettext("a line of it cannot be read")
+  defp refused_words("line_too_long"), do: gettext("a line of it is too long")
+  defp refused_words("count_mismatch"), do: gettext("it has not the lines the package says")
+  defp refused_words("missing_entry"), do: gettext("it is missing")
+  defp refused_words("unexpected_entry"), do: gettext("the package holds something it should not")
+  defp refused_words("newer_format"), do: gettext("it is of a newer version of Tejente")
+  defp refused_words("unknown_collection"), do: gettext("it is of a newer version of Tejente")
+  defp refused_words("bad_manifest"), do: gettext("the list of its contents is not right")
+
+  defp refused_words(code) when code in ~w(hash_mismatch size_mismatch corrupt truncated),
+    do: gettext("the content is damaged or changed")
+
+  defp refused_words(code) when code in ~w(not_a_package unreadable header_mismatch),
+    do: gettext("it is not a package of Tejente")
+
+  defp refused_words(_code), do: nil
+
+  defp ended(imports) do
+    imports
+    |> Enum.filter(&(&1.state in [:activated, :done, :failed, :cancelled]))
+    |> Enum.map_join(" ", & &1.id)
+  end
+
   defp short(detail), do: String.slice(detail, 0, @detail_length)
 
   @impl true
@@ -219,8 +259,10 @@ defmodule TejenteWeb.NetworkImportLive do
           "Mail is not configured here: once it is imported, press «Invite the administrator again» to get the link of the invitation."
         )}
       </Cajetin.notice>
-      <Cajetin.notice :if={@info} id="import-info" kind={:ok}>✓ {@info}</Cajetin.notice>
-      <Cajetin.notice :if={@error} id="import-error" kind={:error}>! {@error}</Cajetin.notice>
+      <div id="import-messages" aria-live="polite">
+        <Cajetin.notice :if={@info} id="import-info" kind={:ok}>✓ {@info}</Cajetin.notice>
+        <Cajetin.notice :if={@error} id="import-error" kind={:error}>! {@error}</Cajetin.notice>
+      </div>
 
       <form
         id="import-upload"
@@ -230,6 +272,8 @@ defmodule TejenteWeb.NetworkImportLive do
         novalidate
         data-max={@max}
         data-taken={to_string(taken?(@imports))}
+        data-ended={ended(@imports)}
+        data-expired={gettext("Your session has ended. Reload the page and sign in.")}
         data-choose={gettext("Choose the file of the export.")}
         data-too-large={
           gettext("The file is larger than the %{size} this Tejente takes.", size: Format.bytes(@max))
@@ -277,92 +321,102 @@ defmodule TejenteWeb.NetworkImportLive do
         </div>
       </form>
 
-      <section :if={@invited} id="invited" class="cj-card cj-pad cj-stack">
-        <%= case @invited.mail do %>
-          <% :sent -> %>
-            <Cajetin.notice kind={:ok}>
-              ✓ {gettext("We have e-mailed the invitation to %{email}.", email: @invited.email)}
-            </Cajetin.notice>
-          <% :failed -> %>
-            <Cajetin.notice kind={:error}>
-              ! {gettext("The e-mail to %{email} could not be sent. Try again.",
-                email: @invited.email
-              )}
-            </Cajetin.notice>
-          <% :unavailable -> %>
-            <Cajetin.notice>
-              ! {gettext("Mail is not configured: pass the link to %{email} yourself.",
-                email: @invited.email
-              )}
-            </Cajetin.notice>
-            <div class="cj-field">
-              <label for="invited_link">{gettext("Invitation link (shown once)")}</label>
-              <input id="invited_link" readonly value={@invited.link} />
-            </div>
-        <% end %>
-      </section>
+      <div id="invited-region" aria-live="polite">
+        <section :if={@invited} id="invited" class="cj-card cj-pad cj-stack">
+          <%= case @invited.mail do %>
+            <% :sent -> %>
+              <Cajetin.notice kind={:ok}>
+                ✓ {gettext("We have e-mailed the invitation to %{email} for the network %{network}.",
+                  email: @invited.email,
+                  network: @invited.network
+                )}
+              </Cajetin.notice>
+            <% :failed -> %>
+              <Cajetin.notice kind={:error}>
+                ! {gettext(
+                  "The e-mail to %{email} for the network %{network} could not be sent. Try again.",
+                  email: @invited.email,
+                  network: @invited.network
+                )}
+              </Cajetin.notice>
+            <% :unavailable -> %>
+              <Cajetin.notice>
+                ! {gettext(
+                  "Mail is not configured: pass the link of the network %{network} to %{email} yourself.",
+                  email: @invited.email,
+                  network: @invited.network
+                )}
+              </Cajetin.notice>
+              <div class="cj-field">
+                <label for="invited_link">{gettext("Invitation link (shown once)")}</label>
+                <input id="invited_link" readonly value={@invited.link} />
+              </div>
+          <% end %>
+        </section>
+      </div>
 
       <h2 :if={@imports != []} id="imports-title" class="font-bold">{gettext("Imports")}</h2>
-      <ul
-        :if={@imports != []}
-        id="imports"
-        class="cj-checks cj-card"
-        aria-labelledby="imports-title"
-        aria-live="polite"
-      >
-        <li :for={job <- @imports} id={"import-#{job.id}"} style="flex-wrap: wrap">
-          <div class="cj-check-body" style="min-width: 0; overflow-wrap: anywhere">
-            <strong>{symbol(job.state)} {state_text(job)}</strong>
-            <span class="cj-small">
-              {Enum.join(
-                Enum.reject(
-                  [job.network_id, job.email, Format.datetime(job.inserted_at)],
-                  &(&1 in [nil, ""])
-                ),
-                " · "
-              )}
-            </span>
-            <span :if={job.state == :failed} class="cj-small">{failure_text(job.failure)}</span>
-            <span :if={job.state == :failed and job.detail} class="cj-small cj-muted">
-              {gettext("Detail: %{detail}", detail: short(job.detail))}
-            </span>
-            <span :if={job.state == :done and unindexed(job.detail)} class="cj-small">
-              {unindexed(job.detail)}
-            </span>
-          </div>
-          <div class="cj-actions">
-            <button
-              :if={job.state in [:uploading, :queued]}
-              type="button"
-              class="cj-btn cj-btn-quiet"
-              phx-click="cancel"
-              phx-value-id={job.id}
-              phx-disable-with={gettext("Cancelling…")}
-            >
-              {gettext("Cancel")}
-            </button>
-            <button
-              :if={job.state in [:activated, :done] and !MapSet.member?(@joined, job.network_id)}
-              type="button"
-              class="cj-btn cj-btn-quiet"
-              phx-click="invite"
-              phx-value-id={job.id}
-              phx-disable-with={gettext("Inviting…")}
-            >
-              {gettext("Invite the administrator again")}
-            </button>
-            <button
-              :if={job.state == :done and unindexed(job.detail) != nil}
-              type="button"
-              class="cj-btn cj-btn-quiet"
-              phx-click="reindex"
-              phx-value-id={job.id}
-            >
-              {gettext("Build the search again")}
-            </button>
-          </div>
-        </li>
-      </ul>
+      <div id="imports-region" aria-live="polite">
+        <ul
+          :if={@imports != []}
+          id="imports"
+          class="cj-checks cj-card"
+          aria-labelledby="imports-title"
+        >
+          <li :for={job <- @imports} id={"import-#{job.id}"} style="flex-wrap: wrap">
+            <div class="cj-check-body" style="min-width: 0; overflow-wrap: anywhere">
+              <strong>{symbol(job.state)} {state_text(job)}</strong>
+              <span class="cj-small">
+                {Enum.join(
+                  Enum.reject(
+                    [job.network_id, job.email, Format.datetime(job.inserted_at)],
+                    &(&1 in [nil, ""])
+                  ),
+                  " · "
+                )}
+              </span>
+              <span :if={job.state == :failed} class="cj-small">{failure_text(job.failure)}</span>
+              <span :if={job.state == :failed and job.detail} class="cj-small cj-muted">
+                {gettext("Detail: %{detail}", detail: detail(job.detail))}
+              </span>
+              <span :if={job.state == :done and unindexed(job.detail)} class="cj-small">
+                {unindexed(job.detail)}
+              </span>
+            </div>
+            <div class="cj-actions">
+              <button
+                :if={job.state in [:uploading, :queued]}
+                type="button"
+                class="cj-btn cj-btn-quiet"
+                phx-click="cancel"
+                phx-value-id={job.id}
+                phx-disable-with={gettext("Cancelling…")}
+              >
+                {gettext("Cancel")}
+              </button>
+              <button
+                :if={job.state in [:activated, :done] and !MapSet.member?(@joined, job.network_id)}
+                type="button"
+                class="cj-btn cj-btn-quiet"
+                phx-click="invite"
+                phx-value-id={job.id}
+                phx-disable-with={gettext("Inviting…")}
+              >
+                {gettext("Invite the administrator again")}
+              </button>
+              <button
+                :if={job.state == :done and unindexed(job.detail) != nil}
+                type="button"
+                class="cj-btn cj-btn-quiet"
+                phx-click="reindex"
+                phx-value-id={job.id}
+              >
+                {gettext("Build the search again")}
+              </button>
+            </div>
+          </li>
+        </ul>
+      </div>
     </Layouts.instance>
     """
   end

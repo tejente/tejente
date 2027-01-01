@@ -15,22 +15,24 @@ defmodule TejenteWeb.NetworkConfigLive do
       end
 
     # NI22: one that a workflow uses is pending since an import
-    waiting? =
+    waiting =
       case Waiting.run(socket.assigns.deps, socket.assigns.current_actor) do
-        {:ok, %{waiting: waiting}} -> Enum.any?(waiting, & &1.used?)
-        _ -> false
+        {:ok, %{waiting: waiting}} -> Enum.count(waiting, & &1.used?)
+        _ -> 0
       end
 
     {:ok,
      assign(socket,
        page_title: pgettext("network menu", "Settings"),
-       systems_note: systems_note(failing?, waiting?)
+       systems_note: systems_note(failing?, waiting)
      )}
   end
 
-  defp systems_note(true, _waiting?), do: {:bad, gettext("A system is failing")}
-  defp systems_note(false, true), do: {:warn, gettext("A system waits to be confirmed")}
-  defp systems_note(false, false), do: nil
+  defp systems_note(true, _waiting), do: {:bad, gettext("A system is failing")}
+  defp systems_note(false, 0), do: nil
+
+  defp systems_note(false, waiting),
+    do: {:warn, ngettext("%{count} to confirm", "%{count} to confirm", waiting)}
 
   @impl true
   def handle_info(_message, socket), do: {:noreply, socket}
@@ -68,6 +70,7 @@ defmodule TejenteWeb.NetworkConfigLive do
           label={gettext("External systems")}
           text={gettext("Where the cases of the network may be sent")}
           note={@systems_note}
+          note_under
         />
         <.tile
           id="export"

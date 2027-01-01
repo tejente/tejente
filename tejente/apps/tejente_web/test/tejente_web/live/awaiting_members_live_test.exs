@@ -79,8 +79,8 @@ defmodule TejenteWeb.AwaitingMembersLiveTest do
     assert has_element?(view, row("pepe"), "jose@example.com")
     assert has_element?(view, row("pepe"), "No longer in the network: Gone")
     assert has_element?(view, row("luz"), "administers")
-    assert html =~ "Luz Rey will administer the network"
-    assert has_element?(view, "#invite-awaiting-all[data-confirm*='Luz Rey']")
+    assert html =~ "Luz Rey (luz@example.com) will administer the network or own its areas"
+    assert has_element?(view, "#invite-awaiting-all[data-confirm*='Luz Rey (luz@example.com)']")
     assert has_element?(view, "button#invite-pepe")
     refute has_element?(view, "#invite-pepe[data-confirm]")
     assert has_element?(view, "#invite-luz[data-confirm]")
@@ -175,5 +175,72 @@ defmodule TejenteWeb.AwaitingMembersLiveTest do
     assert {:error, {:live_redirect, %{to: "/n/" <> @network}}} = result
     Repo.query!("UPDATE networks.memberships SET admin = true WHERE network_id = $1", [@network])
     assert invitations(admin) == %{}
+  end
+
+  test "NI18 who would own every area is warned of and confirmed, without being an administrator",
+       %{conn: conn} do
+    McpHelpers.seed_roles(@network, ["role:admin"])
+    waits("sol", "Sol Paz", "sol@example.com", roles: ["role:admin"])
+    {:ok, view, _} = live(conn, @path)
+
+    assert has_element?(view, "#awaiting-admins", "Sol Paz (sol@example.com)")
+    assert has_element?(view, "#invite-sol[data-confirm*='Sol Paz (sol@example.com)']")
+  end
+
+  test "NI19 an e-mail changed in another window invites nobody from the old one", %{
+    conn: conn,
+    admin: admin
+  } do
+    {:ok, stale, _} = live(conn, @path)
+    {:ok, view, _} = live(conn, @path)
+    view |> element("#email-pepe") |> render_click()
+    view |> form("#awaiting-email", %{"email" => "jp@example.com"}) |> render_submit()
+
+    html = stale |> element("#invite-pepe") |> render_click()
+    assert html =~ "e-mail changed since this page"
+    assert invitations(admin) == %{}
+    # and now it shows the new one
+    assert has_element?(stale, row("pepe"), "jp@example.com")
+  end
+
+  test "NI20 the e-mail of somebody who is a member is refused in the form", %{
+    conn: conn,
+    admin: admin
+  } do
+    {:ok, view, _} = live(conn, @path)
+    view |> element("#email-pepe") |> render_click()
+    html = view |> form("#awaiting-email", %{"email" => admin.email}) |> render_submit()
+
+    assert html =~ "already a member of this network"
+    refute html =~ "E-mail changed."
+    assert has_element?(view, "#awaiting_email[aria-invalid=true]")
+  end
+
+  test "NI19 the focus goes where the answer is, and the regions that speak are always there", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#awaiting-messages[aria-live=polite]")
+    assert has_element?(view, "#awaiting-links[aria-live=polite]")
+
+    view |> element("#email-pepe") |> render_click()
+    view |> form("#awaiting-email", %{"email" => "nonsense"}) |> render_submit()
+    assert_push_event(view, "focus", %{id: "awaiting_email"})
+
+    view |> element("#awaiting-email button", "Cancel") |> render_click()
+    assert_push_event(view, "focus", %{id: "email-pepe"})
+
+    view |> element("#email-pepe") |> render_click()
+    view |> form("#awaiting-email", %{"email" => "jp@example.com"}) |> render_submit()
+    assert_push_event(view, "focus", %{id: "email-pepe"})
+
+    view |> element("#invite-pepe") |> render_click()
+    assert_push_event(view, "focus", %{id: "awaiting-sent-pepe"})
+    assert has_element?(view, "#awaiting-sent-pepe[tabindex='-1']")
+  end
+
+  test "NI18 on a phone each person is a card, with the actions under them", %{conn: conn} do
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "table.cj-stacked td[data-label='Status']")
   end
 end

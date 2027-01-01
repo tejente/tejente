@@ -5,6 +5,8 @@
 const base = "/admin/networks/imports"
 const ended = ["failed", "cancelled"]
 const longest = 15000
+// how many times a server that answers it cannot is asked; a lost connection is waited for without end
+const patience = 5
 
 class Refused extends Error {
   constructor(body) {
@@ -13,6 +15,8 @@ class Refused extends Error {
   }
 }
 
+class Busy extends Refused {}
+class Expired extends Error {}
 class Stopped extends Error {}
 
 export async function sendPackage(options) {
@@ -27,16 +31,31 @@ export async function sendPackage(options) {
     const response = await ask(url, {
       method, headers, body: json && body !== undefined ? JSON.stringify(body) : body
     })
+    // sent somewhere else, such as to the log-in: nothing of it is the server's answer to this
+    if (response.redirected || response.status === 401) throw new Expired()
+    const answered = response.status === 204 ? {} : await response.json().catch(() => null)
     if (response.status >= 500 || response.status === 408 || response.status === 429) {
-      throw new Error("try again")
+      throw new Busy(answered || {})
     }
-    const answered = response.status === 204 ? {} : await response.json().catch(() => ({}))
-    if (!response.ok) throw new Refused(answered)
+    if (!response.ok) {
+      // the page of a token the server no longer takes
+      if (response.status === 403 && !answered?.error) throw new Expired()
+      throw new Refused(answered || {})
+    }
+    // a page where data was expected
+    if (answered === null) throw new Expired()
+    return answered
+  }
+
+  // an import as the server tells it; anything else is not taken as its answer
+  const job = answered => {
+    if (!answered.id || !answered.state) throw new Refused({})
     return answered
   }
 
   // what the network or a busy server does is tried again; what the server refuses is not
   const through = async work => {
+    let busy = 0
     for (;;) {
       if (stopped()) throw new Stopped()
       try {
@@ -44,7 +63,11 @@ export async function sendPackage(options) {
         wait = 1000
         return result
       } catch (error) {
-        if (error instanceof Refused || error instanceof Stopped) throw error
+        if (error instanceof Busy) {
+          if (++busy > patience) throw error
+        } else if (error instanceof Refused || error instanceof Expired || error instanceof Stopped) {
+          throw error
+        }
         onStall()
         await sleep(wait)
         wait = Math.min(wait * 2, longest)
@@ -52,53 +75,58 @@ export async function sendPackage(options) {
     }
   }
 
-  const begin = () => through(() => answer("POST", base, {request_id: requestId(), size: file.size}))
+  const begin = () =>
+    through(async () =>
+      job(await answer("POST", base, {request_id: requestId(), size: file.size, email})))
 
   try {
-    let job = await begin()
+    let current = await begin()
     // the one this file had before ended: the same file is a new import
-    if (ended.includes(job.state)) job = await begin()
-    if (job.state !== "uploading") return {already: true}
+    if (ended.includes(current.state)) current = await begin()
+    const id = current.id
+    if (current.state !== "uploading") return {already: true, id}
 
-    const kept = new Set(job.received)
+    const kept = new Set(current.received)
     let stale = false
-    onProgress(kept.size, job.parts)
+    onProgress(kept.size, current.parts)
 
-    for (let number = 1; number <= job.parts; number++) {
+    for (let number = 1; number <= current.parts; number++) {
       if (kept.has(number)) continue
-      const from = (number - 1) * job.part_size
+      const from = (number - 1) * current.part_size
       await through(async () => {
         // after a failure, ask what arrived before sending again
         if (stale) {
-          const now = await answer("GET", `${base}/${job.id}`)
+          const now = await answer("GET", `${base}/${id}`)
           stale = false
           now.received.forEach(part => kept.add(part))
           if (kept.has(number)) return
         }
         try {
-          await answer("PUT", `${base}/${job.id}/parts/${number}`,
-            file.slice(from, from + job.part_size), false)
+          await answer("PUT", `${base}/${id}/parts/${number}`,
+            file.slice(from, from + current.part_size), false)
         } catch (error) {
           stale = true
           throw error
         }
         kept.add(number)
       })
-      onProgress(kept.size, job.parts)
+      onProgress(kept.size, current.parts)
     }
 
     let unsure = false
     await through(async () => {
       if (unsure) {
-        const now = await answer("GET", `${base}/${job.id}`)
+        const now = await answer("GET", `${base}/${id}`)
         if (now.state !== "uploading") return
       }
       unsure = true
-      await answer("POST", `${base}/${job.id}/submit`, {email, network_id: networkId})
+      const handed = await answer("POST", `${base}/${id}/submit`, {email, network_id: networkId})
+      if (!handed.state) throw new Refused({})
     })
-    return {ok: true}
+    return {ok: true, id}
   } catch (error) {
-    if (error instanceof Refused) return {error: error.body.error, field: error.body.field}
+    if (error instanceof Refused) return {error: error.body.error || null, field: error.body.field}
+    if (error instanceof Expired) return {expired: true}
     if (error instanceof Stopped) return {stopped: true}
     throw error
   }
@@ -115,6 +143,7 @@ export const NetworkImport = {
     this.ids = new Map()
     this.running = false
     this.halted = false
+    this.sentId = null
     this.leaving = event => { event.preventDefault() }
     const part = role => this.el.querySelector(`[data-role=${role}]`)
     this.parts = {
@@ -130,7 +159,14 @@ export const NetworkImport = {
     this.show()
   },
 
-  updated() { this.show() },
+  updated() {
+    this.show()
+    // what was said of a file whose import is over no longer holds
+    if (this.sentId && this.el.dataset.ended.split(" ").includes(this.sentId)) {
+      this.sentId = null
+      this.say("")
+    }
+  },
 
   destroyed() {
     this.halted = true
@@ -185,6 +221,8 @@ export const NetworkImport = {
     const key = `${file.name}|${file.size}|${file.lastModified}`
     let fresh = false
     this.halted = false
+    this.sentId = null
+    this.say("")
     this.busy(true)
     let reported = -1
 
@@ -216,14 +254,18 @@ export const NetworkImport = {
         }
       })
 
-      if (result.error !== undefined) {
-        this.say("")
-        this.wrong(result.field || "file", result.error || texts.failed)
+      if (result.ok || result.already) {
+        this.say(result.already ? texts.already : texts.sent)
+        this.sentId = result.id
+        this.pushEvent("sent", {})
       } else if (result.stopped) {
         this.say(texts.stopped)
+      } else if (result.expired) {
+        this.say("")
+        this.wrong("file", texts.expired)
       } else {
-        this.say(result.already ? texts.already : texts.sent)
-        this.pushEvent("sent", {})
+        this.say("")
+        this.wrong(result.field || "file", result.error || texts.failed)
       }
     } catch (_error) {
       this.say(texts.failed)

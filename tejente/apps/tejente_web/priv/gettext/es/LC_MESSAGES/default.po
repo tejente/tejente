@@ -10022,7 +10022,6 @@ msgstr "Recibe una invitación y crea su cuenta."
 #: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_networks_live.ex
-#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "We have e-mailed the invitation to %{email}."
 msgstr "Hemos enviado la invitación a %{email}."
@@ -10591,7 +10590,6 @@ msgid "Invitation withdrawn."
 msgstr "Invitación retirada."
 
 #: lib/tejente_web/live/admin_networks_live.ex
-#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Mail is not configured: pass the link to %{email} yourself."
 msgstr "El correo no está configurado: envía tú el enlace a %{email}."
@@ -14570,11 +14568,6 @@ msgstr "Se cortó la conexión. Reintentando…"
 
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
-msgid "The e-mail to %{email} could not be sent. Try again."
-msgstr "No se pudo enviar el correo a %{email}. Inténtalo de nuevo."
-
-#: lib/tejente_web/live/network_import_live.ex
-#, elixir-autogen, elixir-format
 msgid "The file arrived. The import goes on by itself."
 msgstr "El archivo llegó. La importación sigue sola."
 
@@ -14704,18 +14697,6 @@ msgstr[1] "%{count} invitaciones hechas."
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
-msgid "%{names} will administer the network if they accept. Invite them only if you want that."
-msgid_plural "%{names} will administer the network if they accept. Invite them only if you want that."
-msgstr[0] "%{names} administrará la red si acepta. Invítalo solo si quieres eso."
-msgstr[1] "%{names} administrarán la red si aceptan. Invítalos solo si quieres eso."
-
-#: lib/tejente_web/live/admin_hub/awaiting_members.ex
-#, elixir-autogen, elixir-format
-msgid "%{name} will administer the network. Invite them?"
-msgstr "%{name} administrará la red. ¿Invitar?"
-
-#: lib/tejente_web/live/admin_hub/awaiting_members.ex
-#, elixir-autogen, elixir-format
 msgid "An invitation sent to the old address stops working."
 msgstr "La invitación enviada a la dirección anterior deja de valer."
 
@@ -14747,7 +14728,7 @@ msgstr "¿Descartar a %{name}? No podrá entrar con ese nombre."
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "Discarded: they will not join."
-msgstr "Descartado: no entrará."
+msgstr "Se ha descartado: no entrará."
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
@@ -14776,11 +14757,6 @@ msgstr "Invitar a todos"
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
-msgid "Invite all? %{names} will administer the network."
-msgstr "¿Invitar a todos? Administrarán la red: %{names}."
-
-#: lib/tejente_web/live/admin_hub/awaiting_members.ex
-#, elixir-autogen, elixir-format
 msgid "New e-mail of %{name}"
 msgstr "Nuevo correo de %{name}"
 
@@ -14797,7 +14773,7 @@ msgstr "No se dan, porque la red ya no los tiene: %{roles}"
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "The account of that e-mail is already a member. Discard this one if it is the same person."
-msgstr "La cuenta de ese correo ya es miembro. Descarta este si es la misma persona."
+msgstr "La cuenta de ese correo ya es miembro. Si es la misma persona, descarta esta entrada."
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
@@ -14809,7 +14785,7 @@ msgstr[1] "Se alcanzó el límite de %{limit} invitaciones al día: quedan %{cou
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "Their name in the network is taken by somebody else. Discard them and invite them as a new person."
-msgstr "Otra persona tiene su nombre en la red. Descártalo e invítalo como persona nueva."
+msgstr "Otra persona tiene su nombre en la red. Descarta esta entrada y haz una invitación como persona nueva."
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
@@ -14819,12 +14795,12 @@ msgstr "No hay correo: escribe uno primero."
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "They came with the imported network. They have no access until you invite them and they accept."
-msgstr "Vinieron con la red importada. No tienen acceso hasta que los invites y acepten."
+msgstr "Vinieron con la red importada. No tienen acceso hasta que acepten tu invitación."
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "They were already invited."
-msgstr "Ya estaba invitado."
+msgstr "Ya tenía su invitación."
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
@@ -14844,7 +14820,7 @@ msgstr "invitación caducada"
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "invited"
-msgstr "invitado"
+msgstr "con invitación"
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
@@ -14855,11 +14831,6 @@ msgstr "sin correo"
 #, elixir-autogen, elixir-format
 msgid "not invited"
 msgstr "sin invitar"
-
-#: lib/tejente_web/live/network_config_live.ex
-#, elixir-autogen, elixir-format
-msgid "A system waits to be confirmed"
-msgstr "Un sistema espera confirmación"
 
 #: lib/tejente_web/components/layouts.ex
 #, elixir-autogen, elixir-format
@@ -14900,3 +14871,103 @@ msgstr "Pendientes de confirmar y usados por flujos: %{names}. Hasta entonces no
 #, elixir-autogen, elixir-format
 msgid "Waiting to be confirmed: %{names}. Nothing is sent to them until then."
 msgstr "Pendientes de confirmar: %{names}. Hasta entonces no se les envía nada."
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} to confirm"
+msgid_plural "%{count} to confirm"
+msgstr[0] "%{count} por confirmar"
+msgstr[1] "%{count} por confirmar"
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "%{who} will administer the network or own its areas if they accept. Invite this person only if you want that."
+msgid_plural "%{who} will administer the network or own its areas if they accept. Invite these people only if you want that."
+msgstr[0] "%{who} podrá administrar la red o gobernar sus áreas si acepta. Invita a esta persona solo si quieres que administre o gobierne."
+msgstr[1] "%{who} podrán administrar la red o gobernar sus áreas si aceptan. Invita a estas personas solo si quieres que administren o gobiernen."
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "%{who} will administer the network or own its areas. Invite them?"
+msgstr "%{who} podrá administrar la red o gobernar sus áreas. ¿Enviar la invitación?"
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Invite all? %{who} will administer the network or own its areas."
+msgstr "¿Invitar a todos? Podrán administrar la red o gobernar sus áreas: %{who}."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured: pass the link of the network %{network} to %{email} yourself."
+msgstr "El correo no está configurado: envía tú a %{email} el enlace de la red %{network}."
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "That e-mail is of somebody who is already a member of this network."
+msgstr "Ese correo es de alguien que ya es miembro de esta red."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} for the network %{network} could not be sent. Try again."
+msgstr "No se pudo enviar a %{email} el correo de la red %{network}. Inténtalo de nuevo."
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Their e-mail changed since this page was loaded. Check it and invite again."
+msgstr "Su correo ha cambiado desde que se cargó la página. Revísalo y vuelve a invitar."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "We have e-mailed the invitation to %{email} for the network %{network}."
+msgstr "Hemos enviado a %{email} la invitación a la red %{network}."
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your session has ended. Reload the page and sign in."
+msgstr "Tu sesión ha terminado. Recarga la página e inicia sesión."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a line of it cannot be read"
+msgstr "una de sus líneas no se puede leer"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a line of it is too long"
+msgstr "una de sus líneas es demasiado larga"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it has not the lines the package says"
+msgstr "no tiene las líneas que dice el paquete"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it is missing"
+msgstr "falta"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it is not a package of Tejente"
+msgstr "no es un paquete de Tejente"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it is of a newer version of Tejente"
+msgstr "es de una versión más nueva de Tejente"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "the content is damaged or changed"
+msgstr "el contenido está dañado o modificado"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "the list of its contents is not right"
+msgstr "la lista de su contenido no es correcta"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "the package holds something it should not"
+msgstr "el paquete contiene algo que no debería"

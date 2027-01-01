@@ -18,6 +18,10 @@ defmodule TejenteWeb.NetworkImportJsTest do
   }
 
   const reply = (status, body) => ({status, ok: status < 300, json: async () => body})
+  const html = (status, redirected = false) => ({
+    status, redirected, ok: status < 300,
+    json: async () => { throw new SyntaxError("<!DOCTYPE") }
+  })
 
   const server = options => {
     const kept = new Set(options.kept || [])
@@ -26,14 +30,17 @@ defmodule TejenteWeb.NetworkImportJsTest do
     return async (url, request = {}) => {
       const method = request.method || "GET"
       log.push(method + " " + url.replace("/admin/networks/imports", ""))
+      if (options.every) return options.every
       if (method === "POST" && url === "/admin/networks/imports") {
         const asked = JSON.parse(request.body)
+        if (options.mail) log.push("asked " + asked.email + " " + request.headers.accept)
         if (options.refuse) return reply(422, {error: "too large", field: "file"})
         if (options.over && asked.request_id === "first")
           return reply(200, {id: "old", state: options.over, part_size: 10, parts: 3, received: []})
         return reply(200, {id: "imp", state, part_size: 10, parts: 3, received: [...kept]})
       }
       if (method === "PUT") {
+        if (options.part) return options.part
         const number = Number(url.split("/").pop())
         if (number === 2 && drops > 0) { drops--; throw new TypeError("offline") }
         log.push("slice " + request.body.from + "-" + request.body.to)
@@ -73,6 +80,14 @@ defmodule TejenteWeb.NetworkImportJsTest do
   await run("failed_before", {over: "failed"})
   await run("already_sent", {over: "queued"})
   await run("bad_email", {submit: reply(422, {error: "not valid", field: "email"})})
+  await run("asks_email", {mail: true})
+  await run("forbidden_page", {every: html(403)})
+  await run("too_large_page", {every: html(413)})
+  await run("log_in_page", {every: html(200)})
+  await run("redirected", {every: html(200, true)})
+  await run("empty_json", {every: reply(200, {})})
+  await run("signed_out", {every: reply(401, {error: "Your session has ended."})})
+  await run("storage_down", {part: reply(503, {error: "The server cannot keep the file now."})})
   """
 
   setup_all do
@@ -109,13 +124,13 @@ defmodule TejenteWeb.NetworkImportJsTest do
            ]
 
     assert run["progress"] == ["0/3", "1/3", "2/3", "3/3"]
-    assert run["result"] == %{"ok" => true}
+    assert run["result"] == %{"ok" => true, "id" => "imp"}
   end
 
   test "NI16 parts already received are not sent again", %{results: %{"resumed" => run}} do
     refute "PUT /imp/parts/1" in run["log"]
     assert "PUT /imp/parts/2" in run["log"]
-    assert run["result"] == %{"ok" => true}
+    assert run["result"] == %{"ok" => true, "id" => "imp"}
   end
 
   test "NI16 a dropped connection is waited for and the upload goes on", %{
@@ -126,7 +141,7 @@ defmodule TejenteWeb.NetworkImportJsTest do
     # it asks what arrived before sending again
     assert "GET /imp" in run["log"]
     assert Enum.count(run["log"], &(&1 == "slice 0-10")) == 1
-    assert run["result"] == %{"ok" => true}
+    assert run["result"] == %{"ok" => true, "id" => "imp"}
   end
 
   test "NI16 a refusal stops it with what the server says", %{results: results} do
@@ -143,6 +158,30 @@ defmodule TejenteWeb.NetworkImportJsTest do
 
   test "NI16 one already handed over is not sent again", %{results: %{"already_sent" => run}} do
     assert run["log"] == ["POST "]
-    assert run["result"] == %{"already" => true}
+    assert run["result"] == %{"already" => true, "id" => "old"}
+  end
+
+  test "NI16 the e-mail goes with the asking, as JSON is accepted", %{
+    results: %{"asks_email" => run}
+  } do
+    assert "asked a@b.es application/json" in run["log"]
+  end
+
+  test "NI16 an answer that is not the server's word is a failure, never a file that arrived", %{
+    results: results
+  } do
+    for name <- ~w(forbidden_page log_in_page redirected signed_out) do
+      assert {name, results[name]["result"]} == {name, %{"expired" => true}}
+    end
+
+    for name <- ~w(too_large_page empty_json) do
+      assert {name, results[name]["result"]} == {name, %{"error" => nil}}
+    end
+  end
+
+  test "NI16 a server that cannot keep the parts is not asked for ever, and what it says is shown",
+       %{results: %{"storage_down" => run}} do
+    assert run["result"] == %{"error" => "The server cannot keep the file now."}
+    assert length(run["stalls"]) == 5
   end
 end

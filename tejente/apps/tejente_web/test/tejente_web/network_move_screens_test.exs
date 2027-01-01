@@ -20,7 +20,14 @@ defmodule TejenteWeb.NetworkMoveScreensTest do
   alias Tejente.Knowledge.Work.Application.Close
   alias Tejente.Knowledge.Workflows.Application.Propose
   alias TejenteWeb.Composition
-  alias TejenteWeb.Test.{AuthHelpers, ImportHelpers, OAuthFlow, RecordingSender}
+
+  alias TejenteWeb.Test.{
+    AuthHelpers,
+    BrowserUpload,
+    ImportHelpers,
+    OAuthFlow,
+    RecordingSender
+  }
 
   @endpoint TejenteWeb.Endpoint
 
@@ -127,27 +134,21 @@ defmodule TejenteWeb.NetworkMoveScreensTest do
     instance = AuthHelpers.create_user(["instance_admin"])
     base = "/admin/networks/imports"
 
+    sheet = BrowserUpload.open(browser(instance), "/admin/networks/import")
+    asked = %{"request_id" => req(), "size" => byte_size(bytes), "email" => email}
+
     %{"id" => id, "part_size" => size, "parts" => parts} =
-      instance
-      |> browser()
-      |> post(base, %{"request_id" => req(), "size" => byte_size(bytes)})
-      |> json_response(200)
+      sheet |> BrowserUpload.fetch(:post, base, asked) |> json_response(200)
 
     for number <- 1..parts do
       from = (number - 1) * size
       part = binary_part(bytes, from, min(size, byte_size(bytes) - from))
-
-      conn =
-        instance
-        |> browser()
-        |> put_req_header("content-type", "application/octet-stream")
-        |> put("#{base}/#{id}/parts/#{number}", part)
-
+      conn = BrowserUpload.fetch(sheet, :put, "#{base}/#{id}/parts/#{number}", part)
       assert conn.status == 204
     end
 
     params = %{"email" => email, "network_id" => copy}
-    conn = post(browser(instance), "#{base}/#{id}/submit", params)
+    conn = BrowserUpload.fetch(sheet, :post, "#{base}/#{id}/submit", params)
     assert %{"state" => "queued"} = json_response(conn, 200)
     ImportHelpers.run()
 
@@ -273,6 +274,10 @@ defmodule TejenteWeb.NetworkMoveScreensTest do
     assert oauth_pin(pedro, copy) =~ ~r/^\d{6}$/
     {:ok, works, _} = live(browser(pedro), "/n/#{copy}/work")
     assert render(works) =~ "plan Beta"
+
+    # the settings say how many wait, under the text of the tile
+    {:ok, settings, _} = live(browser(marta), "/n/#{copy}/settings")
+    assert has_element?(settings, "#tile-systems.cj-tile-warn .cj-menu-body", "1 por confirmar")
 
     # the imported system is confirmed from its page, and its workflow notifies it
     {:ok, page, _} = live(browser(marta), "/n/#{copy}/settings/systems/extsys_a")

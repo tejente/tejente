@@ -205,7 +205,11 @@ defmodule TejenteWeb.NetworkImportLiveTest do
       view |> element("#{row(job)} button", "Invite the administrator again") |> render_click()
 
     assert html =~ "Invitation link (shown once)"
+    # of which network it is, and gone once another file is sent
+    assert has_element?(view, "#invited", "nomail")
     assert [_] = Regex.run(~r/id="invited_link"[^>]*value="[^"]*\/invitations\/[^"]+"/, html)
+    render_hook(view, "sent", %{})
+    refute has_element?(view, "#invited_link")
     {:ok, _, again} = live(conn, @path)
     refute again =~ "invited_link"
   end
@@ -221,5 +225,41 @@ defmodule TejenteWeb.NetworkImportLiveTest do
     view |> element("#{row(job)} button", "Build the search again") |> render_click()
     assert Jobs.get(job.id).state == :activated
     assert render(view) =~ "Building the search"
+  end
+
+  test "NI16 the regions that speak are there before they have anything to say", %{conn: conn} do
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#import-messages[aria-live=polite]")
+    assert has_element?(view, "#invited-region[aria-live=polite]")
+    assert has_element?(view, "#imports-region[aria-live=polite]")
+    assert has_element?(view, "#import-upload[data-expired*='sign in']")
+  end
+
+  test "NI17 the script is told which imports are over, so that it stops saying they go on", %{
+    conn: conn,
+    instance: instance
+  } do
+    job = job!(instance, %{state: :queued})
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#import-upload[data-ended='']")
+
+    :ok = Jobs.update(%{job | state: :failed, failure: "error"})
+    tick(view)
+    assert has_element?(view, "#import-upload[data-ended='#{job.id}']")
+  end
+
+  test "NI17 the detail of a refused package is words, not a term", %{
+    conn: conn,
+    instance: instance
+  } do
+    job!(instance, %{
+      state: :failed,
+      failure: "invalid_package",
+      detail: "bad_line data/knowledge.skill_versions.jsonl"
+    })
+
+    {:ok, _, html} = live(conn, @path)
+    assert html =~ "data/knowledge.skill_versions.jsonl: a line of it cannot be read"
+    refute html =~ "bad_line"
   end
 end

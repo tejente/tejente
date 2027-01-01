@@ -37,4 +37,20 @@ defmodule TejenteWeb.ImportNoticesLiveTest do
     {:ok, view, _} = live(conn, "/n/#{network}/today")
     assert has_element?(view, "#network-indexing", "could not be built")
   end
+
+  test "NX16 who follows the link to the export signed out comes back to it after signing in", %{
+    network: network
+  } do
+    user = create_user()
+    McpHelpers.add_member(network, user, "bea", [], true)
+    path = "/n/#{network}/settings/export"
+
+    conn = get(build_conn(), path)
+    assert redirected_to(conn) == "/log-in"
+
+    conn =
+      post(conn, "/log-in", %{"user" => %{"email" => user.email, "password" => user.password}})
+
+    assert redirected_to(conn) == path
+  end
 end

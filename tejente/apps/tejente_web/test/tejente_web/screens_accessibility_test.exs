@@ -951,7 +951,7 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       assert_accessible(conn, "/admin/networks/import")
       {:ok, view, _} = live(conn, "/admin/networks/import")
       assert has_element?(view, "#import-#{job.id}")
-      assert has_element?(view, "#imports[aria-live=polite]")
+      assert has_element?(view, "#imports-region[aria-live=polite] #imports")
     end
 
     test "AX2 NI18 who waits to join, and the form of their e-mail", %{ana: conn} do

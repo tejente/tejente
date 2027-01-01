@@ -17,6 +17,7 @@ defmodule Tejente.Networks.AwaitingMembersTest do
   alias Tejente.Networks.Networks.Application.CreateNetwork
   alias Tejente.Networks.Networks.Domain.Registration
   alias Tejente.Networks.Test.{Catalog, Deps, FixedClock}
+  alias Tejente.Networks.Test.InMemoryAccountLock, as: Lock
   alias Tejente.Networks.Test.InMemoryMembershipRepository, as: Memberships
   alias Tejente.Shared.Actor
 
@@ -64,7 +65,17 @@ defmodule Tejente.Networks.AwaitingMembersTest do
       )
 
   defp input(fields \\ %{}),
-    do: Map.merge(%{actor: @ana, network: "estudio", actor_id: "pepe", user_id: nil}, fields)
+    do:
+      Map.merge(
+        %{
+          actor: @ana,
+          network: "estudio",
+          actor_id: "pepe",
+          email: "jose@estudio.es",
+          user_id: nil
+        },
+        fields
+      )
 
   # a network born from open registration has a limit of invitations a day; its origin is never changed by a
   # save, so it is written straight on the store
@@ -218,7 +229,7 @@ defmodule Tejente.Networks.AwaitingMembersTest do
              AcceptInvitation.run(%{user_id: "u-jose", token: token}, deps)
 
     assert {:ok, %{invitation: %{email: "j.perez@estudio.es"}}} =
-             InviteAwaiting.run(input(), deps)
+             InviteAwaiting.run(input(%{email: "j.perez@estudio.es"}), deps)
   end
 
   test "NI20 who is discarded stops waiting, their link stops working and their name is not given again" do
@@ -236,5 +247,62 @@ defmodule Tejente.Networks.AwaitingMembersTest do
              AcceptInvitation.run(%{user_id: "u-jose", token: token}, deps)
 
     assert {:error, {:not_found, :awaiting, "pepe"}} = DiscardAwaiting.run(input(), deps)
+  end
+
+  test "NI19 a window that shows an old e-mail invites nobody: the account was looked up with that one" do
+    deps = world()
+    :ok = ChangeAwaitingEmail.run(input(%{email: "root@estudio.es"}), deps)
+
+    assert {:error, :email_changed} = InviteAwaiting.run(input(), deps)
+    assert {:error, :email_changed} = InviteAwaiting.run(input(%{email: nil}), deps)
+    assert invitations(deps) == []
+  end
+
+  test "NI18 who would own every area is told apart, with or without the administrator flag" do
+    deps = world([waits(%{roles: ["role:admin", "role:buyer"]})])
+    Catalog.seed(deps, "estudio", ["role:admin"])
+
+    assert {:ok, [%{admin: false, owns: ["role:admin"]}]} =
+             ListAwaiting.run(%{actor: @ana, network: "estudio"}, deps)
+  end
+
+  test "NI18 a role that is owner of one area, or reaches every area, is told apart too" do
+    deps = world([waits(%{roles: ["role:site-manager", "role:buyer"]})])
+    buyer = Enum.find(deps.roles.list("estudio"), &(&1.id == "role:buyer"))
+    :ok = deps.roles.update(%{buyer | area_scope: :all, area_level: "read"})
+    :ok = deps.roles.put_cell("estudio", "role:site-manager", "projects", "owner")
+
+    assert {:ok, [%{owns: ["role:site-manager", "role:buyer"]}]} =
+             ListAwaiting.run(%{actor: @ana, network: "estudio"}, deps)
+  end
+
+  test "NI20 an e-mail of somebody who is already a member is refused when it is written" do
+    deps = world()
+
+    assert {:error, {:already_member, "estudio"}} =
+             ChangeAwaitingEmail.run(input(%{email: "ana@estudio.es", user_id: "u-ana"}), deps)
+
+    # an account that is no member of this network is said nothing of
+    assert :ok =
+             ChangeAwaitingEmail.run(
+               input(%{email: "eva@estudio.es", user_id: "u-eva"}),
+               deps
+             )
+  end
+
+  # two at once would otherwise let who has just joined be discarded: the same lock, and account first
+  test "NI19 NI20 inviting, accepting, discarding and correcting take one lock, the account first" do
+    deps = world()
+    {:ok, %{token: token}} = InviteAwaiting.run(input(%{user_id: "u-jose"}), deps)
+
+    assert ["u-jose", "awaiting:estudio" | _] =
+             Enum.drop_while(Lock.locked(), &(&1 != "u-jose"))
+
+    Process.delete(Lock)
+    {:ok, _} = AcceptInvitation.run(%{user_id: "u-jose", token: token}, deps)
+    assert ["u-jose", "awaiting:estudio" | _] = Lock.locked()
+
+    assert {:error, {:not_found, :awaiting, "pepe"}} = DiscardAwaiting.run(input(), deps)
+    refute deps.memberships.actor_reserved?("estudio", "pepe")
   end
 end

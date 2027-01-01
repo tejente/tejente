@@ -10022,7 +10022,6 @@ msgstr ""
 #: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_networks_live.ex
-#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "We have e-mailed the invitation to %{email}."
 msgstr ""
@@ -10591,7 +10590,6 @@ msgid "Invitation withdrawn."
 msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
-#: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Mail is not configured: pass the link to %{email} yourself."
 msgstr ""
@@ -14570,11 +14568,6 @@ msgstr ""
 
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
-msgid "The e-mail to %{email} could not be sent. Try again."
-msgstr ""
-
-#: lib/tejente_web/live/network_import_live.ex
-#, elixir-autogen, elixir-format
 msgid "The file arrived. The import goes on by itself."
 msgstr ""
 
@@ -14704,18 +14697,6 @@ msgstr[1] ""
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
-msgid "%{names} will administer the network if they accept. Invite them only if you want that."
-msgid_plural "%{names} will administer the network if they accept. Invite them only if you want that."
-msgstr[0] ""
-msgstr[1] ""
-
-#: lib/tejente_web/live/admin_hub/awaiting_members.ex
-#, elixir-autogen, elixir-format
-msgid "%{name} will administer the network. Invite them?"
-msgstr ""
-
-#: lib/tejente_web/live/admin_hub/awaiting_members.ex
-#, elixir-autogen, elixir-format
 msgid "An invitation sent to the old address stops working."
 msgstr ""
 
@@ -14772,11 +14753,6 @@ msgstr ""
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "Invite all"
-msgstr ""
-
-#: lib/tejente_web/live/admin_hub/awaiting_members.ex
-#, elixir-autogen, elixir-format
-msgid "Invite all? %{names} will administer the network."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
@@ -14856,11 +14832,6 @@ msgstr ""
 msgid "not invited"
 msgstr ""
 
-#: lib/tejente_web/live/network_config_live.ex
-#, elixir-autogen, elixir-format
-msgid "A system waits to be confirmed"
-msgstr ""
-
 #: lib/tejente_web/components/layouts.ex
 #, elixir-autogen, elixir-format
 msgid "Export your network"
@@ -14899,4 +14870,104 @@ msgstr ""
 #: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
 msgid "Waiting to be confirmed: %{names}. Nothing is sent to them until then."
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} to confirm"
+msgid_plural "%{count} to confirm"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "%{who} will administer the network or own its areas if they accept. Invite this person only if you want that."
+msgid_plural "%{who} will administer the network or own its areas if they accept. Invite these people only if you want that."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "%{who} will administer the network or own its areas. Invite them?"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Invite all? %{who} will administer the network or own its areas."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured: pass the link of the network %{network} to %{email} yourself."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "That e-mail is of somebody who is already a member of this network."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} for the network %{network} could not be sent. Try again."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Their e-mail changed since this page was loaded. Check it and invite again."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "We have e-mailed the invitation to %{email} for the network %{network}."
+msgstr ""
+
+#: lib/tejente_web/controllers/network_import_controller.ex
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your session has ended. Reload the page and sign in."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a line of it cannot be read"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a line of it is too long"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it has not the lines the package says"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it is missing"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it is not a package of Tejente"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it is of a newer version of Tejente"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "the content is damaged or changed"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "the list of its contents is not right"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "the package holds something it should not"
 msgstr ""

@@ -12,6 +12,8 @@ defmodule TejenteWeb.MenuTiles do
 
   # WB22: `{kind, text}`, a mark at the foot of the tile. `:warn` and `:bad` also colour its bottom edge
   attr :note, :any, default: nil
+  # a note of words too long for the side of a narrow tile goes under the text
+  attr :note_under, :boolean, default: false
 
   def tile(assigns) do
     ~H"""
@@ -27,8 +29,9 @@ defmodule TejenteWeb.MenuTiles do
         </span>
         <span class="cj-menu-text">{@text}</span>
         <span :if={@warning} class="cj-menu-warning">! {@warning}</span>
+        <.note :if={@note && @note_under} note={@note} />
       </span>
-      <.note :if={@note} note={@note} />
+      <.note :if={@note && !@note_under} note={@note} />
     </.link>
     """
   end

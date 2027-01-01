@@ -23,6 +23,7 @@ defmodule TejenteWeb.NetworkImports do
 
   alias Tejente.Networks.Networks.Domain.{NetworkId, NetworkImport}
   alias Tejente.Shared.Actor
+  alias Tejente.Shared.NetworkPackage
   alias Tejente.Shared.NetworkPackage.Reader
   alias TejenteWeb.{Composition, InvitationLink, PlatformAccounts}
 
@@ -57,6 +58,11 @@ defmodule TejenteWeb.NetworkImports do
         size: size,
         max_size: max_bytes()
       })
+
+  @doc "`:ok`, or why `email` cannot be the administrator of an import: asked before anything is uploaded."
+  @spec check_administrator(Actor.t(), String.t() | nil) :: :ok | {:error, term()}
+  def check_administrator(actor, email),
+    do: Imports.check_administrator(%{actor: actor, email: email, platform?: platform?(email)})
 
   @doc "Keeps part `number` (from 1) of the package. Every part but the last is `NetworkImport.part_size/0`."
   @spec put_part(Actor.t(), String.t(), pos_integer(), binary()) :: :ok | {:error, term()}
@@ -348,7 +354,8 @@ defmodule TejenteWeb.NetworkImports do
          :ok <- verify(package) do
       {:ok, job, package}
     else
-      {:error, refusal} -> {:failed, job, "invalid_package", inspect(refusal)}
+      {:error, refusal} ->
+        {:failed, job, "invalid_package", NetworkPackage.describe_refusal(refusal)}
     end
   end
 
@@ -401,7 +408,7 @@ defmodule TejenteWeb.NetworkImports do
           {:cont, {:ok, Map.put(all, name, Enum.reverse(lines)), size}}
 
         {:error, refusal} ->
-          {:halt, {:error, inspect(refusal)}}
+          {:halt, {:error, NetworkPackage.describe_refusal(refusal)}}
       end
     end)
     |> case do

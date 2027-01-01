@@ -25,6 +25,14 @@ defmodule Tejente.Networks.Networks.Application.Imports do
     with :ok <- authorize(input[:actor]), do: find(deps, input[:id])
   end
 
+  @doc "`:ok`, or why `email` cannot be the administrator of an import; `platform?` as for `submit/2`."
+  @spec check_administrator(map()) :: :ok | {:error, term()}
+  def check_administrator(input) do
+    with :ok <- authorize(input[:actor]),
+         {:ok, _} <- email(input[:email]),
+         do: eligible(input[:platform?])
+  end
+
   @doc """
   The upload is complete: `email` is the administrator's and `platform?` says whether it is of a platform
   account, which is refused (AUTH21). `network_id` gives another id than the package's. The import is queued.

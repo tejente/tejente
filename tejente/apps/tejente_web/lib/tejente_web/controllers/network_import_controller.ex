@@ -10,9 +10,14 @@ defmodule TejenteWeb.NetworkImportController do
   alias Tejente.Networks.Networks.Domain.{Network, NetworkImport}
   alias TejenteWeb.{Format, NetworkImports}
 
-  def create(conn, %{"request_id" => request_id, "size" => size}) do
-    case NetworkImports.start(actor(conn), %{request_id: request_id, size: size}) do
-      {:ok, job} -> answer_status(conn, job.id)
+  plug :signed_in
+
+  # the e-mail is judged here, by the rule of handing over, so that no upload is wasted on a wrong one
+  def create(conn, %{"request_id" => request_id, "size" => size, "email" => email}) do
+    with :ok <- NetworkImports.check_administrator(actor(conn), text(email)),
+         {:ok, job} <- NetworkImports.start(actor(conn), %{request_id: request_id, size: size}) do
+      answer_status(conn, job.id)
+    else
       {:error, error} -> refused(conn, error)
     end
   end
@@ -45,6 +50,13 @@ defmodule TejenteWeb.NetworkImportController do
       {:error, error} -> refused(conn, error)
     end
   end
+
+  defp signed_in(%{assigns: %{current_actor: %{kind: :anonymous}}} = conn, _opts) do
+    message = gettext("Your session has ended. Reload the page and sign in.")
+    conn |> put_status(401) |> json(%{error: message}) |> halt()
+  end
+
+  defp signed_in(conn, _opts), do: conn
 
   defp actor(conn), do: conn.assigns.current_actor
   defp text(value), do: if(is_binary(value), do: value)

@@ -631,6 +631,13 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
     assert has_element?(view, "#waiting-confirmation", "aquí no se ha confirmado")
     refute has_element?(view, "#secret-value")
 
+    # without mail there would be no PIN to confirm it with
+    mail = Application.get_env(:tejente_web, TejenteWeb.Mail)
+    Application.delete_env(:tejente_web, TejenteWeb.Mail)
+    {:ok, no_mail, _} = live(conn, systems(network, "/" <> id))
+    assert has_element?(no_mail, "#make-secret[disabled]")
+    Application.put_env(:tejente_web, TejenteWeb.Mail, mail)
+
     view |> element("#make-secret") |> render_click()
     assert "whsec_" <> _ = secret_of(view)
     refute has_element?(view, "#make-secret")

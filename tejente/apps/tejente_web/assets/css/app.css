@@ -299,6 +299,15 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 .cj-table th { font-size: 12px; color: var(--cj-muted); text-transform: uppercase; letter-spacing: 0.02em; border-top: 0; }
 .cj-table tr:first-child th { border-top: 0; }
 .cj-table .cj-num { text-align: right; font-variant-numeric: tabular-nums; }
+/* on a phone each row is a card: its cells one under another, the actions last, nothing out of sight */
+@media (max-width: 700px) {
+  .cj-table.cj-stacked, .cj-stacked tbody, .cj-stacked tr, .cj-stacked td { display: block; width: auto; }
+  .cj-stacked thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .cj-stacked tr { border-top: 1px solid var(--cj-ink); padding: 8px 0; }
+  .cj-stacked tbody tr:first-child { border-top: 0; }
+  .cj-table.cj-stacked td { border-top: 0; padding: 4px 16px; overflow-wrap: anywhere; }
+  .cj-stacked td[data-label]::before { content: attr(data-label) ": "; color: var(--cj-muted); font-size: 12px; }
+}
 
 /* Toolbar for filters and actions. */
 .cj-toolbar {
