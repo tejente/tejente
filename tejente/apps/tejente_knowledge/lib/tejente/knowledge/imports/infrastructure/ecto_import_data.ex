@@ -99,7 +99,8 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
   defp types(table, lines) do
     Repo.query!(
       "SELECT count(r.*) FROM jsonb_populate_recordset(NULL::#{table.name}, $1::jsonb) r",
-      [Enum.map(lines, &Map.take(&1, table.columns))]
+      [Enum.map(lines, &Map.take(&1, table.columns))],
+      log: false
     )
 
     :ok
@@ -341,12 +342,34 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
 
   @impl true
   def destroy(scope, fence, rows, contents) do
-    with :ok <- holder(scope, fence, fn -> rows.() end),
-         :ok <- holder(scope, fence, fn -> :ok end),
-         # outside any transaction: the row of the status still keeps the id
-         :ok <- contents.() do
-      holder(scope, fence, fn -> forget(scope) end)
-    end
+    # one purge of an id at a time: the id is freed only at the end of one, so no other import can have it while
+    # a server that has just lost its lease is still removing what is under it
+    alone(scope.network_id, fn ->
+      with :ok <- holder(scope, fence, fn -> rows.() end),
+           :ok <- holder(scope, fence, fn -> :ok end),
+           # outside any transaction: the row of the status still keeps the id
+           :ok <- contents.() do
+        holder(scope, fence, fn -> forget(scope) end)
+      end
+    end)
+  end
+
+  # a lock of the session, not of a transaction, on one connection kept for the whole of `fun`
+  defp alone(network, fun) do
+    key = "network-import-purge:" <> network
+
+    Repo.checkout(
+      fn ->
+        Repo.query!("SELECT pg_advisory_lock(hashtextextended($1, 0))", [key], timeout: @timeout)
+
+        try do
+          fun.()
+        after
+          Repo.query!("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [key])
+        end
+      end,
+      timeout: @timeout
+    )
   end
 
   # a purge goes on whatever the status says, for who holds the fence now

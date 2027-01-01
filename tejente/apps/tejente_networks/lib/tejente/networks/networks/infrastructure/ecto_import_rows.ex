@@ -60,7 +60,8 @@ defmodule Tejente.Networks.Networks.Infrastructure.EctoImportRows do
   defp types(table, lines) do
     Repo.query!(
       "SELECT count(r.*) FROM jsonb_populate_recordset(NULL::#{table.name}, $1::jsonb) r",
-      [Enum.map(lines, &Map.take(&1, table.columns))]
+      [Enum.map(lines, &Map.take(&1, table.columns))],
+      log: false
     )
 
     :ok

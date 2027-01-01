@@ -11,8 +11,10 @@ defmodule TejenteWeb.NetworkImportReviewTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Tejente.Knowledge.Forms.Application.{Create, LinkCreate, Publish}
+  alias Tejente.Knowledge.Imports.Domain.Fence
+  alias Tejente.Knowledge.Shared.Domain.NetworkConfig
   alias Tejente.Knowledge.Shared.Infrastructure.{NetworkStatusSubscriber, Repo}
-  alias Tejente.Networks.Networks.Application.{DeleteNetwork, SuspendNetwork}
+  alias Tejente.Networks.Networks.Application.{DeleteNetwork, RunImport, SuspendNetwork}
   alias Tejente.NetworksContracts.{NetworkDeleted, NetworkSuspended}
   alias Tejente.Shared.Actor
   alias TejenteWeb.{Composition, NetworkImports}
@@ -216,6 +218,119 @@ defmodule TejenteWeb.NetworkImportReviewTest do
     assert {job.state, job.detail} == {:done, "indexing_failed"}
     assert {:ok, _, :active} = Composition.load_config(copy)
     assert {"knowledge.cases", 1} in left(copy)
+
+    # searches and whoami do not say for ever that it is being indexed
+    assert indexing(copy) == "failed"
+
+    # and the instance administrator, nobody else, can have it tried again
+    assert {:error, _} = NetworkImports.reindex(nil, job.id)
+    assert {:ok, %{state: :activated}} = NetworkImports.reindex(instance.actor, job.id)
+    run()
+    assert {job!(instance.actor, job).state, indexing(copy)} == {:done, nil}
+    assert {:error, _} = NetworkImports.reindex(instance.actor, job.id)
+  end
+
+  defp indexing(network) do
+    d = Composition.scheduled_deps(network)
+    d.network_status.indexing(d.scope)
+  end
+
+  # -- a server that is no longer the holder --------------------------------------------------
+
+  test "NI9 a heartbeat that fails does not end the import", %{
+    instance: instance,
+    source: source,
+    copy: copy
+  } do
+    job = queued(instance.actor, source.package, copy)
+    test = self()
+
+    renew = fn _job ->
+      send(test, :beat)
+      raise "the database is away"
+    end
+
+    {server, ref} =
+      spawn_monitor(fn ->
+        run(
+          heartbeat_ms: 5,
+          renew: renew,
+          step: at("checked", fn -> Process.sleep(100) end)
+        )
+      end)
+
+    assert_receive {:DOWN, ^ref, :process, ^server, reason}, 30_000
+    assert reason == :normal
+    assert_received :beat
+    assert job!(instance.actor, job).state == :done
+  end
+
+  test "NI9 a purge that is still removing contents holds back the one that takes over", %{
+    copy: copy
+  } do
+    d = Composition.deps(copy, %NetworkConfig{})
+    first = %Fence{job: unique("job"), epoch: 1}
+    second = %{first | epoch: 2}
+    :ok = d.import_data.reserve(d.scope, first)
+    test = self()
+
+    old =
+      Task.async(fn ->
+        d.import_data.destroy(d.scope, first, fn -> :ok end, fn ->
+          send(test, :removing)
+
+          receive do
+            :go -> :ok
+          end
+        end)
+      end)
+
+    assert_receive :removing, 5_000
+
+    new =
+      Task.async(fn ->
+        :ok = d.import_data.take(d.scope, second)
+
+        d.import_data.destroy(d.scope, second, fn -> :ok end, fn ->
+          send(test, :removing_again)
+          :ok
+        end)
+      end)
+
+    # the id is not free for another import while anyone removes what is under it
+    refute_receive :removing_again, 300
+    send(old.pid, :go)
+    assert Task.await(old) == :lost
+    assert_receive :removing_again, 5_000
+    assert Task.await(new) == :ok
+    assert status(copy) == []
+  end
+
+  test "NI3 asking the database for the types of the rows writes none of them to the log", %{
+    copy: copy
+  } do
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+    d = Composition.deps(copy, %NetworkConfig{})
+    secret = "Zebracorn#{System.unique_integer([:positive])}"
+
+    claim_fragment = %{
+      "network_id" => copy,
+      "claim_id" => "claim_a",
+      "fragment_id" => "fragment_a",
+      "excerpt" => secret
+    }
+
+    entry = %{"network_id" => copy, "actor_id" => String.downcase(secret)}
+
+    log =
+      capture_log(fn ->
+        d.import_data.check(copy, "knowledge.claim_fragments", [claim_fragment])
+        RunImport.check(copy, %{"networks.reserved_actors" => [entry]})
+      end)
+
+    refute String.downcase(log) =~ String.downcase(secret)
   end
 
   # -- the vault and the locks ----------------------------------------------------------------

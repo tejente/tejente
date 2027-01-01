@@ -5802,12 +5802,22 @@ is written by somebody else, and files cannot be stored in the transaction of th
   From there nothing opens it again: a suspension holds, and a deletion ends the import as failed.
 - **A purge** removes the rows with the fence locked, then the vault with no transaction open (a large one takes
   long) while the row of the status keeps the id, and frees the id last. A new holder repeats what is missing.
+  One purge of an id runs at a time, under a Postgres advisory lock of its session: a holder that has just lost
+  its lease ends removing before another frees the id, so it never removes the files of a later import.
+- **A lease is kept through trouble.** A renewal that fails (the database away, or the row of the job held by
+  the activation itself) is tried again at the next beat; only `:lost` stops the heartbeat.
+- **A value is refused only when code would act on it:** turn it into an atom, a struct or a permission, or
+  fail on it. What a history says was done (`role_history.action`, `role_assignment_history.action`,
+  `admin_log.event`) and what a caller chose to name something (`request_id`, `source_id`, `external_id`, the
+  id an external system gives a work note) is text, with whatever characters.
 - **The package is hostile.** Besides NP6 and NP10-NP13, every stored document is walked before `Codec` sees it:
   closed lists of structs per column, atoms the code itself writes, closed values for states, bounded depth,
   numbers and dates; the kind of every field and list element, nested structs included. Columns come from the
   static declarations, and every text column that travels is in a closed list or declared free text
   (`Columns` in `knowledge`, `ImportCheck` in `networks`), which a test compares with the database. The
-  documents of the logs of `networks` must be objects.
+  documents of the logs of `networks` must be objects. A test imports a network built through the use cases with
+  something in every travelling collection, from and to disk and S3 (NI5, NI15), so that what a real network
+  holds is not refused.
 - **Bounded.** `knowledge` rows are read 200 at a time and of a file only its hash is kept. The rows of
   `networks` are held together: at most 200 000 and 128 MiB.
 - **Rows** go in by `jsonb_populate_recordset`, in the order of the package, numbered again. Nothing goes through
@@ -5840,15 +5850,22 @@ rebuilt. The instance adds to the admin log what it does.
   marks the status `deleted` and purges what was written, while it goes on serving nothing of it. The fence
   survives that purge, so the status is looked at on every write and at the opening: the import fails and what
   is left is purged. It never opens with content missing.
-- A holder that stalls between finding it still holds the fence and purging the vault, while another server ends
-  the same purge and the id is imported again, would remove the files of the new import, which then fails its
-  check of files at the opening or is left without them.
+- A holder that stalls inside a purge, with its connection still alive, keeps the other servers from ending
+  that purge until it goes on or its connection drops.
+- A node of the previous release that boots between the two reservations of the id (`networks`, then
+  `knowledge`) marks it deleted in `knowledge`: the import fails and that id cannot be used again. One that
+  reads the reserved row just before the activation commits and acts on it just after would delete the network
+  just imported, which is then imported again under another id. Neither is closed: the two contexts commit
+  apart, and the earlier release cannot be changed.
 - Not checked as references, as a real network may hold them dangling and nothing resolves them into access: the
-  anchor of a handoff, a link of a work to a gap, the claim a claim was merged into, the recipients a document
-  is shared with, and the authors of events, notes and histories.
+  anchor of a handoff, a link of a work to a gap, the proposal of a gap (a claim or a pointer, and a claim may
+  have been purged with its entity since), the canonical gap of a duplicate, the claim a claim was merged into,
+  the recipients a document is shared with, and the authors of events, notes and histories.
 - A server that stalls past its lease while storing a file, and stores it after the purge, leaves that file
   unreferenced until a network of that id is deleted.
 - A server that is alive but stuck keeps its import, as its heartbeat goes on.
+- An indexing given up after five attempts leaves `search` and `whoami` saying `failed`; the instance account can
+  have it tried again (`NetworkImports.reindex/2`), also for one left without meaning for lack of a model.
 - The address of an external system is checked for its form on arrival, and for where it leads when something is
   sent to it, as any address.
 - Skills and workflows of a package are instructions for agents: it must come from somebody trusted.

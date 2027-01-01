@@ -230,7 +230,9 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.Shapes do
   defp kind(%{} = default) when not is_struct(default), do: :map
   defp kind(_default), do: :any
 
-  # a field that starts empty may be empty; one that starts with a value keeps having one
+  # a field that starts empty may be empty; one that starts with a value keeps having one, but for a yes or no,
+  # where nothing reads as no
+  defp of_kind(_field, :boolean, _default, nil), do: nil
   defp of_kind(field, _kind, default, nil), do: unless(is_nil(default), do: wrong(field))
 
   defp of_kind(field, {:list, element}, _default, values) do

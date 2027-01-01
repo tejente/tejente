@@ -124,6 +124,13 @@ defmodule TejenteWeb.NetworkImports do
     end
   end
 
+  @doc """
+  Builds again the indexes of an imported network for which they were given up, or left without meaning for
+  lack of a model: the next round of a server does it.
+  """
+  @spec reindex(Actor.t(), String.t()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def reindex(actor, id), do: Imports.reindex(%{actor: actor, id: id})
+
   # -- the upload ------------------------------------------------------------------
 
   defp uploading(%{state: :uploading}), do: :ok
@@ -199,8 +206,8 @@ defmodule TejenteWeb.NetworkImports do
   # -- the work of a server ---------------------------------------------------------
 
   @doc """
-  Takes one import with work to do and does it, in the calling process. `:idle` when there is none. `step` is
-  called after each step with its name (for tests).
+  Takes one import with work to do and does it, in the calling process. `:idle` when there is none. For tests:
+  `step` is called after each step with its name, and `heartbeat_ms` and `renew` are those of the heartbeat.
   """
   @spec run_once(keyword()) :: :idle | :ok | :lost
   def run_once(opts \\ []) do
@@ -208,13 +215,15 @@ defmodule TejenteWeb.NetworkImports do
 
     case RunImport.claim(Actor.system(), holder) do
       nil -> :idle
-      job -> with_heartbeat(job, fn -> work(job, opts) end)
+      job -> with_heartbeat(job, opts, fn -> work(job, opts) end)
     end
   end
 
   # a long step does not let the lease end while the server that does it is alive
-  defp with_heartbeat(job, fun) do
-    {:ok, beat} = Task.start_link(fn -> beat(job) end)
+  defp with_heartbeat(job, opts, fun) do
+    every = Keyword.get(opts, :heartbeat_ms, @heartbeat_ms)
+    renew = Keyword.get(opts, :renew, &RunImport.renew/1)
+    {:ok, beat} = Task.start_link(fn -> beat(job, every, renew) end)
 
     try do
       fun.()
@@ -224,15 +233,26 @@ defmodule TejenteWeb.NetworkImports do
     end
   end
 
-  defp beat(job) do
+  defp beat(job, every, renew) do
     receive do
     after
-      @heartbeat_ms ->
-        case RunImport.renew(job) do
-          {:ok, _} -> beat(job)
-          :lost -> :ok
-        end
+      every -> if renewed(job, renew) != :lost, do: beat(job, every, renew)
     end
+  end
+
+  # A renewal that cannot be made now, because the database is away or because our own activation holds the row
+  # of the job, is tried again at the next beat: it says nothing of who holds the import.
+  defp renewed(job, renew) do
+    renew.(job)
+  rescue
+    error -> not_renewed(job, inspect(error.__struct__))
+  catch
+    kind, _ -> not_renewed(job, to_string(kind))
+  end
+
+  defp not_renewed(job, why) do
+    Logger.warning("network import #{job.id}: the lease was not renewed (#{why})")
+    :not_renewed
   end
 
   defp work(%{state: :queued} = job, opts), do: import_package(job, opts)
@@ -504,7 +524,11 @@ defmodule TejenteWeb.NetworkImports do
   defp indexed(job, detail),
     do: done(job, %{state: :done, progress: nil, upload_removed: true, detail: detail})
 
-  defp index(job, _d, @index_attempts, _opts), do: indexed(job, "indexing_failed")
+  # searches and `whoami` say it failed: it is not being done any more
+  defp index(job, d, @index_attempts, _opts) do
+    :ok = d.import_data.set_indexing(d.scope, "failed")
+    indexed(job, "indexing_failed")
+  end
 
   # counted before it is tried, so that an attempt that brings the server down counts too
   defp index(job, d, attempts, opts) do
@@ -519,10 +543,15 @@ defmodule TejenteWeb.NetworkImports do
 
     case Reindex.run(d, fn -> indexing(job, d) end) do
       :ok -> indexed(job, nil)
-      {:error, :no_model} -> indexed(job, "no_model")
+      {:error, :no_model} -> words_only(job, d)
       :deleted -> gone(job)
       :lost -> :lost
     end
+  end
+
+  defp words_only(job, d) do
+    :ok = d.import_data.set_indexing(d.scope, nil)
+    indexed(job, "no_model")
   end
 
   # between batches: still this server's, and the network still there

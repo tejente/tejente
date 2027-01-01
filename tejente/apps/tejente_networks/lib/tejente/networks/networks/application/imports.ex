@@ -64,6 +64,20 @@ defmodule Tejente.Networks.Networks.Application.Imports do
     end
   end
 
+  @doc "Has the indexes of an imported network that were left unfinished built again."
+  @spec reindex(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def reindex(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]) do
+      change(deps, input[:id], [:done], fn
+        %{detail: detail} = job when detail in ["indexing_failed", "no_model"] ->
+          {:ok, %{job | state: :activated, detail: nil, holder: nil, lease_until: nil}}
+
+        _ ->
+          {:error, :nothing_to_index}
+      end)
+    end
+  end
+
   defp change(deps, id, states, fun) do
     deps.transaction.run(fn ->
       case is_binary(id) && deps.imports.lock(id) do

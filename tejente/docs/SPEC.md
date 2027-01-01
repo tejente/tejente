@@ -1763,11 +1763,14 @@ No screen yet: the use cases.
 - **NI3** The package shall be checked whole before any content is written: format, hashes and counts, every row
   against the columns and types of its collection, and every reference. A row that names another network or has a
   column Tejente does not have refuses it. References inside stored documents count as those of columns; which
-  are not checked is listed in ADR-158.
+  are not checked is listed in ADR-158. What a real network may hold is taken: a gap closed by a pointer, or by
+  a claim purged since, included.
 - **NI4** Nothing of the package shall be trusted as Tejente's own: a stored value is taken only when it decodes
   to what its column holds, with the atoms and structs Tejente writes there; nobody in it may pass for Tejente or
   the instance, or hold a permission outside the network. Every text column that travels either takes a closed
-  list of values or is declared as free text, and no atom is made of what a row holds.
+  list of values or is declared as free text, and no atom is made of what a row holds. A value is refused only
+  when code would act on it: what a history says was done, and what a caller chose to name a request, an event or
+  a note, is taken as text.
 - **NI5** Every row and content of the package shall be in the new network, with the same ids and in the same
   order. The server sets `network_id`; it is never read. Nothing emits an event for what is inserted.
 - **NI6** The id is that of the package or another the instance account gives; one that anything has, a deleted
@@ -1787,7 +1790,8 @@ No screen yet: the use cases.
   network has one network skill, and no mail but the invitation, webhook or event leaves for imported content.
 - **NI12** Follows and subscriptions come with their person and tell what happens after they join. Indexes are
   rebuilt once active, which search and `whoami` say; with no model the search by words works. An indexing
-  that keeps failing is given up after five attempts and said in the import; the network stays.
+  that keeps failing is given up after five attempts and said in the import, in `search` and in `whoami`
+  (`failed`); the network stays, and the instance account can have it tried again.
 - **NI13** An external system comes with its address, areas and the workflows that name it, with a new signing
   secret, waiting for the PIN and the test (XS3-XS5). Nothing is queued for it before; a phase that is its says it
   waits, and confirming sends the notice of the phases open then.
