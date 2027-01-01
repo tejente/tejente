@@ -47,7 +47,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
             INSERT INTO knowledge.network_status (network_id, status, updated_at)
             VALUES ($1, $2, now())
             ON CONFLICT (network_id) DO UPDATE SET status = $2, updated_at = now(),
-              importing_job = CASE WHEN $2 = 'active' THEN NULL ELSE knowledge.network_status.importing_job END
+              importing_job = CASE WHEN $2 IN ('active', 'deleted') THEN NULL ELSE knowledge.network_status.importing_job END
             """,
             [network, Atom.to_string(status)]
           )
