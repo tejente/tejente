@@ -2,7 +2,7 @@
 id: SPRINT-182
 title: Screens to export and import, and the members who wait
 slug: export-import-screens
-status: running
+status: done
 priority: 54
 created_at: 2027-01-01
 depends_on: [SPRINT-181]
@@ -150,15 +150,16 @@ Demo:
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Start: 2027-01-01
+- Branch: feat/export-import-network (local chain)
+- Worktree: ../tejente-SPRINT-179
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: two independent reviews. 1st: 2 blockers, found at the same time in a real Chromium (every upload answered 406; a refusal shown as success). 2nd: none. Two fix rounds; the diff of the second was read by the orchestrator
 - Merge (commit):
-- End:
-- Notes / blockers:
+- End: 2027-01-01
+- Notes / blockers: walked by the orchestrator in Chromium with made-up data: export, download, upload by parts with a dropped connection and resume, address taken, damaged file, join, waiting members, secret of an imported system; Spanish, English and 375 px. Not run: CI, `scripts/verify.sh`, Firefox and Safari, a screen reader, states 5, 6, 19 and 20 of the list of captures in a browser (they have tests). Tests were `mix test --stale`; only MC1, MC4, PF42 and PF44 fail, as on the base 759ede57. Open: the look of Ricardo at the screens.
 - Start: 2027-01-01T19:18:22+01:00
 - Branch: feat/export-import-network
+- End: 2027-01-01T20:47:53+01:00
