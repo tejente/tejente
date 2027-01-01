@@ -11,7 +11,7 @@ defmodule Tejente.Networks.Networks.Application.NewNetwork do
   def parse(input, deps) do
     with {:ok, id} <- Lifecycle.parse_id(input[:id]),
          :ok <- absent(deps, id),
-         {:ok, name} <- name(input[:name]),
+         {:ok, name} <- Network.name(input[:name]),
          do: {:ok, id, name}
   end
 
@@ -20,15 +20,6 @@ defmodule Tejente.Networks.Networks.Application.NewNetwork do
       do: {:error, {:already_exists, Network, id.value}},
       else: :ok
   end
-
-  defp name(name) when is_binary(name) do
-    case String.trim(name) do
-      "" -> {:error, {:invalid, Network, :name}}
-      trimmed -> {:ok, trimmed}
-    end
-  end
-
-  defp name(_name), do: {:error, {:invalid, Network, :name}}
 
   @doc "Stores it with its settings and its catalog, inside the transaction of the caller."
   def save(deps, network, events, settings) do

@@ -6,6 +6,8 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   and ends `:done`, `:failed` or `:cancelled`. `epoch` grows each time a server takes it, so that one that
   lost it writes nothing more (NI9). Pure.
   """
+  alias Tejente.Networks.Shared.Domain.Identity
+
   @enforce_keys [:id, :request_id, :requested_by, :state, :size]
   defstruct [
     :id,
@@ -34,7 +36,6 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   # parts of one size, so that a part sent again replaces itself
   @part_size 8 * 1_048_576
   @abandoned_seconds 86_400
-  @email ~r/\A[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+\z/
   @request ~r/\A[A-Za-z0-9_-]{1,100}\z/
 
   def part_size, do: @part_size
@@ -60,12 +61,46 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   def email(value) when is_binary(value) do
     email = String.trim(value)
 
-    if byte_size(email) <= 254 and Regex.match?(@email, email),
+    if Identity.email?(email),
       do: {:ok, email},
       else: :error
   end
 
   def email(_), do: :error
+
+  @doc """
+  NI12: the `members` of a package as they are taken. A network of before this rule may hold a member who waits
+  under the e-mail or the name of one who joined: the one who joined keeps them, and who waits keeps their
+  actor id, which history names, without that e-mail or name.
+  """
+  @spec settle([map()]) :: [map()]
+  def settle(members) do
+    {waiting, joined} = Enum.split_with(members, &(&1["waiting"] == true))
+    emails = held(joined, ["email"])
+    names = held(joined, ["actor_id", "name"])
+
+    Enum.map(members, fn member ->
+      if member in waiting,
+        do: member |> yield("email", emails) |> yield("name", names),
+        else: member
+    end)
+  end
+
+  defp held(members, fields) do
+    for member <- members,
+        field <- fields,
+        is_binary(member[field]),
+        into: MapSet.new(),
+        do: String.downcase(member[field])
+  end
+
+  defp yield(member, field, held) do
+    value = member[field]
+
+    if is_binary(value) and MapSet.member?(held, String.downcase(value)),
+      do: Map.put(member, field, nil),
+      else: member
+  end
 
   @doc "Whether the job is over."
   def ended?(%__MODULE__{state: state}), do: state in [:done, :failed, :cancelled]

@@ -30,6 +30,7 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
          created_by = recorded(who),
          :ok <- allowed_fields(who, input),
          :ok <- Invitations.valid_member_fields(deps, net, input),
+         :ok <- Invitations.not_waiting(deps, net, input[:email], input[:actor_id]),
          :ok <- Invitations.actor_free?(deps, net, input[:actor_id]),
          {:ok, invitation, token} <-
            Invitation.issue(

@@ -150,7 +150,8 @@ defmodule TejenteWeb.NetworkImportTest do
     |> lines(name)
     |> Enum.map(fn line ->
       line
-      |> Map.drop(["network_id"])
+      # who has not joined since the import is marked in the copy of the copy
+      |> Map.drop(["network_id", "waiting"])
       |> JSON.encode!()
       |> String.replace(network, "NETWORK")
       |> JSON.decode!()

@@ -56,7 +56,10 @@ defmodule Tejente.Networks.Shared.Infrastructure.PackageTables do
         "members: actor id, name, kind, roles with end and reason, admin flag and e-mail",
         "network_id actor_id kind name roles role_until role_reason admin",
         order: ["actor_id"],
-        added: %{"email" => "the e-mail of the account, which is how a member is known elsewhere"},
+        added: %{
+          "email" => "the e-mail of the account, which is how a member is known elsewhere",
+          "waiting" => "whether they have not joined since an import of this network"
+        },
         left_out: %{
           "user_id" => "an account of this instance: the e-mail travels in its place",
           "joined_at" => "when the member joined this instance",

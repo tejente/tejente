@@ -5,6 +5,8 @@ defmodule Tejente.Networks.Memberships.Domain.Invitation do
   e-mail it was sent to; the e-mail gives no access by itself, the link does. Expired is `pending` with
   `expires_at` in the past (never stored). Every refusal (unknown, expired, used, revoked) looks the same.
   """
+  alias Tejente.Networks.Shared.Domain.Identity
+
   @enforce_keys [
     :id,
     :network_id,
@@ -33,7 +35,6 @@ defmodule Tejente.Networks.Memberships.Domain.Invitation do
   @type t :: %__MODULE__{}
 
   @days 7
-  @email ~r/^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
   def days, do: @days
 
@@ -43,7 +44,7 @@ defmodule Tejente.Networks.Memberships.Domain.Invitation do
   def issue(fields, now) do
     email = String.trim(fields[:email] || "")
 
-    if Regex.match?(@email, email) do
+    if Identity.email?(email) do
       {token, hash} = new_token()
 
       {:ok,

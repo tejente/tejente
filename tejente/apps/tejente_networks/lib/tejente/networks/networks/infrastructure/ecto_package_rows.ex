@@ -40,7 +40,8 @@ defmodule Tejente.Networks.Networks.Infrastructure.EctoPackageRows do
 
     %{rows: rows} =
       Repo.query!(
-        "SELECT jsonb_build_object(#{fields}) FROM #{from(table.name)} WHERE #{key} = $1 " <>
+        "SELECT jsonb_build_object(#{fields})#{marks(table.name)} FROM #{from(table.name)} " <>
+          "WHERE #{key} = $1 " <>
           "ORDER BY #{order}",
         [network]
       )
@@ -56,13 +57,19 @@ defmodule Tejente.Networks.Networks.Infrastructure.EctoPackageRows do
   defp from("networks.memberships") do
     columns = "network_id, actor_id, name, kind, roles, role_until, role_reason, admin"
 
-    "(SELECT #{columns} FROM networks.memberships UNION ALL " <>
-      "SELECT #{columns} FROM networks.awaiting_members a WHERE NOT EXISTS " <>
+    "(SELECT #{columns}, false AS waiting FROM networks.memberships UNION ALL " <>
+      "SELECT #{columns}, true FROM networks.awaiting_members a WHERE NOT EXISTS " <>
       "(SELECT 1 FROM networks.memberships m " <>
       "WHERE m.network_id = a.network_id AND m.actor_id = a.actor_id)) AS members"
   end
 
   defp from(table), do: table
+
+  # a line of who has not joined says so (NI12)
+  defp marks("networks.memberships"),
+    do: ~s( || CASE WHEN waiting THEN '{"waiting": true}'::jsonb ELSE '{}'::jsonb END)
+
+  defp marks(_table), do: ""
 
   defp awaiting_emails(network) do
     %{rows: rows} =

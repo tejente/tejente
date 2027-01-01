@@ -145,7 +145,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
         {:error, :actor_reserved}
 
       # a member of an imported network who waits: their actor is not given to another
-      Enum.any?(deps.memberships.awaiting(network), &waiting?(&1, actor_id)) ->
+      waiting_called?(deps, network, actor_id) ->
         {:error, :actor_taken}
 
       promised?(deps, network, actor_id, except_invitation, now) ->
@@ -153,6 +153,30 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
 
       true ->
         :ok
+    end
+  end
+
+  @doc "NI12: whether `text` identifies one of those who wait, other than `except`."
+  def waiting_called?(deps, network, text, except \\ nil),
+    do:
+      Enum.any?(
+        deps.memberships.awaiting(network),
+        &(&1.actor_id != except and waiting?(&1, text))
+      )
+
+  @doc """
+  NI12: who waits is invited with their own actor id: their e-mail under another one would make them two,
+  `{:error, {:awaiting_member, actor_id}}`.
+  """
+  def not_waiting(deps, network, email, actor_id) do
+    wanted = email |> to_string() |> String.trim() |> String.downcase()
+
+    case Enum.find(
+           deps.memberships.awaiting(network),
+           &(&1.email != nil and String.downcase(&1.email) == wanted and &1.actor_id != actor_id)
+         ) do
+      nil -> :ok
+      member -> {:error, {:awaiting_member, member.actor_id}}
     end
   end
 

@@ -15,6 +15,9 @@ defmodule Tejente.Shared.NetworkPackage.Lines do
   @unsafe ~r/[<>"'`\x00-\x1F\x7F]/
   @max_id 300
 
+  @doc "The bytes an identifier has at most."
+  def max_id, do: @max_id
+
   @doc "The fields a line of `table` may have: its columns, what is carried instead of one and what is added."
   @spec fields(Table.t()) :: [String.t()]
   def fields(%Table{} = table) do

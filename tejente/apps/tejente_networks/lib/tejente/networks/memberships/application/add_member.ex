@@ -67,6 +67,9 @@ defmodule Tejente.Networks.Memberships.Application.AddMember do
       Enum.any?(deps.memberships.list(m.network_id), &Membership.called?(&1, m.actor_id)) ->
         {:error, {:already_exists, Membership, m.actor_id}}
 
+      Invitations.waiting_called?(deps, m.network_id, m.actor_id) ->
+        {:error, {:already_exists, Membership, m.actor_id}}
+
       deps.memberships.actor_reserved?(m.network_id, m.actor_id) ->
         {:error, {:already_exists, Membership, m.actor_id}}
 

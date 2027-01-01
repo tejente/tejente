@@ -82,7 +82,9 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
   defp open(deps, job, collections) do
     {:ok, id} = NetworkId.new(job.network_id)
     [row] = collections["networks.networks"]
-    members = Map.get(collections, "networks.memberships", [])
+
+    members =
+      collections |> Map.get("networks.memberships", []) |> NetworkImport.settle()
 
     reserved =
       collections |> Map.get("networks.reserved_actors", []) |> Enum.map(& &1["actor_id"])

@@ -1,21 +1,23 @@
 defmodule TejenteWeb.Test.RichWorld do
   @moduledoc """
-  The network of the no-leak battery with, besides, what leaves something in every collection that travels in a
+  The network of the no-leak battery, named and written in Spanish, with, besides, what leaves something in every collection that travels in a
   package, made through the tools and use cases of the application, never as rows: a gap closed by a claim, one
   by a pointer, one of the health of a pointer repaired, a purged entity, a removed member with works and
-  history, a deleted role and a changed area visibility (NI5, SPRINT-181).
+  history, a deleted role, a changed area visibility, a member whose e-mail has an apostrophe and a confirmed
+  external system (NI5, SPRINT-181).
   """
   import ExUnit.Assertions
   import TejenteWeb.Test.McpHelpers
 
-  alias Tejente.Knowledge.ExternalSystems.Application.Register
+  alias Tejente.Accounts.Users.Application.RegisterUser
+  alias Tejente.Knowledge.ExternalSystems.Application.{ConfirmPin, Register}
   alias Tejente.Knowledge.Ingest.Application.RunImports
   alias Tejente.Knowledge.Pointers.Application.Health
   alias Tejente.Networks.Memberships.Application.RemoveMember
   alias Tejente.Networks.Roles.Application.DeleteRole
-  alias Tejente.Networks.Settings.Application.UpdateAreaVisibility
+  alias Tejente.Networks.Settings.Application.{RenameNetwork, UpdateAreaVisibility}
   alias TejenteWeb.Composition
-  alias TejenteWeb.Test.{AuthHelpers, NoLeakWorld}
+  alias TejenteWeb.Test.{AuthHelpers, NoLeakWorld, RecordingSender}
 
   @areas ~w(publica comercial finanzas direccion)
 
@@ -45,7 +47,8 @@ defmodule TejenteWeb.Test.RichWorld do
     :ok = area_visibility(w)
     :ok = asked_for_access(w)
     :ok = external_system(w)
-    w
+    :ok = in_spanish(w)
+    w |> Map.put(:apostrophe, apostrophe_member(w))
   end
 
   defp req, do: unique("rich")
@@ -309,7 +312,10 @@ defmodule TejenteWeb.Test.RichWorld do
   defp external_system(w) do
     d = Composition.scheduled_deps(w.network)
 
-    {:ok, _} =
+    # its PIN and test calls nobody
+    RecordingSender.use_in_test()
+
+    {:ok, %{system: %{id: id}, delivery: %{pin: pin}}} =
       Register.run(d, w.admin.actor, %{
         request_id: req(),
         name: "Builder",
@@ -319,7 +325,29 @@ defmodule TejenteWeb.Test.RichWorld do
         mail?: true
       })
 
+    d = Composition.scheduled_deps(w.network)
+    {:ok, %{outcome: %{result: :ok}}} = ConfirmPin.run(d, w.admin.actor, %{id: id, pin: pin})
     :ok
+  end
+
+  defp in_spanish(w) do
+    RenameNetwork.run(%{
+      actor: w.admin.actor,
+      network: w.network,
+      name: "Estudio Muñoz & O'Donnell — España"
+    })
+    |> ok!()
+
+    claim(w, "El señor O'Donnell abre el almacén los miércoles a las ocho.", %{})
+    :ok
+  end
+
+  defp apostrophe_member(w) do
+    id = Ecto.UUID.generate()
+    email = "o'donnell-#{System.unique_integer([:positive])}@example.com"
+    :ok = RegisterUser.run(%{id: id, email: email, password: "correct horse battery"})
+    add_member(w.network, %{id: id}, "odonnell", [], true)
+    email
   end
 
   defp ok!(:ok), do: :ok

@@ -67,4 +67,66 @@ defmodule Tejente.Networks.ImportCheckTest do
       assert {:error, _} = run(%{("networks." <> table) => [line]}), "#{table} #{inspect(line)}"
     end
   end
+
+  defp member(fields) do
+    Map.merge(
+      %{
+        "actor_id" => "ana",
+        "name" => nil,
+        "email" => nil,
+        "kind" => "person",
+        "roles" => [],
+        "admin" => false
+      },
+      fields
+    )
+  end
+
+  defp members(list), do: run(%{"networks.memberships" => list})
+
+  test "NI3 the widest form a writer takes of an e-mail, an actor id, a role id and a name is taken" do
+    long = fn prefix -> prefix <> String.duplicate("a", 300 - byte_size(prefix)) end
+
+    for email <- [
+          "o'brien@example.com",
+          ~s(a"b<c>@example.com),
+          String.duplicate("e", 300) <> "@x.es"
+        ] do
+      assert members([member(%{"email" => email})]) == :ok, email
+    end
+
+    assert members([
+             member(%{
+               "actor_id" => long.("a:_-"),
+               "roles" => [long.("role:")],
+               "name" => String.duplicate("ñ", 60)
+             })
+           ]) == :ok
+  end
+
+  test "NI12 who joined wins over who waits under the same e-mail or name" do
+    joined = member(%{"actor_id" => "bea", "name" => "Bea", "email" => "bea@x.es"})
+    same_email = member(%{"actor_id" => "old", "email" => "BEA@x.es", "waiting" => true})
+    same_name = member(%{"actor_id" => "older", "name" => "bea", "waiting" => true})
+
+    assert members([same_email, joined, same_name]) == :ok
+
+    # two who joined, two who wait, or a line that does not say: refused as before
+    for pair <- [
+          [joined, member(%{"actor_id" => "x", "name" => "Bea"})],
+          [same_name, %{same_name | "actor_id" => "x"}],
+          [joined, member(%{"actor_id" => "x", "email" => "bea@x.es", "waiting" => false})]
+        ] do
+      assert {:error, _} = members(pair)
+    end
+  end
+
+  test "NI3 the network has the name a writer takes" do
+    assert run(%{
+             "networks.networks" => [%{"id" => "acme", "name" => String.duplicate("n", 900)}]
+           }) ==
+             :ok
+
+    assert {:error, _} = run(%{"networks.networks" => [%{"id" => "acme", "name" => "   "}]})
+  end
 end

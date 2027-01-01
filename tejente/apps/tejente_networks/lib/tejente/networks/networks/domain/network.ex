@@ -45,6 +45,17 @@ defmodule Tejente.Networks.Networks.Domain.Network do
         }
   @type result :: {:ok, {t(), [struct()]}} | {:error, {:network_deleted, String.t()}}
 
+  @doc "The name of a network as it is stored: trimmed, and not blank."
+  @spec name(term()) :: {:ok, String.t()} | {:error, {:invalid, module(), :name}}
+  def name(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> {:error, {:invalid, __MODULE__, :name}}
+      trimmed -> {:ok, trimmed}
+    end
+  end
+
+  def name(_value), do: {:error, {:invalid, __MODULE__, :name}}
+
   @spec create(NetworkId.t(), String.t()) :: {t(), [NetworkCreated.t()]}
   def create(%NetworkId{} = id, name) when is_binary(name) do
     {%__MODULE__{id: id, name: name, status: :active},

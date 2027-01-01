@@ -12,6 +12,7 @@ defmodule TejenteWeb.NetworkImportReviewTest do
 
   alias Tejente.Knowledge.Forms.Application.{Create, LinkCreate, Publish}
   alias Tejente.Knowledge.Imports.Domain.Fence
+  alias Tejente.Knowledge.Shared.Application.PurgeNetwork
   alias Tejente.Knowledge.Shared.Domain.NetworkConfig
   alias Tejente.Knowledge.Shared.Infrastructure.{NetworkStatusSubscriber, Repo}
   alias Tejente.Networks.Networks.Application.{DeleteNetwork, RunImport, SuspendNetwork}
@@ -119,22 +120,59 @@ defmodule TejenteWeb.NetworkImportReviewTest do
 
   # -- a release before this one -------------------------------------------------------------
 
-  test "NI9 a release before this one that boots meanwhile never leaves a network open with content missing",
-       %{instance: instance, source: source, vault: vault} do
-    for name <- ["reserved", "knowledge.claims", "knowledge.cases", "knowledge.files"] do
+  # what the release before this one does at boot (`Boot.ensure_network_status!` and `purge_deleted_networks`): it
+  # takes the reserved row of `networks` for a deleted network, writes that with its own statement and purges
+  # what it then reads as deleted
+  defp old_release_boots(network) do
+    rows(
+      "INSERT INTO knowledge.network_status (network_id, status, updated_at) VALUES ($1, 'deleted', now()) " <>
+        "ON CONFLICT (network_id) DO UPDATE SET status = 'deleted', updated_at = now()",
+      [network]
+    )
+
+    deps = NetworkStatusSubscriber.deps(network)
+    old = rows("SELECT status FROM knowledge.network_status WHERE network_id = $1", [network])
+
+    if old == [["deleted"]] and deps.network_data.any?(deps.scope),
+      do: :ok = PurgeNetwork.run(deps)
+  end
+
+  test "NI9 a release before this one that boots while an import writes changes nothing of it",
+       %{instance: instance, source: source} do
+    for name <- ["knowledge.claims", "knowledge.cases", "knowledge.files"] do
       copy = unique("boot")
       job = queued(instance.actor, source.package, copy)
 
-      # it takes the reserved row for a deleted network and purges what is there
-      run(
-        step:
-          at(name, fn -> NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: copy}) end)
-      )
+      run(step: at(name, fn -> old_release_boots(copy) end))
 
       job = job!(instance.actor, job)
-      assert {name, job.state, job.failure} == {name, :failed, "network_deleted"}
-      assert_nothing_left(copy, vault)
+      assert {name, job.state, job.failure} == {name, :done, nil}
+
+      assert rows(
+               "SELECT status, importing_job FROM knowledge.network_status WHERE network_id = $1",
+               [
+                 copy
+               ]
+             ) == [["active", nil]]
     end
+  end
+
+  test "NI9 this release records the delete of a network whose import is not closed in knowledge",
+       %{copy: copy} do
+    rows(
+      "INSERT INTO knowledge.network_status (network_id, status, importing_job, importing_epoch, updated_at) " <>
+        "VALUES ($1, 'suspended', 'imp', 1, now())",
+      [copy]
+    )
+
+    :ok = NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: copy})
+
+    assert rows(
+             "SELECT status, importing_job FROM knowledge.network_status WHERE network_id = $1",
+             [
+               copy
+             ]
+           ) == [["deleted", nil]]
   end
 
   test "NI9 an import whose rows are not all there never opens",

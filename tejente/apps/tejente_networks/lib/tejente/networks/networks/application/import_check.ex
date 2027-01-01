@@ -5,12 +5,10 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
   Tejente or for the instance.
   """
   alias Tejente.Networks.Memberships.Domain.Membership
+  alias Tejente.Networks.Networks.Domain.{Network, NetworkImport}
   alias Tejente.Networks.Roles.Domain.{Matrix, Templates}
   alias Tejente.Networks.Settings.Domain.NetworkDefaults
-
-  @actor ~r/\A[a-z0-9][a-z0-9:_-]{0,199}\z/
-  @role ~r/\Arole:[a-z0-9][a-z0-9-]{0,99}\z/
-  @email ~r/\A[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+\z/
+  alias Tejente.Networks.Shared.Domain.Identity
 
   @doc "`{table, column} => values` of the text columns that take a closed list; nil is always taken."
   def closed do
@@ -58,12 +56,11 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
 
     with :ok <- values(collections),
          :ok <- one(rows.("networks")),
+         :ok <- all(rows.("networks"), &named?/1, "the network has no name"),
          :ok <- at_most_one(rows.("settings")),
          :ok <- areas(rows.("settings"), area_validator),
          :ok <- all(rows.("memberships"), &member/1, "a member is not right"),
-         :ok <- unique(rows.("memberships"), "actor_id"),
-         :ok <- unique(rows.("memberships"), "name"),
-         :ok <- unique(rows.("memberships"), "email"),
+         :ok <- one_each(NetworkImport.settle(rows.("memberships"))),
          :ok <- all(rows.("admin_log"), &is_map(&1["detail"]), "a detail of the log is not one"),
          :ok <- all(rows.("role_history"), &changes?/1, "a change of a role is not one"),
          :ok <- all(rows.("reserved_actors"), &actor?(&1["actor_id"]), "a reserved actor is not"),
@@ -86,6 +83,14 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
              ),
              do: {:error, "the #{column} of a row of #{table} is not one of its values"}
     end)
+  end
+
+  defp named?(line), do: match?({:ok, _}, Network.name(line["name"]))
+
+  defp one_each(members) do
+    with :ok <- unique(members, "actor_id"),
+         :ok <- unique(members, "name"),
+         do: unique(members, "email")
   end
 
   # what their readers take them for: an object, or nothing
@@ -119,18 +124,19 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
       email?(m["email"]) and until?(m["role_until"]) and reasons?(m["role_reason"])
   end
 
-  # "system", "system:…" and "instance-admin" are how Tejente and the instance sign what they do
+  # "system", "system:…" and "instance-admin" are how Tejente and the instance sign what they do: a package
+  # somebody else wrote brings none (NI4)
   defp actor?(id),
     do:
-      is_binary(id) and Regex.match?(@actor, id) and id not in ["system", "instance-admin"] and
-        not String.starts_with?(id, ["system:", "role:"])
+      Identity.actor_id?(id) and id not in ["system", "instance-admin"] and
+        not String.starts_with?(id, "system:")
 
-  defp role?(id), do: is_binary(id) and Regex.match?(@role, id)
+  defp role?(id), do: Identity.role_id?(id)
 
   defp name?(name), do: match?({:ok, ^name}, Membership.name(name))
 
   defp email?(nil), do: true
-  defp email?(email), do: is_binary(email) and Regex.match?(@email, email)
+  defp email?(email), do: Identity.email?(email)
 
   defp until?(nil), do: true
 

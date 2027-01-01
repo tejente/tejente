@@ -59,7 +59,8 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
     end
   end
 
-  # who waited since an import keeps their name, and the end and reason of their roles (ADR-158)
+  # who waited since an import keeps their name, and the end and reason of their roles (ADR-158). A name that a
+  # member has taken meanwhile is not given twice: they join with their actor id alone (NI12)
   defp as_they_waited(deps, member) do
     case Enum.find(
            deps.memberships.awaiting(member.network_id),
@@ -71,11 +72,19 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
       waited ->
         %{
           member
-          | name: waited.name,
+          | name: free_name(deps, member.network_id, waited.name),
             role_until: Map.take(waited.role_until, member.roles),
             role_reason: Map.take(waited.role_reason, member.roles)
         }
     end
+  end
+
+  defp free_name(_deps, _network, nil), do: nil
+
+  defp free_name(deps, network, name) do
+    if Enum.any?(deps.memberships.list(network), &Membership.called?(&1, name)),
+      do: nil,
+      else: name
   end
 
   # the person who accepts is who adds themselves
@@ -102,7 +111,8 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
 
   defp actor_available(deps, i) do
     if deps.memberships.search_actor(i.network_id, i.actor_id) ||
-         deps.memberships.actor_reserved?(i.network_id, i.actor_id),
+         deps.memberships.actor_reserved?(i.network_id, i.actor_id) ||
+         Invitations.waiting_called?(deps, i.network_id, i.actor_id, i.actor_id),
        do: {:error, :actor_taken},
        else: :ok
   end

@@ -4,6 +4,8 @@ defmodule Tejente.Networks.Memberships.Domain.Membership do
   kind (`person` or `agent`) and its domain roles (`role:site-manager`…). Owners
   stay roles, never persons. The instance admin has no membership.
   """
+  alias Tejente.Networks.Shared.Domain.Identity
+
   @enforce_keys [:user_id, :network_id, :actor_id, :kind]
   # `admin`: the member may manage the areas and members of this network (not its life cycle, and it
   # does not read claims by being admin).
@@ -29,8 +31,6 @@ defmodule Tejente.Networks.Memberships.Domain.Membership do
   @type kind :: :person | :agent
   @type t :: %__MODULE__{}
 
-  @role ~r/^role:[a-z0-9][a-z0-9-]*$/
-  @actor ~r/^[a-z0-9][a-z0-9:_-]*$/
   @admin_role "role:admin"
   @max_reason 500
 
@@ -97,15 +97,12 @@ defmodule Tejente.Networks.Memberships.Domain.Membership do
 
   defp valid?(:user_id, id), do: is_binary(id) and id != ""
 
-  defp valid?(:actor_id, id),
-    do: is_binary(id) and Regex.match?(@actor, id) and not String.starts_with?(id, "role:")
+  defp valid?(:actor_id, id), do: Identity.actor_id?(id)
 
   defp valid?(:kind, kind), do: kind in [:person, :agent]
 
   defp valid?(:roles, roles),
-    do:
-      is_list(roles || []) and
-        Enum.all?(roles || [], &(is_binary(&1) and Regex.match?(@role, &1)))
+    do: is_list(roles || []) and Enum.all?(roles || [], &Identity.role_id?/1)
 
   defp invalid(field), do: {:error, {:invalid, __MODULE__, field}}
 
@@ -305,7 +302,7 @@ defmodule Tejente.Networks.Memberships.Domain.Membership do
     cond do
       not is_list(roles) -> invalid(:roles)
       roles == [] and not allow_empty? -> invalid(:roles)
-      Enum.all?(roles, &(is_binary(&1) and Regex.match?(@role, &1))) -> {:ok, Enum.uniq(roles)}
+      Enum.all?(roles, &Identity.role_id?/1) -> {:ok, Enum.uniq(roles)}
       true -> invalid(:roles)
     end
   end
