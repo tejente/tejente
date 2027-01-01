@@ -15,8 +15,9 @@ defmodule TejenteWeb.NetworkImportTest do
   alias Tejente.Knowledge.ExternalSystems.Application.{ConfirmPin, Deliver, RequestPin}
   alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
   alias Tejente.Knowledge.Follows.Application.{SendMails, Subscribe}
+  alias Tejente.Knowledge.Ingest.Application.Ingest
   alias Tejente.Knowledge.Search.Application.Search
-  alias Tejente.Knowledge.Work.Application.Close
+  alias Tejente.Knowledge.Work.Application.{Close, Create, Update}
   alias Tejente.Knowledge.Workflows.Application.Propose
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Networks.Memberships.Application.AcceptInvitation
@@ -437,6 +438,54 @@ defmodule TejenteWeb.NetworkImportTest do
 
     @impl true
     def embed(_scope, _texts, _input), do: {:error, :unavailable}
+  end
+
+  test "NI7 a pending import of documents fails and a work held by an agent is released",
+       %{instance: instance} do
+    network = create_network(unique("running"))
+    admin = AuthHelpers.create_user()
+    add_member(network, admin, "boss", ["role:partner"], true)
+    d = Composition.scheduled_deps(network)
+
+    file = %{content: "# The roof\n", name: "roof.md", media_type: "text/markdown"}
+
+    {:ok, %{status: :queued, job_id: job_id}} =
+      Ingest.run(d, "boss", %{
+        request_id: unique("ing"),
+        area: "projects",
+        source: %{location: "roof.md", file: file, official: false},
+        mode: :once,
+        document_state: :approved
+      })
+
+    {:ok, %{work_id: work_id}} =
+      Create.run(d, "boss", %{
+        request_id: unique("work"),
+        area: "projects",
+        title: "Check the roof",
+        assignees: ["boss"]
+      })
+
+    key = %{key: "muse", key_id: "key-1"}
+    cmd = %{request_id: unique("take"), id: work_id, state: :in_progress}
+    {:ok, _} = Update.run(d, "boss", cmd, key)
+    assert d.work.get(d.scope, work_id).claim
+
+    bytes = package_of(network, admin)
+    copy = unique("stopped")
+    job = import!(instance.actor, bytes, %{network_id: copy})
+    assert job.state == :done
+
+    d = Composition.scheduled_deps(copy)
+    assert d.work.get(d.scope, work_id).claim == nil
+
+    assert Repo.query!(
+             "SELECT status FROM knowledge.import_jobs WHERE network_id = $1 AND id = $2",
+             [
+               copy,
+               job_id
+             ]
+           ).rows == [["failed"]]
   end
 
   test "NI12 with no model the network works and its words are indexed",

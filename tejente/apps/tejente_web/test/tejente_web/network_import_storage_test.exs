@@ -10,7 +10,14 @@ defmodule TejenteWeb.NetworkImportStorageTest do
   alias Tejente.Knowledge.Documents.Application.{Deposit, GetDocument}
   alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
   alias Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows
-  alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, NetworkStatusSubscriber, Repo, S3Vault}
+
+  alias Tejente.Knowledge.Shared.Infrastructure.{
+    DiskVault,
+    NetworkStatusSubscriber,
+    Repo,
+    S3Vault
+  }
+
   alias Tejente.Knowledge.Test.S3Server
   alias Tejente.Networks.Networks.Application.{DeleteNetwork, ReadPackageRows}
   alias Tejente.Networks.Networks.Domain.NetworkImport
@@ -211,6 +218,12 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     {package, files}
   end
 
+  defp lines(package, name) do
+    {:ok, lines} = Reader.reduce_collection(package, name, [], &[&1 | &2])
+    # the id of the network is the one thing that changes
+    lines |> Enum.map(&Map.delete(&1, "network_id")) |> Enum.sort()
+  end
+
   # -- the matrix -----------------------------------------------------------------------------
 
   for from <- [:disk, :s3], to <- [:disk, :s3] do
@@ -237,7 +250,7 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     if from == :s3, do: assert(length(backend_only) > length(origin_storage.names))
 
     bytes = package_of(source.network, source.admin)
-    {_package, files} = entries(bytes)
+    {package, files} = entries(bytes)
 
     # the bytes of every document are in the zip, under their hash
     for {_id, _name, _type, content} <- source.documents do
@@ -255,6 +268,13 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     use!(destination)
     copy = unique("to")
     import!(bytes, copy)
+
+    # NI5: exporting the copy again gives the same files and documents
+    again = AuthHelpers.create_user()
+    add_member(copy, again, "copy-admin", [], true)
+    {package_again, _} = entries(package_of(copy, again))
+    assert lines(package_again, "knowledge.files") == lines(package, "knowledge.files")
+    assert lines(package_again, "knowledge.documents") == lines(package, "knowledge.documents")
 
     d = Composition.scheduled_deps(copy)
 
