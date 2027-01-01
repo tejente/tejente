@@ -51,7 +51,41 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
   end
 
   @impl true
-  def search(id), do: Map.get(Process.get(@key, %{}), id.value)
+  def search(id) do
+    if reservation(id), do: nil, else: Map.get(Process.get(@key, %{}), id.value)
+  end
+
+  @impl true
+  def taken?(id), do: Map.has_key?(Process.get(@key, %{}), id.value) or reservation(id) != nil
+
+  @impl true
+  def reserve(id, _name, job) do
+    if taken?(id) do
+      :taken
+    else
+      Process.put({@key, :reserved, id.value}, job)
+      :ok
+    end
+  end
+
+  @impl true
+  def release(id, job) do
+    if reservation(id) == job, do: Process.delete({@key, :reserved, id.value})
+    :ok
+  end
+
+  @impl true
+  def materialize(id, job, fields) do
+    if reservation(id) == job do
+      Process.delete({@key, :reserved, id.value})
+      {network, _events} = Tejente.Networks.Networks.Domain.Network.create(id, fields.name)
+      :ok = save(network)
+    else
+      :lost
+    end
+  end
+
+  defp reservation(id), do: Process.get({@key, :reserved, id.value})
 
   @impl true
   def lock(id), do: search(id)
@@ -207,6 +241,20 @@ defmodule Tejente.Networks.Test.InMemoryMembershipRepository do
     do: MapSet.member?(reserved(), {network_id, actor_id})
 
   defp reserved, do: Process.get({__MODULE__, :reserved}, MapSet.new())
+
+  @impl true
+  def awaiting(network_id),
+    do: Process.get({__MODULE__, :awaiting, network_id}, [])
+
+  @impl true
+  def remove_awaiting(network_id, actor_id) do
+    kept = Enum.reject(awaiting(network_id), &(&1.actor_id == actor_id))
+    Process.put({__MODULE__, :awaiting, network_id}, kept)
+    :ok
+  end
+
+  def put_awaiting(network_id, members),
+    do: Process.put({__MODULE__, :awaiting, network_id}, members)
 
   @impl true
   def delete_all(network_id) do

@@ -1,0 +1,94 @@
+defmodule Tejente.Networks.Networks.Application.Imports do
+  @moduledoc """
+  What the instance account does with its imports of whole networks (NI1): see them, give the e-mail of the
+  administrator and cancel one. Asked again who it is on every call.
+  """
+  use Tejente.Shared.UseCase
+
+  alias Tejente.Networks.Networks.Application.{Lifecycle, Permissions}
+  alias Tejente.Networks.Networks.Domain.NetworkImport
+  alias Tejente.Shared.{Actor, Authorization}
+
+  @permission Permissions.fetch!("networks.network.import")
+
+  @doc "Only a person signed in who holds the permission: never a key."
+  def authorize(%Actor{kind: :user} = actor), do: Authorization.authorize(actor, @permission)
+  def authorize(actor), do: Authorization.authorize(actor && %{actor | scopes: []}, @permission)
+
+  @impl true
+  def run(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]), do: {:ok, deps.imports.list()}
+  end
+
+  @spec get(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def get(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]), do: find(deps, input[:id])
+  end
+
+  @doc """
+  The upload is complete: `email` is the administrator's and `platform?` says whether it is of a platform
+  account, which is refused (AUTH21). `network_id` gives another id than the package's. The import is queued.
+  """
+  @spec submit(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def submit(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]),
+         {:ok, email} <- email(input[:email]),
+         :ok <- eligible(input[:platform?]),
+         {:ok, network} <- requested(input[:network_id]) do
+      change(deps, input[:id], [:uploading], fn job ->
+        {:ok, %{job | state: :queued, email: email, requested_network_id: network}}
+      end)
+    end
+  end
+
+  @doc "Stops one that no server has begun."
+  @spec cancel(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def cancel(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]) do
+      change(deps, input[:id], [:uploading, :queued], &{:ok, %{&1 | state: :cancelled}})
+    end
+  end
+
+  defp change(deps, id, states, fun) do
+    deps.transaction.run(fn ->
+      case is_binary(id) && deps.imports.lock(id) do
+        %NetworkImport{state: state} = job ->
+          if state in states do
+            with {:ok, next} <- fun.(job),
+                 :ok <- deps.imports.update(next),
+                 do: {:ok, next}
+          else
+            {:error, {:invalid_transition, state}}
+          end
+
+        _ ->
+          {:error, {:not_found, NetworkImport, id}}
+      end
+    end)
+  end
+
+  defp find(deps, id) do
+    case is_binary(id) && deps.imports.get(id) do
+      %NetworkImport{} = job -> {:ok, job}
+      _ -> {:error, {:not_found, NetworkImport, id}}
+    end
+  end
+
+  defp email(value) do
+    case NetworkImport.email(value) do
+      {:ok, email} -> {:ok, email}
+      :error -> {:error, {:invalid, NetworkImport, :email}}
+    end
+  end
+
+  defp eligible(false), do: :ok
+  defp eligible(_), do: {:error, :account_not_eligible}
+
+  defp requested(id) when id in [nil, ""], do: {:ok, nil}
+
+  defp requested(id) do
+    with {:ok, id} <- Lifecycle.parse_id(id), do: {:ok, id.value}
+  end
+
+  defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)
+end

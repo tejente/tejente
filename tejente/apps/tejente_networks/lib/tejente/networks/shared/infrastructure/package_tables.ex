@@ -33,7 +33,8 @@ defmodule Tejente.Networks.Shared.Infrastructure.PackageTables do
           "status" => "whether it is open is the destination's to say",
           "own_ai_key_required" => "a condition of this instance on AI keys",
           "origin" => "how it was opened on this instance, a demo included",
-          "opened_by" => "an account of this instance"
+          "opened_by" => "an account of this instance",
+          "importing_job" => "an import of this instance"
         }
       ),
       travels(
@@ -99,6 +100,9 @@ defmodule Tejente.Networks.Shared.Infrastructure.PackageTables do
     Enum.map(
       [
         {"invitations", "invitations of this instance, with the hashes of their links"},
+        {"network_imports", "the imports of this instance, of no network"},
+        {"awaiting_members",
+         "members of an imported network: they travel as lines of networks.memberships"},
         {"mail_settings", "the mail server of the network and its password"},
         {"ai_keys", "the AI key of the network"},
         {"network_ai_credits", "AI credit granted by this instance"},

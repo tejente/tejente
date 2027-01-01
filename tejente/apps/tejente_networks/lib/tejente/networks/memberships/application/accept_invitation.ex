@@ -51,10 +51,30 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
              roles: i.roles,
              admin: i.admin
            }),
-         :ok <- deps.memberships.save(member),
+         :ok <- deps.memberships.save(as_they_waited(deps, member)),
+         :ok <- deps.memberships.remove_awaiting(i.network_id, i.actor_id),
          :ok <- deps.invitations.update(%{i | status: :accepted, accepted_by: user_id}),
          :ok <- joined(deps, i) do
       {:ok, %{network: i.network_id, actor_id: i.actor_id}}
+    end
+  end
+
+  # who waited since an import keeps their name, and the end and reason of their roles (ADR-158)
+  defp as_they_waited(deps, member) do
+    case Enum.find(
+           deps.memberships.awaiting(member.network_id),
+           &(&1.actor_id == member.actor_id)
+         ) do
+      nil ->
+        member
+
+      waited ->
+        %{
+          member
+          | name: waited.name,
+            role_until: Map.take(waited.role_until, member.roles),
+            role_reason: Map.take(waited.role_reason, member.roles)
+        }
     end
   end
 

@@ -25,7 +25,9 @@ defmodule Tejente.Networks.Memberships.Application.ListDirectory do
        %{
          show_member_emails: settings.show_member_emails,
          email_document_notices: settings.email_document_notices,
-         members: Enum.map(deps.memberships.list(id.value), &entry(&1, now))
+         members: Enum.map(deps.memberships.list(id.value), &entry(&1, now)),
+         # of an imported network (ADR-158): by name in its history, with no access and no address
+         awaiting: Enum.map(deps.memberships.awaiting(id.value), &waiting(&1, now))
        }}
     end
   end
@@ -41,6 +43,14 @@ defmodule Tejente.Networks.Memberships.Application.ListDirectory do
       user_id: m.user_id,
       actor_id: m.actor_id,
       name: Membership.display_name(m),
+      kind: m.kind,
+      roles: Membership.active_roles(m, now)
+    }
+
+  defp waiting(m, now),
+    do: %{
+      actor_id: m.actor_id,
+      name: m.name || m.actor_id,
       kind: m.kind,
       roles: Membership.active_roles(m, now)
     }

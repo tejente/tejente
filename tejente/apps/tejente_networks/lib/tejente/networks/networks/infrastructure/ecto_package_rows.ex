@@ -24,7 +24,8 @@ defmodule Tejente.Networks.Networks.Infrastructure.EctoPackageRows do
               %{class: :travels} = table <- PackageTables.tables(),
               do: {table.name, lines(table, network)}
             ),
-          accounts: accounts(network)
+          accounts: accounts(network),
+          awaiting_emails: awaiting_emails(network)
         }
       end)
 
@@ -39,7 +40,8 @@ defmodule Tejente.Networks.Networks.Infrastructure.EctoPackageRows do
 
     %{rows: rows} =
       Repo.query!(
-        "SELECT jsonb_build_object(#{fields}) FROM #{table.name} WHERE #{key} = $1 ORDER BY #{order}",
+        "SELECT jsonb_build_object(#{fields}) FROM #{from(table.name)} WHERE #{key} = $1 " <>
+          "ORDER BY #{order}",
         [network]
       )
 
@@ -48,6 +50,29 @@ defmodule Tejente.Networks.Networks.Infrastructure.EctoPackageRows do
         Map.update!(line, column, &Classification.redact(table, column, &1))
       end)
     end)
+  end
+
+  # who waits since an import is a member of the network (ADR-158); who joined is read as one already
+  defp from("networks.memberships") do
+    columns = "network_id, actor_id, name, kind, roles, role_until, role_reason, admin"
+
+    "(SELECT #{columns} FROM networks.memberships UNION ALL " <>
+      "SELECT #{columns} FROM networks.awaiting_members a WHERE NOT EXISTS " <>
+      "(SELECT 1 FROM networks.memberships m " <>
+      "WHERE m.network_id = a.network_id AND m.actor_id = a.actor_id)) AS members"
+  end
+
+  defp from(table), do: table
+
+  defp awaiting_emails(network) do
+    %{rows: rows} =
+      Repo.query!(
+        "SELECT actor_id, email FROM networks.awaiting_members " <>
+          "WHERE network_id = $1 AND email IS NOT NULL",
+        [network]
+      )
+
+    Map.new(rows, fn [actor, email] -> {actor, email} end)
   end
 
   defp accounts(network) do

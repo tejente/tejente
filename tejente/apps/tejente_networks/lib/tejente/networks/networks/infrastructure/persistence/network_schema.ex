@@ -14,6 +14,7 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.NetworkSchema do
     field :own_ai_key_required, :boolean, default: false
     field :origin, :string, default: "instance"
     field :opened_by, :string
+    field :importing_job, :string
     timestamps(type: :utc_datetime_usec)
   end
 

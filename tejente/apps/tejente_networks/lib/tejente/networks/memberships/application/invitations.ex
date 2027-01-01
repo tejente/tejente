@@ -144,12 +144,23 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
       deps.memberships.actor_reserved?(network, actor_id) ->
         {:error, :actor_reserved}
 
+      # a member of an imported network who waits: their actor is not given to another
+      Enum.any?(deps.memberships.awaiting(network), &waiting?(&1, actor_id)) ->
+        {:error, :actor_taken}
+
       promised?(deps, network, actor_id, except_invitation, now) ->
         {:error, :actor_taken}
 
       true ->
         :ok
     end
+  end
+
+  defp waiting?(member, text) do
+    wanted = String.downcase(text)
+
+    wanted == String.downcase(member.actor_id) or
+      (member.name != nil and wanted == String.downcase(member.name))
   end
 
   defp promised?(deps, network, actor_id, except, now) do

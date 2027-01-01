@@ -16,7 +16,7 @@ defmodule Tejente.Networks.Networks.Application.NewNetwork do
   end
 
   def absent(deps, id) do
-    if deps.repository.search(id),
+    if deps.repository.taken?(id),
       do: {:error, {:already_exists, Network, id.value}},
       else: :ok
   end

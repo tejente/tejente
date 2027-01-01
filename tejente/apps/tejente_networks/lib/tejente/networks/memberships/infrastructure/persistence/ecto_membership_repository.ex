@@ -124,7 +124,47 @@ defmodule Tejente.Networks.Memberships.Infrastructure.Persistence.EctoMembership
   end
 
   @impl true
+  def awaiting(network_id) do
+    from(a in "awaiting_members",
+      prefix: "networks",
+      where: a.network_id == ^network_id,
+      order_by: a.actor_id,
+      select: map(a, [:actor_id, :name, :kind, :roles, :admin, :email, :role_until, :role_reason])
+    )
+    |> Repo.all()
+    |> Enum.map(fn row ->
+      %{row | kind: kind(row.kind), role_until: until(row.role_until)}
+    end)
+  end
+
+  defp kind("agent"), do: :agent
+  defp kind(_), do: :person
+
+  defp until(map) do
+    for {role, iso} <- map || %{},
+        {:ok, at, _} <- [DateTime.from_iso8601(iso)],
+        into: %{},
+        do: {role, at}
+  end
+
+  @impl true
+  def remove_awaiting(network_id, actor_id) do
+    Repo.delete_all(
+      from(a in "awaiting_members",
+        prefix: "networks",
+        where: a.network_id == ^network_id and a.actor_id == ^actor_id
+      )
+    )
+
+    :ok
+  end
+
+  @impl true
   def delete_all(network_id) do
+    Repo.delete_all(
+      from(a in "awaiting_members", prefix: "networks", where: a.network_id == ^network_id)
+    )
+
     Repo.delete_all(
       from(r in "reserved_actors", prefix: "networks", where: r.network_id == ^network_id)
     )
