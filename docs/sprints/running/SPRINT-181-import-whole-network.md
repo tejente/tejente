@@ -72,6 +72,7 @@ Tests first in each step, named after their R-id.
 - Existing rule, AUTH21: that e-mail is not the one of the instance account; the same person uses another account.
 - Ricardo, 2027-01-01: webhooks and mail follows of the workflows must work after importing. Claude: with the PIN and the test that any new address needs here, because the signing secret does not travel.
 - Claude: an `importing` state instead of one transaction, because files are stored outside transactions.
+- Ricardo, 2027-01-01: export and import work whatever the storage of the origin and of the destination, with the documents inside the zip.
 
 ## Preguntas abiertas
 
@@ -80,16 +81,29 @@ Tests first in each step, named after their R-id.
 ## Criterios de aceptación
 
 - [ ] Exporting, importing and exporting again gives the same collections, ids and hashes, except the members' access and what the ADR lists — test, disk to S3 and S3 to disk.
-- [ ] Two networks with the same ids in one instance do not see each other — test.
-- [ ] While it imports, web, MCP, search, schedulers and invitations behave as if it did not exist — one test each.
-- [ ] A failure injected after each step, and a server that dies, leave no row, file nor id taken — tests.
-- [ ] A package whose rows name another network, an unknown column or a missing reference is refused before writing — tests.
-- [ ] The instance admin cannot read a claim after importing — test.
-- [ ] After the PIN and the test, a case of an imported workflow notifies its system with the new secret, and a phase of the system that was open goes on — test. Before, no request leaves for the address — test.
-- [ ] A follow of the administrator sends its mail with its own title for an event after joining; that of somebody who waits sends nothing and is still there — test.
-- [ ] No mail, webhook or event leaves for imported content, and there is one network skill — test.
-- [ ] The administrator whose e-mail is in the package comes in and has their works and authorship — test.
-- [ ] Search by words answers at the end, and by meaning once indexed — test with the stub embedder.
+  - Disk to disk met (`network_import_test.exs` "NI5 every row and content"), disk to S3 and S3 to disk written (`network_import_storage_test.exs`) but S3 not run.
+- [x] Two networks with the same ids in one instance do not see each other — test.
+  - `network_import_doors_test.exs` "NI6 two networks with the same ids do not see each other, and files are sealed apart".
+- [x] While it imports, web, MCP, search, schedulers and invitations behave as if it did not exist — one test each.
+  - `network_import_doors_test.exs`, describe "while it imports": web, MCP, API key, knowledge (search and schedulers), invitations and listing, events and mail, previous release. Public form links: their rows do not travel, no test of their own.
+- [x] A failure injected after each step, and a server that dies, leave no row, file nor id taken — tests.
+  - `network_import_doors_test.exs` "NI8 a failure after any step leaves nothing and the id is free", "NI8 a server that dies ...", "NI9 a server that comes back after losing its lease ...".
+- [x] A package whose rows name another network, an unknown column or a missing reference is refused before writing — tests.
+  - `network_import_hostile_test.exs`, the "NI3" tests (other network, unknown column, missing reference, wrong type) and the "NI4" ones.
+- [x] The instance admin cannot read a claim after importing — test.
+  - `network_import_test.exs` "NI1 the instance administrator gets no access to the network".
+- [x] After the PIN and the test, a case of an imported workflow notifies its system with the new secret, and a phase of the system that was open goes on — test. Before, no request leaves for the address — test.
+  - `network_import_test.exs` "NI13 nothing is sent before the PIN and the test, and then the open phase goes on".
+- [x] A follow of the administrator sends its mail with its own title for an event after joining; that of somebody who waits sends nothing and is still there — test.
+  - `network_import_test.exs` "NI12 the follow of who joined sends its mail with its title; who waits is sent nothing".
+- [x] No mail, webhook or event leaves for imported content, and there is one network skill — test.
+  - `network_import_doors_test.exs` "NI2 no event, notice or mail leaves while it is written..." and "NI11 once active there is one network skill and no mail but the invitation".
+- [x] The administrator whose e-mail is in the package comes in and has their works and authorship — test.
+  - `network_import_test.exs` "NI13 ..." (the administrator of the package joins and keeps works and authorship).
+- [x] Search by words answers at the end, and by meaning once indexed — test with the stub embedder.
+  - `network_import_test.exs` "NI12 search answers by words and by meaning once indexed..." and "NI12 with no model the network works and its words are indexed".
+- [ ] A network exported from an instance with local storage is imported in one with S3, and the other way round, with its documents inside the zip: every document downloads at the destination with the same bytes, name and media type — test for disk to disk, disk to S3, S3 to disk and S3 to S3 (NI15).
+  - Disk to disk met, S3 not run (`network_import_storage_test.exs`, tag `:s3` on the three other cases).
 
 ## Verificación
 
@@ -107,6 +121,24 @@ scripts/verify.sh
 - During a rolling deploy the previous release does not know `importing`: it must not show the network as active. Expand first if needed.
 - Skills and workflows of a package are instructions for agents: the import says that the package must come from somebody trusted.
 - Migrations, schema or public API changes: yes, additive; rolled back by not importing.
+
+## Decisions taken while executing
+
+- The rows of `networks` are written only at activation; until then the import holds a reserved row (status `deleted`, `importing_job`), so the previous release never sees it as active.
+- A server that dies: another one purges what it wrote and marks the import failed (`interrupted`); it is not resumed. Every write and purge is fenced by lease and epoch.
+- Members who wait are a table of their own (`networks.awaiting_members`), not memberships without a user.
+- Size limit of a package: `TEJENTE_IMPORT_MAX_MB`, default 5120.
+- A request asked again with the same id is the same import.
+- One query more in the configuration of a network (who waits) and one in search and `whoami` (indexing); the numbers of `query_counts_test.exs` were updated.
+- What a package does not restore and the residual risks are in ADR-158.
+
+## Verification run
+
+- `MIX_ENV=test TEJENTE_TEST_S3=off`, from `tejente/`: `mix test --stale` for the other apps, then from the root networks and accounts (334 and 250 passed), shared (89), event_bus (38, 2 excluded), knowledge (4008 of 4013: 3 contract coverage failures fixed since, PF42 and PF44 fail on the base).
+- Web in two partitions: 1235 of 1237 and 1611 of 1612 passed; PF7 fixed afterwards, MC4 and MC1 fail on the base. Import tests after the last change: 35 passed, 3 excluded (S3).
+- `mix format --check-formatted`, `mix compile --force --warnings-as-errors`, `mix credo --strict`, `scripts/verify_boundaries.sh`, `mix ddd.check_migrations`: clean. Both new migrations rolled back and applied again.
+- Not run: S3 tests, `scripts/verify.sh`, the import by hand on a second instance.
+- S3 cases, with a server: `cd tejente && docker compose up -d s3 && MIX_ENV=test mix test apps/tejente_web/test/tejente_web/network_import_storage_test.exs`
 
 ## Registro de ejecución
 
