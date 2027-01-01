@@ -82,6 +82,7 @@ Tests first in each step, named after their R-id.
 
 - [x] Exporting, importing and exporting again gives the same collections, ids and hashes, except the members' access and what the ADR lists — test, disk to S3 and S3 to disk.
   - `network_import_storage_test.exs` compares every collection of both packages (`ImportHelpers.differences`) for disk to disk, disk to S3, S3 to disk and S3 to S3, on a local S3 server; `network_import_test.exs` "NI5 every row and content" for disk.
+  - The network of the matrix is now one built through the use cases with something in every travelling collection (`RichWorld`), and `network_import_rich_test.exs` checks that none is empty (no exception) and imports it.
 - [x] Two networks with the same ids in one instance do not see each other — test.
   - `network_import_doors_test.exs` "NI6 two networks with the same ids do not see each other, and files are sealed apart".
 - [x] While it imports, web, MCP, search, schedulers and invitations behave as if it did not exist — one test each.
@@ -135,6 +136,9 @@ scripts/verify.sh
 - A suspended network arrives active, as this sprint says: only the instance account imports. Left as it is; the user is told.
 - The rows of `networks` of a package are limited to 200 000 and 128 MiB, as they are held in memory. The export has no such limit (ADR-158).
 - The check asked the database for the required columns once for each row; now once for each batch (200 000 rows: from about 126 s to about 7 s).
+- After the second review: a value is refused only when code would turn it into an atom, a struct or a permission, or fail on it. The action of both histories and the event of the admin log are text; `gaps.proposal` is not a reference; `request_id`, `source_id` and the id an external system gives a work note are free text; an unanswered yes or no is taken.
+- One purge of an id at a time (advisory lock of the session); a renewal of the lease that fails is tried again; an indexing given up is said as `failed` in `search` and `whoami`, and `NetworkImports.reindex/2` (instance account) has it tried again, also after `no_model`.
+- The two windows with a node of the previous release (between the two reservations, and around the activation) are not closed and are declared in ADR-158.
 
 ## Verification run
 
@@ -143,6 +147,7 @@ scripts/verify.sh
 - `mix format --check-formatted`, `mix compile --force --warnings-as-errors`, `mix credo --strict`, `scripts/verify_boundaries.sh`, `mix ddd.check_migrations`: clean. Both new migrations rolled back and applied again.
 - Not run: S3 tests, `scripts/verify.sh`, the import by hand on a second instance.
 - After the first review, with S3 on (`localhost:8333`): shared 89, event_bus 38 (2 excluded), knowledge 4140 of 4142 (PF42 and PF44 fail on the base), networks 337, accounts 250; web in two partitions 1196 of 1197 and 1691 of 1692 (MC4 and MC1 fail on the base). Format, compile with warnings as errors, credo --strict, boundaries and check_migrations clean.
+- Check of the import over the data the web MCP and knowledge tests leave (by hand, on a copy and a database of its own, both removed): web 787 networks, 22 586 rows of `knowledge` and 12 377 of `networks`, one refusal (`skill_versions.data = {}`, written by `network_skill_discovery_test.exs` on purpose); knowledge 542 states checked, 38 416 rows, refusals only on rows the tests write by hand (edge type `refines`, gap state `discarded`, claim and event documents that are not `Codec` ones, `share_with` as a string, and references to rows never written). File contents are not part of that check.
 - S3 cases, with a server: `cd tejente && docker compose up -d s3 && MIX_ENV=test mix test apps/tejente_web/test/tejente_web/network_import_storage_test.exs`
 
 ## Registro de ejecución
