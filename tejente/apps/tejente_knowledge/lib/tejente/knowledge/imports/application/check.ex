@@ -7,6 +7,7 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
   alias Tejente.Knowledge.Imports.Application.Batches
   alias Tejente.Knowledge.Imports.Domain.References
   alias Tejente.Knowledge.Shared.Application.Deps
+  alias Tejente.Shared.NetworkPackage
 
   @files "knowledge.files"
   # the reasons a content is not in a package (NP14)
@@ -28,7 +29,7 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
   end
 
   defp text(reason) when is_binary(reason), do: reason
-  defp text(reason), do: "the package cannot be read: #{inspect(reason)}"
+  defp text(reason), do: NetworkPackage.describe_refusal(reason)
 
   # the hash of each content the package holds: only that is kept of its description
   defp files(package) do

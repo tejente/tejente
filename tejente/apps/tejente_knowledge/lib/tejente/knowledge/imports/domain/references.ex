@@ -87,8 +87,8 @@ defmodule Tejente.Knowledge.Imports.Domain.References do
   end
 
   defp missing(collection, column, values, found?) do
-    if value = Enum.find(values, &(not found?.(&1))),
-      do: {:error, "#{collection}.#{column} names #{inspect(value)}, which the package has not"}
+    if Enum.any?(values, &(not found?.(&1))),
+      do: {:error, "#{collection}.#{column} names something, which the package has not"}
   end
 
   # a role, or a process of Tejente, is not a member
@@ -103,7 +103,7 @@ defmodule Tejente.Knowledge.Imports.Domain.References do
       ids = Map.get(acc.ids, collection, MapSet.new())
 
       if MapSet.member?(ids, id),
-        do: {:error, "#{collection} gives the id #{inspect(id)} twice"},
+        do: {:error, "#{collection} gives an id twice"},
         else: {:ok, put_in(acc.ids[collection], MapSet.put(ids, id))}
     else
       {:ok, acc}

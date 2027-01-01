@@ -81,13 +81,13 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.SafeTerm do
        when map_size(map) == 2 do
     case structs do
       %{^name => {module, closed}} -> fields(fields, module, closed, structs, depth)
-      _ -> {:error, "holds the struct #{inspect(name)}, which it may not"}
+      _ -> {:error, "holds a struct it may not"}
     end
   end
 
   defp walk(%{"$am" => %{} = fields} = map, structs, depth) when map_size(map) == 1 do
-    if key = Enum.find(Map.keys(fields), &(not MapSet.member?(@atoms, &1))),
-      do: {:error, "holds the unknown key #{inspect(key)}"},
+    if Enum.any?(Map.keys(fields), &(not MapSet.member?(@atoms, &1))),
+      do: {:error, "holds an unknown key"},
       else: each(Map.values(fields), structs, depth)
   end
 
@@ -117,7 +117,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.SafeTerm do
            :ok <- walk(value, structs, depth + 1) do
         {:cont, :ok}
       else
-        :error -> {:halt, {:error, "holds a field #{inspect(module)} has not: #{inspect(name)}"}}
+        :error -> {:halt, {:error, "holds a field #{inspect(module)} has not"}}
         {:error, why} -> {:halt, {:error, why}}
       end
     end)
@@ -128,7 +128,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.SafeTerm do
   defp one_of(value, allowed) do
     if Enum.any?(allowed, &(value == encoded(&1))),
       do: :ok,
-      else: {:error, "holds a value a closed field does not take: #{inspect(value)}"}
+      else: {:error, "holds a value a closed field does not take"}
   end
 
   defp encoded(nil), do: nil
@@ -137,7 +137,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.SafeTerm do
   defp atom(name) do
     if is_binary(name) and MapSet.member?(@atoms, name),
       do: :ok,
-      else: {:error, "holds the unknown value #{inspect(name)}"}
+      else: {:error, "holds an unknown value"}
   end
 
   defp date(iso, parse) when is_binary(iso) do

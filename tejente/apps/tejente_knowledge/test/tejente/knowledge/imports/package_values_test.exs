@@ -127,4 +127,21 @@ defmodule Tejente.Knowledge.Imports.PackageValuesTest do
       assert {:error, _} = dangling(lines), inspect(lines)
     end
   end
+
+  test "NI17 what is refused is said by collection and column, with no identifier of the package" do
+    assert {:error, missing} =
+             dangling([
+               {"knowledge.access_grants", %{"id" => "g", "beneficiary" => "Zoe Secret"}}
+             ])
+
+    assert missing =~ "knowledge.access_grants.beneficiary"
+    refute missing =~ "Zoe"
+
+    refs = References.new()
+    line = %{"id" => "zoe-secret-claim"}
+    {:ok, refs} = References.add(refs, "knowledge.claims", line)
+    assert {:error, twice} = References.add(refs, "knowledge.claims", line)
+    assert twice =~ "knowledge.claims"
+    refute twice =~ "zoe"
+  end
 end

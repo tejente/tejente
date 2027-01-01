@@ -28,7 +28,7 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
       case Batches.reduce(package, collection, :ok, &batch(&1, &2, insert)) do
         {:ok, :ok} -> step(opts, collection)
         {:error, gone} when gone in [:lost, :deleted] -> gone
-        {:error, reason} -> {:error, "#{collection}: #{inspect(reason)}"}
+        {:error, reason} -> {:error, "#{collection}: #{to_string_reason(reason)}"}
       end
     end)
   end
@@ -53,7 +53,9 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
   end
 
   defp to_string_reason(reason) when is_binary(reason), do: reason
-  defp to_string_reason(reason), do: inspect(reason)
+  # a term may hold what the package says, which its reader is not to see
+  defp to_string_reason(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp to_string_reason(_), do: "refused"
 
   # stored under its own hash, which the vault computes again
   defp file(d, package, fence, %{"sha256" => sha} = line, opts) do
@@ -72,7 +74,7 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
         step(opts, "knowledge.files")
       else
         gone when gone in [:lost, :deleted] -> gone
-        {:error, reason} -> {:error, "a content could not be stored: #{inspect(reason)}"}
+        {:error, reason} -> {:error, "a content could not be stored: #{to_string_reason(reason)}"}
       end
     after
       File.rm(path)

@@ -32,8 +32,8 @@ defmodule Tejente.Shared.NetworkPackage.Lines do
     own = if table.name == "networks.networks", do: "id", else: "network_id"
 
     cond do
-      field = Enum.find(Map.keys(line), &(&1 not in allowed)) ->
-        {:error, "the column #{inspect(field)} is not one of #{table.name}"}
+      Enum.any?(Map.keys(line), &(&1 not in allowed)) ->
+        {:error, "a column is not one of #{table.name}"}
 
       own in allowed and line[own] != network ->
         {:error, "a row of #{table.name} names another network"}

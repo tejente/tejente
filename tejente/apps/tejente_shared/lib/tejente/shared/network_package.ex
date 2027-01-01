@@ -73,4 +73,21 @@ defmodule Tejente.Shared.NetworkPackage do
   def kind(_), do: :error
 
   def sha256?(value), do: is_binary(value) and Regex.match?(@sha256, value)
+
+  # what of a refusal may be shown to who does not read the package: a path of the format, never another name
+  @shown ~r/\A(manifest\.json|data\/[a-z][a-z0-9_.]{0,130}\.jsonl|files\/[0-9a-f]{64})\z/
+
+  @doc """
+  A refusal of `Reader` in words: its code and, when it is a path of the format, where. Any other name comes
+  from the package and is left out.
+  """
+  @spec describe_refusal(term()) :: String.t()
+  def describe_refusal({code, subject}) when is_atom(code) do
+    if is_binary(subject) and Regex.match?(@shown, subject),
+      do: "#{code} #{subject}",
+      else: Atom.to_string(code)
+  end
+
+  def describe_refusal(code) when is_atom(code), do: Atom.to_string(code)
+  def describe_refusal(_), do: "unreadable"
 end
