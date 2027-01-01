@@ -11,6 +11,7 @@ defmodule Tejente.Networks.AdminLog.Domain.Entry do
     settings.changed password.reset
     role.assigned role.unassigned role.expired
     agent.revoked
+    export.requested export.downloaded export.removed
   )
 
   @max_reason 500

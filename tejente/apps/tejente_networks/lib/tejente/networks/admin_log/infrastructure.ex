@@ -5,6 +5,7 @@ defmodule Tejente.Networks.AdminLog.Infrastructure do
     deps: [
       Tejente.Shared,
       Tejente.AccountsContracts,
+      Tejente.KnowledgeContracts,
       Tejente.Networks.Shared.Infrastructure,
       Tejente.Networks.AdminLog.Domain
     ],
