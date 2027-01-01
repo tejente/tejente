@@ -59,7 +59,7 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
     %{
       "id" => m.actor_id,
       "kind" => Atom.to_string(m.kind),
-      "roles" => Membership.active_roles(m, now),
+      "roles" => Membership.active_roles(struct(Membership, m), now),
       "awaiting" => true
     }
   end

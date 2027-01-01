@@ -52,7 +52,7 @@ defmodule Tejente.Networks.Memberships.Application.ListDirectory do
       actor_id: m.actor_id,
       name: m.name || m.actor_id,
       kind: m.kind,
-      roles: Membership.active_roles(m, now)
+      roles: Membership.active_roles(struct(Membership, m), now)
     }
 
   defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)

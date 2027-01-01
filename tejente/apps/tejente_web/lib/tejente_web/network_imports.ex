@@ -110,8 +110,8 @@ defmodule TejenteWeb.NetworkImports do
   defp uploading(%{state: state}), do: {:error, {:invalid_transition, state}}
 
   defp part(job, number, size) do
-    if is_integer(number) and number >= 1 and number <= NetworkImport.parts(job.size) and
-         size == NetworkImport.part_size(job.size, number),
+    if is_integer(number) and number >= 1 and number <= NetworkImport.parts(job) and
+         size == NetworkImport.part_size(job, number),
        do: :ok,
        else: {:error, {:invalid, NetworkImport, :part}}
   end
@@ -142,8 +142,8 @@ defmodule TejenteWeb.NetworkImports do
     {vault, scope} = upload_store(job)
     kept = vault.stage_parts(scope, job.id)
 
-    if Enum.all?(1..NetworkImport.parts(job.size), fn n ->
-         kept[n] == NetworkImport.part_size(job.size, n)
+    if Enum.all?(1..NetworkImport.parts(job), fn n ->
+         kept[n] == NetworkImport.part_size(job, n)
        end),
        do: :ok,
        else: {:error, :upload_incomplete}
@@ -256,7 +256,7 @@ defmodule TejenteWeb.NetworkImports do
   rescue
     error ->
       # the kind only: a message may carry content of the network
-      Logger.error("network import #{job.id} failed: #{inspect(error.__struct__)}")
+      Logger.error("network import #{job.id} failed: #{inspect(error.__struct__)}" <> Exception.format(:error, error, __STACKTRACE__))
       fail(job, "error", inspect(error.__struct__))
   end
 
@@ -265,7 +265,7 @@ defmodule TejenteWeb.NetworkImports do
     {vault, scope} = upload_store(job)
 
     File.open!(path, [:write, :binary, :raw], fn io ->
-      for number <- 1..NetworkImport.parts(job.size),
+      for number <- 1..NetworkImport.parts(job),
           chunk <- vault.stage_stream(scope, job.id, number) do
         :ok = :file.write(io, chunk)
         Workspace.touch(dir)

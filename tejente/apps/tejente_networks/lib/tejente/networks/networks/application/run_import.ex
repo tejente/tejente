@@ -24,7 +24,7 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
   @doc "Keeps the lease and writes `changes` on the job."
   @spec update(NetworkImport.t(), map(), map()) :: {:ok, NetworkImport.t()} | :lost
   def update(%NetworkImport{} = held, changes \\ %{}, deps \\ deps()) do
-    deps.transaction.run(fn -> holding(deps, held, &store(deps, &1, changes)) end)
+    in_transaction(deps, fn -> holding(deps, held, &store(deps, &1, changes)) end)
   end
 
   @doc "Why the rows of `networks` of a package cannot be taken, or `:ok`."
@@ -39,11 +39,11 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
   def reserve(%NetworkImport{} = held, network, name, deps \\ deps()) do
     {:ok, id} = NetworkId.new(network)
 
-    deps.transaction.run(fn ->
+    in_transaction(deps, fn ->
       holding(deps, held, fn job ->
         case deps.repository.reserve(id, name, job.id) do
           :ok -> store(deps, job, %{network_id: network, state: :running})
-          :taken -> :taken
+          :taken -> {:error, :taken}
         end
       end)
     end)
@@ -54,11 +54,14 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
   the invitation of the administrator with its token, or `:platform_account` (AUTH21).
   """
   def activate(%NetworkImport{} = held, collections, platform?, deps \\ deps()) do
-    deps.transaction.run(fn ->
-      holding(deps, held, fn job ->
-        if platform?, do: {:error, :platform_account}, else: open(deps, job, collections)
+    result =
+      in_transaction(deps, fn ->
+        holding(deps, held, fn job ->
+          if platform?, do: {:error, :platform_account}, else: open(deps, job, collections)
+        end)
       end)
-    end)
+
+    with {:ok, {job, invitation, token}} <- result, do: {:ok, job, invitation, token}
   end
 
   defp open(deps, job, collections) do
@@ -87,7 +90,7 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
     {network, events} = Network.create(id, row["name"])
     :ok = Tejente.Shared.UseCase.save_and_publish(deps, network, events)
     {:ok, job} = store(deps, job, %{state: :activated, administrator: actor_id})
-    {:ok, job, invitation, token}
+    {:ok, {job, invitation, token}}
   end
 
   # a member of the package keeps their actor id, and from now on is its administrator
@@ -181,7 +184,7 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
 
   @doc "Frees the id a failed import had reserved; only its holder."
   def release(%NetworkImport{} = held, deps \\ deps()) do
-    deps.transaction.run(fn ->
+    in_transaction(deps, fn ->
       holding(deps, held, fn job ->
         with network when is_binary(network) <- job.network_id,
              {:ok, id} <- NetworkId.new(network),
@@ -192,6 +195,14 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
     end)
   end
 
+  # `:lost` and `:taken` are answers of their own; the transaction rolls back on both
+  defp in_transaction(deps, fun) do
+    case deps.transaction.run(fun) do
+      {:error, reason} when reason in [:lost, :taken] -> reason
+      other -> other
+    end
+  end
+
   # the row of the job is locked, and still of this server
   defp holding(deps, held, fun) do
     case deps.imports.lock(held.id) do
@@ -200,7 +211,7 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
         fun.(job)
 
       _ ->
-        :lost
+        {:error, :lost}
     end
   end
 
