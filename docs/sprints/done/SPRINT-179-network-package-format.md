@@ -2,7 +2,7 @@
 id: SPRINT-179
 title: "The package of a network: its format and what travels"
 slug: network-package-format
-status: running
+status: done
 priority: 60
 created_at: 2027-01-01
 depends_on: []
@@ -132,15 +132,14 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Branch: feat/export-import-network (local chain)
+- Worktree: ../tejente-SPRINT-179
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer: 2 blockers in the reader (decoder raising, memory of the decoded JSON), fixed in round 1; the diff of the fixes was read by the orchestrator
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: not run: S3, CI, `scripts/verify.sh`, OTP 27.3.4.12 (tests on 27.0.1). Tests were `mix test --stale`. Four failures also happen on the base 759ede57: MC1 and MC4 of the web (date 2027-01-01 written in the test), PF42 and PF44 of knowledge (local Postgres 17.11, cause not confirmed).
 - Start: 2027-01-01T14:11:14+01:00
-- Branch: sprint/sprint-179-network-package-format
+- End: 2027-01-01T14:50:07+01:00
