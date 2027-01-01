@@ -125,7 +125,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
       {:none,
        "an open link of a form: the name its owner gave it, dates and counts, no entity data"},
     "network_exports" =>
-      {:none, "where each export of the network stands; it names the object in the vault with the whole network as it was " <>
+      {:none,
+       "where each export of the network stands; it names the object in the vault with the whole network as it was " <>
          "then, which stays until the export is removed or expires (ADR-157)"},
     "form_link_days" => {:none, "how many an open link got each day: numbers"},
     "cases" =>

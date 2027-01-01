@@ -45,9 +45,10 @@ defmodule Tejente.Knowledge.Infrastructure.ExportWorker do
   # the oldest one that can be worked on: one whose network cannot be composed, or that another server has,
   # does not keep the others waiting
   defp prepare_first(deps, pending, opts) do
-    Enum.find(pending, fn {network, id} ->
-      safely(network, fn -> Prepare.run(deps.(network), id, opts) end) == :ok
-    end)
+    _taken =
+      Enum.find(pending, fn {network, id} ->
+        safely(network, fn -> Prepare.run(deps.(network), id, opts) end) == :ok
+      end)
 
     :ok
   end
