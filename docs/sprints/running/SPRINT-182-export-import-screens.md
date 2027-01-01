@@ -1,8 +1,8 @@
 ---
 id: SPRINT-182
-title: "Screens to export and import, and the members who wait"
+title: Screens to export and import, and the members who wait
 slug: export-import-screens
-status: queue
+status: running
 priority: 54
 created_at: 2027-01-01
 depends_on: [SPRINT-181]
@@ -108,3 +108,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2027-01-01T19:18:22+01:00
+- Branch: feat/export-import-network
