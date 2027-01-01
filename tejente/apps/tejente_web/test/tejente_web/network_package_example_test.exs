@@ -40,6 +40,22 @@ defmodule TejenteWeb.NetworkPackageExampleTest do
     def line(_source, _target, line), do: line
   end
 
+  # the same, but it loses the sheets of the areas on the way
+  defmodule Loses do
+    @behaviour Tejente.Shared.NetworkPackage.Converter
+
+    @impl true
+    defdelegate from, to: FromZero
+    @impl true
+    defdelegate previous(names), to: FromZero
+    @impl true
+    defdelegate sources(target), to: FromZero
+
+    @impl true
+    def line("knowledge.guide_examples", _target, _line), do: nil
+    def line(source, target, line), do: FromZero.line(source, target, line)
+  end
+
   setup_all do
     real_connections()
     exports!("example")
@@ -81,36 +97,6 @@ defmodule TejenteWeb.NetworkPackageExampleTest do
     previous = Application.get_env(:tejente_web, NetworkImports, [])
     Application.put_env(:tejente_web, NetworkImports, Keyword.put(previous, :converters, list))
     on_exit(fn -> Application.put_env(:tejente_web, NetworkImports, previous) end)
-  end
-
-  # imports the package and exports the copy: what arrived is what the example says
-  defp assert_imports(ctx, bytes, format) do
-    copy = unique("example-copy")
-    job = queued(ctx.instance.actor, bytes, copy)
-    run()
-    job = job!(ctx.instance.actor, job)
-    assert {job.state, job.failure, job.detail} == {:done, nil, nil}
-
-    again = AuthHelpers.create_user()
-    add_member(copy, again, "copy-admin", [], true)
-    original = opened!(PackageExample.package(format))
-    exported = opened!(package_of(copy, again))
-    assert differences(original, PackageExample.network(), exported, copy, "copy-admin") == []
-
-    expected = PackageExample.expected(format)
-
-    assert for("files/" <> sha <- Enum.sort(Map.keys(exported.manifest.entries)), do: sha) ==
-             expected["files"]
-
-    for name <- EctoPackageRows.collections() do
-      assert length(lines(exported, name)) == expected["collections"][name], name
-    end
-
-    # every line of a content says the same things about it
-    keys =
-      &(&1 |> lines("knowledge.files") |> Enum.flat_map(fn l -> Map.keys(l) end) |> Enum.uniq())
-
-    assert Enum.sort(keys.(exported)) == Enum.sort(keys.(original))
   end
 
   describe "the shape of the formats" do
@@ -168,13 +154,108 @@ defmodule TejenteWeb.NetworkPackageExampleTest do
     end
   end
 
-  test "NP17 the example of the present format imports with its lines and contents", ctx do
-    assert_imports(ctx, PackageExample.package(@current), @current)
+  # The present names of what an example of `format` says it holds: each collection of now is the sum of those
+  # it is made from, and none with lines may be made into nothing.
+  defp present(counts, converters, format) do
+    chain = converters |> Enum.filter(&(&1.from() >= format)) |> Enum.sort_by(& &1.from())
+
+    Enum.reduce(chain, counts, fn converter, counts ->
+      of_next =
+        converters
+        |> Enum.filter(&(&1.from() > converter.from()))
+        |> Enum.sort_by(& &1.from(), :desc)
+        |> Enum.reduce(names(), & &1.previous(&2))
+
+      used = Enum.flat_map(of_next, &converter.sources/1)
+      assert for({name, n} <- counts, n > 0, name not in used, do: name) == []
+
+      Map.new(of_next, fn name ->
+        {name, converter.sources(name) |> Enum.map(&Map.get(counts, &1, 0)) |> Enum.sum()}
+      end)
+    end)
+  end
+
+  # Imports the example of every format these converters reach, from the folder `dir` gives for each, and
+  # checks that what arrived is what its `expected.json` says.
+  defp assert_formats_import(ctx, converters, dir) do
+    converters(converters)
+
+    for format <- Formats.oldest(converters)..@current do
+      bytes = File.read!(Path.join(dir.(format), "package.zip"))
+      expected = dir.(format) |> Path.join("expected.json") |> File.read!() |> JSON.decode!()
+
+      copy = unique("example-copy")
+      job = queued(ctx.instance.actor, bytes, copy)
+      run()
+      job = job!(ctx.instance.actor, job)
+      assert {job.state, job.failure, job.detail} == {:done, nil, nil}, "format #{format}"
+
+      again = AuthHelpers.create_user()
+      add_member(copy, again, "copy-admin", [], true)
+      exported = opened!(package_of(copy, again))
+
+      assert for("files/" <> sha <- Enum.sort(Map.keys(exported.manifest.entries)), do: sha) ==
+               expected["files"],
+             "files of format #{format}"
+
+      counts = present(expected["collections"], converters, format)
+
+      # the instance writes its own log, and the account that exported the copy is not of the package
+      for name <- names(), name != "networks.admin_log" do
+        arrived = exported |> lines(name) |> Enum.reject(&(&1["actor_id"] == "copy-admin"))
+        assert length(arrived) == Map.get(counts, name, 0), "#{name} of format #{format}"
+      end
+
+      if format == @current do
+        original = opened!(bytes)
+
+        assert differences(original, PackageExample.network(), exported, copy, "copy-admin") == []
+
+        # every line of a content says the same things about it
+        keys =
+          &(&1
+            |> lines("knowledge.files")
+            |> Enum.flat_map(fn line -> Map.keys(line) end)
+            |> Enum.uniq()
+            |> Enum.sort())
+
+        assert keys.(exported) == keys.(original)
+      end
+    end
+  end
+
+  # format 0 as it would be kept in the repo: its package and what it holds, in its own names
+  defp format_zero_dir do
+    dir = Path.join(System.tmp_dir!(), "format-0-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    File.write!(Path.join(dir, "package.zip"), format_zero())
+
+    expected = PackageExample.expected(@current)
+    {claims, collections} = Map.pop!(expected["collections"], "knowledge.claims")
+    old = %{expected | "collections" => Map.put(collections, "knowledge.facts", claims)}
+    File.write!(Path.join(dir, "expected.json"), JSON.encode!(old))
+    dir
+  end
+
+  defp dirs do
+    zero = format_zero_dir()
+    fn format -> if format == 0, do: zero, else: PackageExample.dir(format) end
+  end
+
+  test "NP17 the example of each format this release takes imports with its lines and contents",
+       ctx do
+    assert_formats_import(ctx, Formats.converters(), &PackageExample.dir/1)
   end
 
   test "NP16 an earlier format imports through its converter, with the same", ctx do
-    converters([FromZero])
-    assert_imports(ctx, format_zero(), @current)
+    assert_formats_import(ctx, [FromZero], dirs())
+  end
+
+  test "NP17 a converter that loses lines turns the check of the examples red", ctx do
+    assert_raise ExUnit.AssertionError, ~r/knowledge.guide_examples of format 0/, fn ->
+      assert_formats_import(ctx, [Loses], dirs())
+    end
   end
 
   test "NP16 without its converter an earlier format is not taken, nor a newer one", ctx do
