@@ -202,22 +202,22 @@ defmodule TejenteWeb.NetworkPackageExampleTest do
 
       assert_counts(exported, counts, format)
 
-      if format == @current do
-        original = opened!(bytes)
-
-        assert differences(original, PackageExample.network(), exported, copy, "copy-admin") == []
-
-        # every line of a content says the same things about it
-        keys =
-          &(&1
-            |> lines("knowledge.files")
-            |> Enum.flat_map(fn line -> Map.keys(line) end)
-            |> Enum.uniq()
-            |> Enum.sort())
-
-        assert keys.(exported) == keys.(original)
-      end
+      if format == @current, do: assert_same(opened!(bytes), exported, copy)
     end
+  end
+
+  # of the present format, line by line, and every line of a content says the same things about it
+  defp assert_same(original, exported, copy) do
+    assert differences(original, PackageExample.network(), exported, copy, "copy-admin") == []
+    assert file_fields(exported) == file_fields(original)
+  end
+
+  defp file_fields(package) do
+    package
+    |> lines("knowledge.files")
+    |> Enum.flat_map(&Map.keys/1)
+    |> Enum.uniq()
+    |> Enum.sort()
   end
 
   # the instance writes its own log, and the account that exported the copy is not of the package
