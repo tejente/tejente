@@ -69,14 +69,22 @@ Tests first in each step, named after their R-id.
 
 ## Criterios de aceptación
 
-- [ ] Who is not an administrator does not see the section and its address refuses — LiveView test.
-- [ ] The whole path, from export to a member who accepts and sees their works — one acceptance test over the web.
-- [ ] «Invitar a todos» twice, or from two windows, makes one invitation for each — test.
-- [ ] An imported system is confirmed from the page and its workflow notifies it — in the acceptance test.
-- [ ] Who joins by the invitation gets the mail of their follows from then on — test.
-- [ ] Somebody who waits has no access by web, key or OAuth before accepting, even with an account of that e-mail — test.
-- [ ] The mail and the screen of the last seven days of a demo link to the export — test.
-- [ ] Keyboard, labels and progress announced pass the accessibility tests of the project — test.
+- [x] Who is not an administrator does not see the section and its address refuses — LiveView test.
+  Evidence: `network export live › NX16` (a member is sent away), `network import live › NI16 only the instance account`, `network import controller › NI16` (403), `awaiting members › NI18`.
+- [x] The whole path, from export to a member who accepts and sees their works — one acceptance test over the web.
+  Evidence: `network move screens › NI19 NI22 the whole path`.
+- [x] «Invitar a todos» twice, or from two windows, makes one invitation for each — test.
+  Evidence: `awaiting members live › NI19 inviting all, twice and from two windows` and the acceptance test.
+- [x] An imported system is confirmed from the page and its workflow notifies it — in the acceptance test.
+  Evidence: `network move screens`: secret made on the page, PIN by mail, test answered, notice of the open phase sent.
+- [x] Who joins by the invitation gets the mail of their follows from then on — test.
+  Evidence: `network move screens`: nothing before joining; after it, the mail «pedro saw it move».
+- [x] Somebody who waits has no access by web, key or OAuth before accepting, even with an account of that e-mail — test.
+  Evidence: `network move screens`: web, API key (of the origin and of the copy) and OAuth PIN refused before accepting, with controls that the same doors open otherwise.
+- [x] The mail and the screen of the last seven days of a demo link to the export — test.
+  Evidence: `network expiry › OR13 its administrators are told by mail and on every screen`.
+- [x] Keyboard, labels and progress announced pass the accessibility tests of the project — test.
+  Evidence: `screens accessibility › AX2 NX16`, `AX2 NI16`, `AX2 NI18` (labels, names, headings, roles, aria-live, error linked to its field). Keyboard: native buttons, links and inputs only; not checked by hand.
 - [ ] Screenshots of each state in both languages are in the pull request — Ricardo looks at them.
 
 ## Verificación
@@ -88,6 +96,50 @@ scripts/verify.sh
 ```
 
 - By hand, Ricardo: export, import and invite in two local instances.
+
+## Capturas por hacer
+
+Each one in Spanish and English, wide and at a narrow phone width. Made-up data only, on a local server with its
+background jobs on (`TEJENTE_JOBS_INTERVAL` above 0) and no mail unless said. An instance account, and a network
+«Obra Demo» with an administrator (marta), two members (pedro, luz with `admin`), a document, a workflow with a
+phase of an external system and a case, make all of them but the ones marked SQL.
+
+Export, as marta, `/n/obra-demo/settings`:
+
+1. The settings grid with the tile «Exportar red».
+2. `/n/obra-demo/settings/export` before asking.
+3. Being prepared: press the button and capture at once (or start with `TEJENTE_JOBS_INTERVAL=0` after asking).
+4. Ready: size, day it is removed, download and remove.
+5. Failed (SQL): `UPDATE knowledge.network_exports SET state = 'failed', failure = 'no_space' WHERE network_id = 'obra-demo';`
+6. A server with `TEJENTE_JOBS_INTERVAL=0`: the notice that it prepares none.
+
+Import, as the instance account:
+
+7. `/admin/networks` with «Importar red» and «Descargar la configuración (network.json)».
+8. `/admin/networks/import` empty, with the notice of no mail.
+9. A file error and an e-mail error (press «Importar» with no file; then the e-mail of the instance account).
+10. Uploading, with its progress (a large file, or the browser throttled).
+11. The list: imported, then «Volver a invitar al administrador» with the link shown once.
+12. The same package again without another address: failed by address taken, with the field for another one.
+13. A damaged zip (change some bytes): failed, with the detail as secondary text.
+
+Who waits, as marta of the imported network (she accepts the link of 11 first), `?tab=members`:
+
+14. «Pendientes de entrar» with the warning of who would administer.
+15. «Cambiar correo», with its error (another person's e-mail).
+16. After «Invitar a todos»: the links shown once and the state «invitado».
+
+After the import:
+
+17. `/n/<copy>/settings` with «Un sistema espera confirmación»; the systems list with its notice.
+18. The page of the system waiting, and with the secret shown (needs mail: `TEJENTE_SMTP_HOST` to a local catcher).
+19. The indexing notice (SQL): `UPDATE knowledge.network_status SET indexing = 'words' WHERE network_id = '<copy>';`
+    and `'failed'`.
+
+Demo:
+
+20. The banner of the last seven days with «Exporta tu red», and its mail: a network born from open registration
+    whose date is under 7 days away (as `network_expiry_test.exs` sets it).
 
 ## Riesgos y límites
 

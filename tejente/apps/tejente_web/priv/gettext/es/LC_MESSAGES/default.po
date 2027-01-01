@@ -9248,7 +9248,7 @@ msgstr "hasta el %{date}"
 #, elixir-autogen, elixir-format
 msgctxt "secret"
 msgid "Cancelled"
-msgstr "Cancelada"
+msgstr "Cancelado"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -9272,7 +9272,7 @@ msgstr "Pendiente"
 #, elixir-autogen, elixir-format
 msgctxt "secret audit"
 msgid "Cancelled"
-msgstr "Cancelada"
+msgstr "Cancelado"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
