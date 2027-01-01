@@ -177,6 +177,7 @@ defmodule TejenteWeb.Mcp.AdminErrors do
        "This network may send #{limit} invitations in 24 hours, sent again included, and it has. Try later."}
 
   def render(:not_pending), do: {"not_pending", "That invitation is no longer pending."}
+
   def render({:awaiting_member, actor_id}),
     do:
       {"awaiting_member",

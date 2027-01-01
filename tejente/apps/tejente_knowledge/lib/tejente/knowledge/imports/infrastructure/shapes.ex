@@ -144,6 +144,45 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.Shapes do
     end
   end
 
+  @doc """
+  A line of `table` that passed `check/4`, with every yes or no nobody answered written as no, in the struct of a
+  document and in those it holds: code asks them with `and` and `not`, which take no `nil`.
+  """
+  @spec answered(String.t(), map()) :: map()
+  def answered(table, line) do
+    Enum.reduce(columns(table), line, fn column, line ->
+      if is_nil(line[column]) or {table, column} in @plain,
+        do: line,
+        else: Map.update!(line, column, &answered_document/1)
+    end)
+  end
+
+  defp answered_document(value) do
+    term = Codec.decode(value)
+
+    case with_answers(term) do
+      ^term -> value
+      answered -> Codec.encode(answered)
+    end
+  end
+
+  # only the structs of Tejente have a yes or no; another (a date, a set) is left as it is
+  defp with_answers(%module{} = term) do
+    if module in @inner or Enum.any?(@documents, &match?({_, ^module}, &1)),
+      do: struct!(module, Map.new(Map.from_struct(term), &answer(module, &1))),
+      else: term
+  end
+
+  defp with_answers(%{} = map), do: Map.new(map, fn {k, v} -> {k, with_answers(v)} end)
+  defp with_answers(list) when is_list(list), do: Enum.map(list, &with_answers/1)
+  defp with_answers(term), do: term
+
+  # a yes or no that starts as `nil` (`ImportJob.official`) is one its writer may leave unanswered
+  defp answer(module, {field, nil}),
+    do: {field, if(is_boolean(Map.fetch!(module.__struct__(), field)), do: false)}
+
+  defp answer(_module, {field, value}), do: {field, with_answers(value)}
+
   defp plain(%{} = _value), do: :ok
   defp plain(_value), do: {:error, "is not an object"}
 

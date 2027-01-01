@@ -242,7 +242,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
   @impl true
   def insert(scope, fence, collection, lines, agents) do
     table = table!(collection)
-    lines = Enum.map(lines, &taken(collection, &1, agents))
+    lines = Enum.map(lines, &taken(collection, Shapes.answered(table.name, &1), agents))
     {columns, rows} = rows(table, scope.network_id, lines)
     quoted = Enum.map_join(columns, ", ", &~s("#{&1}"))
 

@@ -8,10 +8,14 @@ defmodule TejenteWeb.AwaitingMemberTest do
   test "NI12 the refusal says under which actor id the person already waits" do
     error = {:awaiting_member, "pepe"}
 
-    assert Gettext.with_locale(TejenteWeb.Gettext, "en", fn -> MemberErrors.describe(error, %{}) end) =~
+    assert Gettext.with_locale(TejenteWeb.Gettext, "en", fn ->
+             MemberErrors.describe(error, %{})
+           end) =~
              "“pepe”"
 
-    assert Gettext.with_locale(TejenteWeb.Gettext, "es", fn -> MemberErrors.describe(error, %{}) end) =~
+    assert Gettext.with_locale(TejenteWeb.Gettext, "es", fn ->
+             MemberErrors.describe(error, %{})
+           end) =~
              "todavía no ha entrado"
 
     assert {"awaiting_member", text} = AdminErrors.render(error)

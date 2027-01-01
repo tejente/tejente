@@ -7,6 +7,7 @@ defmodule TejenteWeb.NetworkImportRichTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows
+  alias Tejente.Knowledge.Shared.Infrastructure.Codec
 
   alias Tejente.Networks.Memberships.Application.{
     AcceptInvitation,
@@ -173,6 +174,32 @@ defmodule TejenteWeb.NetworkImportRichTest do
                "WHERE network_id = $1 AND actor_id = $2",
              [again, me]
            ) == [["repetida", admin.email]]
+  end
+
+  test "NI3 a yes or no nobody answered in a package is written as no", %{package: package} do
+    instance = AuthHelpers.create_user(["instance_admin"])
+    copy = unique("nil-bool")
+
+    unanswered =
+      tampered(package, fn
+        "knowledge.workflow_versions", lines -> Enum.map(lines, &unanswered/1)
+        _, lines -> lines
+      end)
+
+    imported!(instance, unanswered, copy, AuthHelpers.create_user().email)
+
+    stored =
+      rows("SELECT data FROM knowledge.workflow_versions WHERE network_id = $1", [copy])
+      |> Enum.flat_map(fn [data] -> Codec.decode(data).phases end)
+
+    assert stored != []
+    assert Enum.all?(stored, &(&1.requires_approval == false))
+  end
+
+  defp unanswered(%{"data" => data} = line) do
+    version = Codec.decode(data)
+    phases = Enum.map(version.phases, &%{&1 | requires_approval: nil})
+    %{line | "data" => Codec.encode(%{version | phases: phases})}
   end
 
   test "NI5 a suspended network is exported and arrives active" do
