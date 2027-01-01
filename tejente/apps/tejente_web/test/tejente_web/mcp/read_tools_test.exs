@@ -118,7 +118,7 @@ defmodule TejenteWeb.Mcp.ReadToolsTest do
     assert %{"nodes" => [%{"id" => "project:benimaclet"} | _]} =
              call.(pedro, "trace", %{"id" => wool}).body
 
-    history = call.(pedro, "history", %{"id" => wool, "at" => "2027-01-01T00:00:00Z"}).body
+    history = call.(pedro, "history", %{"id" => wool, "at" => "2099-01-01T00:00:00Z"}).body
     assert %{"claim" => %{"id" => ^wool, "text" => @wool}} = history
   end
 
