@@ -8687,6 +8687,7 @@ msgid "agent of %{name}"
 msgstr "agente de %{name}"
 
 #: lib/tejente_web/diagrams/case_sheet.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "and %{count} more"
 msgid_plural "and %{count} more"
@@ -14971,3 +14972,38 @@ msgstr "la lista de su contenido no es correcta"
 #, elixir-autogen, elixir-format
 msgid "the package holds something it should not"
 msgstr "el paquete contiene algo que no debería"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a file could not be stored"
+msgstr "no se pudo guardar un archivo"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a file the package names is missing"
+msgstr "falta un archivo que el paquete nombra"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "an identifier is repeated"
+msgstr "un identificador está repetido"
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "governs areas"
+msgstr "gobierna áreas"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it could not be written"
+msgstr "no se pudo escribir"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it names something the package has not"
+msgstr "nombra algo que el paquete no tiene"
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "one of its rows is not right"
+msgstr "una de sus filas no es correcta"

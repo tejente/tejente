@@ -14,8 +14,6 @@ defmodule TejenteWeb.NetworkImportLive do
   @permission "networks.network.import"
   @poll_ms 3_000
   @shown 20
-  # what a refusal says of a package may hold its text
-  @detail_length 200
 
   @impl true
   def mount(_params, session, socket) do
@@ -197,12 +195,53 @@ defmodule TejenteWeb.NetworkImportLive do
 
   defp unindexed(_), do: nil
 
-  # what the reader of the package refused, as a code and a path of it, in words; the rest as it was written
+  # What a refusal kept, said in the reader's language: nil when it has no words for it, and then nothing of it
+  # is shown. The sentence stays on the job, for whoever runs the server.
+  defp detail(nil), do: nil
+
   defp detail(text) do
     case Regex.run(~r/\A([a-z_]+)(?: (\S+))?\z/, text) do
-      [_, code] -> refused_words(code) || short(text)
-      [_, code, path] -> at(path, refused_words(code)) || short(text)
-      nil -> short(text)
+      [_, code] -> refused_words(code)
+      [_, code, path] -> at(path, refused_words(code))
+      nil -> sentence(text)
+    end
+  end
+
+  @collection "((?:knowledge|networks)\\.[a-z_]+(?:\\.[a-z_]+)?)"
+
+  defp sentence(text) do
+    cond do
+      # the kind of a crash, as the server's log names it
+      text =~ ~r/\A[A-Z][A-Za-z0-9_.]*\z/ ->
+        text
+
+      place = found(~r/\A#{@collection} names something/, text) ->
+        at(place, gettext("it names something the package has not"))
+
+      place = found(~r/\A#{@collection} gives an id twice/, text) ->
+        at(place, gettext("an identifier is repeated"))
+
+      text =~ ~r/(names|has) a content, which/ ->
+        gettext("a file the package names is missing")
+
+      text =~ ~r/\Aa content could not be stored/ ->
+        gettext("a file could not be stored")
+
+      place = found(~r/\A#{@collection}: /, text) ->
+        at(place, gettext("it could not be written"))
+
+      place = found(~r/#{@collection}/, text) ->
+        at(place, gettext("one of its rows is not right"))
+
+      true ->
+        nil
+    end
+  end
+
+  defp found(pattern, text) do
+    case Regex.run(pattern, text) do
+      [_, place] -> place
+      nil -> nil
     end
   end
 
@@ -231,8 +270,6 @@ defmodule TejenteWeb.NetworkImportLive do
     |> Enum.filter(&(&1.state in [:activated, :done, :failed, :cancelled]))
     |> Enum.map_join(" ", & &1.id)
   end
-
-  defp short(detail), do: String.slice(detail, 0, @detail_length)
 
   @impl true
   def render(assigns) do
@@ -307,6 +344,7 @@ defmodule TejenteWeb.NetworkImportLive do
         </div>
         <div data-role="progress" hidden>
           <progress
+            class="cj-progress"
             data-role="bar"
             style="width: 100%"
             aria-label={gettext("Progress of the upload")}
@@ -376,7 +414,7 @@ defmodule TejenteWeb.NetworkImportLive do
                 )}
               </span>
               <span :if={job.state == :failed} class="cj-small">{failure_text(job.failure)}</span>
-              <span :if={job.state == :failed and job.detail} class="cj-small cj-muted">
+              <span :if={job.state == :failed and detail(job.detail)} class="cj-small cj-muted">
                 {gettext("Detail: %{detail}", detail: detail(job.detail))}
               </span>
               <span :if={job.state == :done and unindexed(job.detail)} class="cj-small">

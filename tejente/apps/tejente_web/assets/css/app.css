@@ -183,7 +183,8 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 .cj-btn-danger { background: #7f1d1d; }
 .cj-btn-quiet.cj-btn-danger, .cj-btn-quiet.cj-btn-danger:hover { background: transparent; color: var(--cj-danger); }
 /* A button with no fill has none when it is disabled either: it goes grey and loses the underline. */
-.cj-btn-quiet[disabled], .cj-btn-quiet[aria-disabled="true"] { background: transparent; color: var(--cj-muted); text-decoration: none; }
+.cj-btn-quiet[disabled], .cj-btn-quiet[aria-disabled="true"],
+.cj-btn-quiet.cj-btn-danger[disabled]:hover, .cj-btn-quiet.cj-btn-danger[aria-disabled="true"]:hover { background: transparent; color: var(--cj-muted); text-decoration: none; }
 .cj-field { display: flex; flex-direction: column; gap: 6px; }
 .cj-field label { font-weight: 700; }
 .cj-field input, .cj-field textarea, .cj-field select { font: inherit; padding: 10px 12px; border: 1px solid var(--cj-ink); background: #fff; min-height: 48px; }
@@ -903,3 +904,13 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-form-value { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cj-forms { display: contents; }
 .cj-forms .cj-page-title, .cj-forms .cj-key-header, .cj-form-field label, .cj-form-values dt, .cj-form-meta span { overflow-wrap: anywhere; min-width: 0; }
+
+/* The progress of an export and of an upload, with the colours of the project in every browser. */
+.cj-progress { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border: 1px solid var(--cj-ink); background: var(--cj-rule-soft); }
+.cj-progress::-webkit-progress-bar { background: var(--cj-rule-soft); }
+.cj-progress::-webkit-progress-value { background: var(--cj-action); }
+.cj-progress::-moz-progress-bar { background: var(--cj-action); }
+/* how far it is not known: stripes, and not the full bar Firefox would paint */
+.cj-progress:indeterminate { background: repeating-linear-gradient(135deg, var(--cj-action) 0 8px, var(--cj-rule-soft) 8px 16px); }
+.cj-progress:indeterminate::-webkit-progress-bar { background: transparent; }
+.cj-progress:indeterminate::-moz-progress-bar { background: transparent; }

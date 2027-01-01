@@ -137,10 +137,11 @@ defmodule TejenteWeb.NetworkImportLiveTest do
     refute has_element?(view, "#{row(job)} button", "Cancel")
   end
 
-  test "NI17 each failure says what happened and what to do, with the detail cut and escaped", %{
-    conn: conn,
-    instance: instance
-  } do
+  test "NI17 each failure says what happened and what to do, with no sentence of its own shown",
+       %{
+         conn: conn,
+         instance: instance
+       } do
     wrong =
       job!(instance, %{
         state: :failed,
@@ -153,8 +154,8 @@ defmodule TejenteWeb.NetworkImportLiveTest do
 
     assert html =~ "not a package that can be imported"
     assert html =~ "Export it again"
-    assert html =~ "&lt;b&gt;x&lt;/b&gt;"
-    refute html =~ String.duplicate("d", 300)
+    # a sentence with no translation is not shown: it stays on the job for whoever runs the server
+    refute html =~ "ddddd"
     assert has_element?(view, "#{row(gone)}", "It cannot be recovered from here")
     refute has_element?(view, "#{row(gone)} button")
     refute has_element?(view, "#{row(wrong)} button")
@@ -261,5 +262,27 @@ defmodule TejenteWeb.NetworkImportLiveTest do
     {:ok, _, html} = live(conn, @path)
     assert html =~ "data/knowledge.skill_versions.jsonl: a line of it cannot be read"
     refute html =~ "bad_line"
+  end
+
+  test "NI17 what the checks and the writing refuse is shown translated", %{
+    conn: conn,
+    instance: instance
+  } do
+    for {detail, shown} <- [
+          {"knowledge.cases.work names something, which the package has not",
+           "knowledge.cases.work: it names something the package has not"},
+          {"knowledge.claims gives an id twice", "knowledge.claims: an identifier is repeated"},
+          {"a row names a content, which the package has not",
+           "a file the package names is missing"},
+          {"a content could not be stored: unavailable", "a file could not be stored"},
+          {"knowledge.claims: unavailable", "knowledge.claims: it could not be written"},
+          {"the data of a row of knowledge.cases holds an unknown value",
+           "knowledge.cases: one of its rows is not right"},
+          {"File.Error", "Detail: File.Error"}
+        ] do
+      job = job!(instance, %{state: :failed, failure: "invalid_package", detail: detail})
+      {:ok, view, _} = live(conn, @path)
+      assert has_element?(view, row(job), shown), detail
+    end
   end
 end

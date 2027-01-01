@@ -8687,6 +8687,7 @@ msgid "agent of %{name}"
 msgstr ""
 
 #: lib/tejente_web/diagrams/case_sheet.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
 msgid "and %{count} more"
 msgid_plural "and %{count} more"
@@ -14970,4 +14971,39 @@ msgstr ""
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "the package holds something it should not"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a file could not be stored"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "a file the package names is missing"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "an identifier is repeated"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "governs areas"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it could not be written"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "it names something the package has not"
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "one of its rows is not right"
 msgstr ""

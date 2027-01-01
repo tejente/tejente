@@ -185,6 +185,7 @@ defmodule TejenteWeb.NetworkExportLive do
           <p class="font-bold">{gettext("Preparing the export")}</p>
           <p>{step_text(@preparing.progress)}</p>
           <progress
+            class="cj-progress"
             aria-label={gettext("Progress of the export")}
             style="width: 100%"
             {bar(@preparing.progress)}

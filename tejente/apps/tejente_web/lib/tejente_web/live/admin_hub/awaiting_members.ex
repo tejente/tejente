@@ -18,6 +18,9 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
   alias Tejente.Shared.Actor
   alias TejenteWeb.{Cajetin, Hidden, InvitationLink, MemberErrors, NetworkWelcome.Invite}
 
+  # how many of those who would govern are named in a warning: the table marks every one
+  @named 5
+
   @impl true
   def update(%{delivered: {actor_id, sent}}, socket),
     do: {:ok, assign(socket, links: Map.put(socket.assigns.links, actor_id, sent))}
@@ -132,6 +135,8 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
   end
 
   def handle_event("discard", %{"id" => actor_id}, socket) do
+    after_it = neighbour(socket.assigns.waiting, actor_id)
+
     case DiscardAwaiting.run(Map.put(base(socket), :actor_id, actor_id)) do
       :ok ->
         {:noreply,
@@ -141,10 +146,22 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
            info: gettext("Discarded: they will not join."),
            links: Map.delete(socket.assigns.links, actor_id)
          )
+         |> focus(after_it)
          |> changed()}
 
       {:error, error} ->
         {:noreply, refused(socket, actor_id, error)}
+    end
+  end
+
+  # where the focus goes when a row leaves: the next person, the one before, or what says what happened
+  defp neighbour(waiting, actor_id) do
+    ids = Enum.map(waiting, & &1.actor_id)
+    {before, rest} = Enum.split_while(ids, &(&1 != actor_id))
+
+    case Enum.drop(rest, 1) ++ Enum.reverse(before) do
+      [next | _] -> "email-" <> next
+      [] -> "awaiting-messages"
     end
   end
 
@@ -252,7 +269,7 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
     do:
       socket
       |> assign(notes: Map.put(socket.assigns.notes, actor_id, describe(error)))
-      |> focus("awaiting-messages")
+      |> focus("awaiting-note-" <> actor_id)
       |> changed()
 
   # who no longer administers the network is sent out of it
@@ -302,7 +319,7 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
   defp rulers(waiting),
     do: for(m <- waiting, rules?(m), m.invitation != :pending, do: who(m))
 
-  defp rules?(member), do: member.admin or member.owns != []
+  defp rules?(member), do: member.admin or member.governs
 
   defp who(%{name: name, email: nil}), do: name
   defp who(%{name: name, email: email}), do: "#{name} (#{email})"
@@ -327,7 +344,29 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
         )
   end
 
-  defp listed(names), do: Enum.join(names, ", ")
+  defp listed(names) do
+    case Enum.split(names, @named) do
+      {shown, []} ->
+        Enum.join(shown, ", ")
+
+      {shown, rest} ->
+        Enum.join(shown, ", ") <>
+          " " <> ngettext("and %{count} more", "and %{count} more", length(rest))
+    end
+  end
+
+  defp administration(member) do
+    case Enum.filter(
+           [
+             member.admin && gettext("administers"),
+             member.governs && gettext("governs areas")
+           ],
+           & &1
+         ) do
+      [] -> "—"
+      words -> Enum.join(words, ", ")
+    end
+  end
 
   defp status(:none), do: gettext("not invited")
   defp status(:pending), do: gettext("invited")
@@ -420,7 +459,13 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
                   <strong>{m.name}</strong>
                   <span :if={m.name != m.actor_id} class="cj-label">({m.actor_id})</span>
                   <br /><span class="cj-label">{m.email || gettext("no e-mail")}</span>
-                  <span :if={@notes[m.actor_id]} class="cj-small" role="status">
+                  <span
+                    :if={@notes[m.actor_id]}
+                    id={"awaiting-note-#{m.actor_id}"}
+                    tabindex="-1"
+                    class="cj-small"
+                    role="status"
+                  >
                     <br />! {@notes[m.actor_id]}
                   </span>
                 </td>
@@ -434,7 +479,7 @@ defmodule TejenteWeb.AdminHub.AwaitingMembers do
                   </span>
                 </td>
                 <td data-label={gettext("Administration")}>
-                  {if m.admin, do: gettext("administers"), else: "—"}
+                  {administration(m)}
                 </td>
                 <td data-label={gettext("Status")}>{status(m.invitation)}</td>
                 <td>

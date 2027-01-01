@@ -124,11 +124,11 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
       Enum.any?(package.manifest.missing, &(&1.reason not in @missing)) ->
         {:error, "the package says a content is missing for a reason Tejente does not give"}
 
-      ref = Enum.find(state.named, &(not (MapSet.member?(held, &1) or MapSet.member?(gone, &1)))) ->
-        {:error, "a row names the content #{ref}, which the package has not"}
+      Enum.any?(state.named, &(not (MapSet.member?(held, &1) or MapSet.member?(gone, &1)))) ->
+        {:error, "a row names a content, which the package has not"}
 
-      ref = Enum.find(state.active, &(not MapSet.member?(held, &1))) ->
-        {:error, "an active document has the content #{ref}, which the package has not"}
+      Enum.any?(state.active, &(not MapSet.member?(held, &1))) ->
+        {:error, "an active document has a content, which the package has not"}
 
       true ->
         :ok

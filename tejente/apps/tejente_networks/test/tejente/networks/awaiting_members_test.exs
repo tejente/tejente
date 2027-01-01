@@ -258,22 +258,55 @@ defmodule Tejente.Networks.AwaitingMembersTest do
     assert invitations(deps) == []
   end
 
-  test "NI18 who would own every area is told apart, with or without the administrator flag" do
-    deps = world([waits(%{roles: ["role:admin", "role:buyer"]})])
-    Catalog.seed(deps, "estudio", ["role:admin"])
-
-    assert {:ok, [%{admin: false, owns: ["role:admin"]}]} =
-             ListAwaiting.run(%{actor: @ana, network: "estudio"}, deps)
+  defp configure(deps, areas) do
+    settings = deps.settings.search("estudio")
+    :ok = deps.settings.save(%{settings | areas: areas})
   end
 
-  test "NI18 a role that is owner of one area, or reaches every area, is told apart too" do
-    deps = world([waits(%{roles: ["role:site-manager", "role:buyer"]})])
+  defp area(id, owner, policy \\ %{}), do: %{"id" => id, "owner" => owner, "policy" => policy}
+
+  defp governs?(deps) do
+    {:ok, [%{governs: governs}]} = ListAwaiting.run(%{actor: @ana, network: "estudio"}, deps)
+    governs
+  end
+
+  test "NI18 who owns or decides in some area is told apart, however the network grants it" do
+    deps = world([waits(%{roles: ["role:buyer"]})])
+    configure(deps, [area("projects", "role:site-manager"), area("buying", "role:site-manager")])
+    refute governs?(deps)
+
+    # the usual way: the configuration of an area names the role as its owner
+    configure(deps, [area("projects", "role:buyer")])
+    assert governs?(deps)
+
+    configure(deps, [area("projects", "role:site-manager")])
+    :ok = deps.roles.put_cell("estudio", "role:buyer", "projects", "decide")
+    assert governs?(deps)
+
+    :ok = deps.roles.put_cell("estudio", "role:buyer", "projects", "write")
+    refute governs?(deps)
+
     buyer = Enum.find(deps.roles.list("estudio"), &(&1.id == "role:buyer"))
     :ok = deps.roles.update(%{buyer | area_scope: :all, area_level: "read"})
-    :ok = deps.roles.put_cell("estudio", "role:site-manager", "projects", "owner")
+    assert governs?(deps)
+  end
 
-    assert {:ok, [%{owns: ["role:site-manager", "role:buyer"]}]} =
-             ListAwaiting.run(%{actor: @ana, network: "estudio"}, deps)
+  test "NI18 role:admin governs, whatever the catalog kept of it" do
+    deps = world([waits(%{roles: ["role:admin"]})])
+    Catalog.seed(deps, "estudio", ["role:admin"])
+    assert governs?(deps)
+  end
+
+  test "NI18 a delegation to who waits lets them decide, while it lasts" do
+    deps = world([waits(%{roles: []})])
+    rule = &%{"delegations" => [Map.merge(%{"to" => "pepe", "actions" => ["approve"]}, &1)]}
+
+    configure(deps, [area("projects", "role:site-manager", rule.(%{}))])
+    assert governs?(deps)
+
+    past = FixedClock.utc_now() |> DateTime.add(-3600) |> DateTime.to_iso8601()
+    configure(deps, [area("projects", "role:site-manager", rule.(%{"until" => past}))])
+    refute governs?(deps)
   end
 
   test "NI20 an e-mail of somebody who is already a member is refused when it is written" do

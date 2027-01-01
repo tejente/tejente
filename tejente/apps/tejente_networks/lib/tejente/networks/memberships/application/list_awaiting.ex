@@ -3,13 +3,15 @@ defmodule Tejente.Networks.Memberships.Application.ListAwaiting do
   NI18 (ADR-158, ADR-159): those of an imported network who wait to be invited, for its administrators only:
   their name, e-mail, whether they would administer the network, the roles an invitation would give them, those
   that ended (not given back) and those the network no longer gives (dropped), and how their invitation stands
-  (`:none`, `:pending`, `:expired`). `owns` are the roles of that invitation that reach every area or are owner
-  of some: a name from a package says nothing of what its role grants.
+  (`:none`, `:pending`, `:expired`). `governs` says that they would own or decide in some area, through a role of
+  that invitation (`Matrix`: the configuration of the areas, the cells and the template) or a delegation that
+  names them: a name from a package says nothing of what it gives.
 
   `input`: `actor`, `network`.
   """
   alias Tejente.Networks.Memberships.Application.{Awaiting, Invitations}
   alias Tejente.Networks.Memberships.Domain.Membership
+  alias Tejente.Networks.Roles.Domain.Matrix
 
   @spec run(map(), map()) :: {:ok, [map()]} | {:error, term()}
   def run(input, deps \\ deps()) do
@@ -18,12 +20,18 @@ defmodule Tejente.Networks.Memberships.Application.ListAwaiting do
       now = Invitations.now(deps)
       given = MapSet.new(for r <- deps.roles.list(network), r.state != :archived, do: r.id)
 
-      owner = owner_roles(deps, network)
+      areas = areas(deps, network)
+      governing = governing_roles(deps, network, areas)
 
       {:ok,
        for member <- deps.memberships.awaiting(network) do
          found = entry(deps, network, member, given, now)
-         Map.put(found, :owns, Enum.filter(found.roles, &MapSet.member?(owner, &1)))
+
+         governs =
+           Enum.any?(found.roles, &MapSet.member?(governing, &1)) or
+             delegated?(areas, member.actor_id, now)
+
+         Map.put(found, :governs, governs)
        end}
     end
   end
@@ -35,15 +43,44 @@ defmodule Tejente.Networks.Memberships.Application.ListAwaiting do
     %{roles: roles, gone: gone, ended: member.roles -- active}
   end
 
-  # `role:admin` is the template that owns everything, also in a network whose catalog lost the template
-  defp owner_roles(deps, network) do
-    by_template =
-      for role <- deps.roles.list(network),
-          role.area_scope == :all or role.area_level == "owner",
-          do: role.id
+  defp areas(deps, network) do
+    case deps.settings.search(network) do
+      nil -> []
+      settings -> settings.areas
+    end
+  end
 
-    by_cell = for {{role, _area}, "owner"} <- deps.roles.cells(network), do: role
-    MapSet.new(["role:admin"] ++ by_template ++ by_cell)
+  # `role:admin` and a template that reaches every area govern also a network with no area yet
+  defp governing_roles(deps, network, areas) do
+    cells = deps.roles.cells(network)
+    visibility = deps.roles.visibility(network)
+
+    for role <- deps.roles.list(network),
+        role.id == "role:admin" or role.area_scope == :all or
+          decides?(Matrix.of_role(areas, role, cells, visibility)),
+        into: MapSet.new(),
+        do: role.id
+  end
+
+  defp decides?(row), do: Enum.any?(row, &Matrix.includes?(&1.level, "decide"))
+
+  # a delegation names the actor, and lets them decide while it lasts
+  defp delegated?(areas, actor_id, now) do
+    Enum.any?(areas, fn area ->
+      Enum.any?(
+        get_in(area, ["policy", "delegations"]) || [],
+        &(&1["to"] == actor_id and current?(&1["until"], now))
+      )
+    end)
+  end
+
+  defp current?(nil, _now), do: true
+
+  defp current?(until, now) do
+    case DateTime.from_iso8601(until) do
+      {:ok, until, _} -> DateTime.compare(until, now) == :gt
+      _ -> false
+    end
   end
 
   defp entry(deps, network, member, given, now) do

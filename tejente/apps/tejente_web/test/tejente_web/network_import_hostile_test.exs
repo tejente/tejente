@@ -237,6 +237,26 @@ defmodule TejenteWeb.NetworkImportHostileTest do
     assert refused(instance, package, copy, change) =~ "which the package has not"
   end
 
+  test "NI17 a content the package has not is refused without naming it",
+       %{instance: instance, package: package, copy: copy} do
+    other = "vault_" <> String.duplicate("a", 64)
+
+    change = fn
+      "knowledge.documents", lines ->
+        for line <- lines do
+          json = Regex.replace(~r/vault_[0-9a-f]{64}/, JSON.encode!(line), other)
+          JSON.decode!(json)
+        end
+
+      _, lines ->
+        lines
+    end
+
+    detail = refused(instance, package, copy, change)
+    assert detail =~ "the package has not"
+    refute detail =~ "vault_"
+  end
+
   test "NI4 a stored value that names an atom or a struct Tejente does not write is refused",
        %{instance: instance, package: package, copy: copy} do
     atom = "zz_never_seen_#{System.unique_integer([:positive])}"

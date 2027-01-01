@@ -243,4 +243,62 @@ defmodule TejenteWeb.AwaitingMembersLiveTest do
     {:ok, view, _} = live(conn, @path)
     assert has_element?(view, "table.cj-stacked td[data-label='Status']")
   end
+
+  test "NI18 with many who would govern, a few are named, the rest counted and each marked", %{
+    conn: conn
+  } do
+    for n <- 1..7, do: waits("gob#{n}", "Gob #{n}", "gob#{n}@example.com", admin: true)
+    {:ok, view, _} = live(conn, @path)
+
+    assert has_element?(view, "#awaiting-admins", "and 3 more")
+    assert has_element?(view, "#invite-awaiting-all[data-confirm*='and 3 more']")
+    refute has_element?(view, "#awaiting-admins", "gob7@example.com")
+
+    for actor_id <- ["luz" | for(n <- 1..7, do: "gob#{n}")] do
+      assert has_element?(view, row(actor_id) <> " td[data-label=Administration]", "administers")
+    end
+
+    refute has_element?(view, row("pepe") <> " td[data-label=Administration]", "administers")
+  end
+
+  test "NI18 who owns areas without the flag is marked in its row", %{conn: conn} do
+    McpHelpers.seed_roles(@network, ["role:admin"])
+    waits("sol", "Sol Paz", "sol@example.com", roles: ["role:admin"])
+    {:ok, view, _} = live(conn, @path)
+    cell = " td[data-label=Administration]"
+    assert has_element?(view, row("sol") <> cell, "governs areas")
+    refute has_element?(view, row("pepe") <> cell, "governs areas")
+  end
+
+  test "NI19 a refusal takes the focus to its row, and discarding to the next one", %{conn: conn} do
+    # the role is written straight: granting it would keep the lock of the account in the test's transaction
+    root = create_user()
+
+    AccountsRepo.query!("UPDATE accounts.users SET roles = $1 WHERE email = $2", [
+      ["instance_admin"],
+      root.email
+    ])
+
+    waits("root", "Root", root.email)
+    {:ok, view, _} = live(conn, @path)
+
+    view |> element("#invite-root") |> render_click()
+    assert_push_event(view, "focus", %{id: "awaiting-note-root"})
+    assert has_element?(view, "#awaiting-note-root[tabindex='-1']", "cannot be invited")
+
+    order =
+      render(view) |> then(&Regex.scan(~r/data-awaiting="([^"]+)"/, &1)) |> Enum.map(&List.last/1)
+
+    [first, second, third] = order
+    view |> element("#discard-#{second}") |> render_click()
+    assert_push_event(view, "focus", %{id: id})
+    assert id == "email-#{third}"
+
+    view |> element("#discard-#{third}") |> render_click()
+    assert_push_event(view, "focus", %{id: id})
+    assert id == "email-#{first}"
+
+    view |> element("#discard-#{first}") |> render_click()
+    assert_push_event(view, "focus", %{id: "awaiting-messages"})
+  end
 end
