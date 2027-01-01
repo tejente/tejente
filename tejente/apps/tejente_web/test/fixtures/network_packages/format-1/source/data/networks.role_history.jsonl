@@ -1,0 +1,4 @@
+{"action":"created","actor_id":"boss","at":"2027-01-01T20:02:29.950097+00:00","changes":{"levels":[{"area":"finanzas","level":"read"}],"name":"Auditor","template":null},"network_id":"example-studio","reason":null,"request_id":"boss:rich-15a720bb","role_id":"role:auditor"}
+{"action":"created","actor_id":"boss","at":"2027-01-01T20:02:29.968008+00:00","changes":{"name":"Visitor","template":null},"network_id":"example-studio","reason":null,"request_id":"boss:<visitor> \"first\" rich-02dfe104","role_id":"role:visitor"}
+{"action":"deleted","actor_id":"auditor","at":"2027-01-01T20:02:29.972073+00:00","changes":{},"network_id":"example-studio","reason":null,"request_id":null,"role_id":"role:visitor"}
+{"action":"area_visibility","actor_id":"auditor","at":"2027-01-01T20:02:29.973406+00:00","changes":{"visibility":[{"area":"finanzas","visibility":"discoverable"}]},"network_id":"example-studio","reason":null,"request_id":null,"role_id":"role:boss"}

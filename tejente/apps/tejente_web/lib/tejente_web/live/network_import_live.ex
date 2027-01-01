@@ -148,6 +148,18 @@ defmodule TejenteWeb.NetworkImportLive do
         "The file is not a package that can be imported: it may be damaged, changed or of a newer version. Export it again."
       )
 
+  defp failure_text("newer_format"),
+    do:
+      gettext(
+        "The file is of a newer version of Tejente than this one. Update this server and send it again."
+      )
+
+  defp failure_text("older_format"),
+    do:
+      gettext(
+        "The file is of a format this Tejente no longer takes. Import it into an earlier version of Tejente, export the network there and bring that file."
+      )
+
   defp failure_text("damaged_file"),
     do:
       gettext(

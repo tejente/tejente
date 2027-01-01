@@ -24,7 +24,7 @@ defmodule TejenteWeb.NetworkImports do
   alias Tejente.Networks.Networks.Domain.{NetworkId, NetworkImport}
   alias Tejente.Shared.Actor
   alias Tejente.Shared.NetworkPackage
-  alias Tejente.Shared.NetworkPackage.Reader
+  alias Tejente.Shared.NetworkPackage.{Formats, Reader}
   alias TejenteWeb.{Composition, InvitationLink, PlatformAccounts}
 
   require Logger
@@ -492,17 +492,44 @@ defmodule TejenteWeb.NetworkImports do
   defp unwritable(reason, path),
     do: raise(File.Error, reason: reason, action: "write the package", path: path)
 
+  # Of an earlier format it is brought to the present one first (NP16); what comes out is checked as any other.
   defp read_package(job, path) do
     names = Stores.postgres().package_rows.collections() ++ ReadPackageRows.collections()
+    converters = converters()
 
-    with {:ok, package} <- Reader.open(path, collections: names),
-         :ok <- verify(package) do
+    with {:ok, package} <-
+           Reader.open(path,
+             collections: Formats.collections(names, converters),
+             formats: Formats.oldest(converters)..NetworkPackage.format_version()
+           ),
+         :ok <- verify(package),
+         {:ok, package} <- upgrade(package, Path.dirname(path), names, converters) do
       {:ok, job, package}
     else
+      {:error, {format, _}} when format in [:newer_format, :older_format] ->
+        {:failed, job, Atom.to_string(format), nil}
+
       {:error, refusal} ->
         {:failed, job, "invalid_package", NetworkPackage.describe_refusal(refusal)}
     end
   end
+
+  defp upgrade(package, dir, names, converters) do
+    case Formats.upgrade(package, dir, names, converters) do
+      {:ok, ^package} -> {:ok, package}
+      {:ok, written} -> with :ok <- verify(written), do: {:ok, written}
+      error -> error
+    end
+  end
+
+  # the tests give invented ones, of formats that never were
+  defp converters,
+    do:
+      Keyword.get_lazy(
+        Application.get_env(:tejente_web, __MODULE__, []),
+        :converters,
+        &Formats.converters/0
+      )
 
   defp verify(package) do
     with {:error, _} = error <- Reader.verify(package) do

@@ -19,6 +19,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
     :network,
     :tejente_version,
     :created_at,
+    :format_version,
     :limits,
     :write,
     missing: [],
@@ -39,7 +40,8 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   @attributes 0o100644 * 0x10000
 
   @doc """
-  Options: `network` (`%{id:, name:}`), `tejente_version`, `created_at`, `limits` and `write` (a
+  Options: `network` (`%{id:, name:}`), `tejente_version`, `created_at`, `format_version` (the present one; only
+  what brings a package of an earlier format forward gives another), `limits` and `write` (a
   `fn io, data -> :ok | {:error, reason}`, what the file is written with: tests make the disk fill up). A file
   at `path` is replaced; the new one is readable by its user only, as it holds content and e-mails. A disk that
   cannot take a write is `{:error, {:unwritable, reason}}` (NP15): `abort/1` then removes what there is.
@@ -60,6 +62,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
          network: network,
          tejente_version: tejente_version,
          created_at: Keyword.fetch!(options, :created_at),
+         format_version: Keyword.get(options, :format_version, NetworkPackage.format_version()),
          limits: NetworkPackage.limits(Keyword.get(options, :limits, [])),
          write: Keyword.get(options, :write, &:file.write/2)
        }}
@@ -128,7 +131,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
   @spec close(t()) :: {:ok, Manifest.t()} | {:error, NetworkPackage.refusal()}
   def close(%__MODULE__{} = writer) do
     manifest = %Manifest{
-      format_version: NetworkPackage.format_version(),
+      format_version: writer.format_version,
       tejente_version: writer.tejente_version,
       network: writer.network,
       created_at: writer.created_at,

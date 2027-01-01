@@ -56,13 +56,19 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
   end
 
   @doc """
-  The manifest in `text`, checked; `collections` are the ones the reader knows. A newer format is said before
-  anything else of the manifest is looked at: what it says may mean something else.
+  The manifest in `text`, checked; `collections` are the ones the reader knows. A format that is not taken,
+  newer or older, is said before anything else of the manifest is looked at: what it says may mean something
+  else. Options: `limits` and `formats`, the range taken (the present one only).
   """
-  @spec parse(binary(), [String.t()], map()) :: {:ok, t()} | {:error, NetworkPackage.refusal()}
-  def parse(text, collections, limits \\ NetworkPackage.limits()) do
+  @spec parse(binary(), [String.t()], keyword()) ::
+          {:ok, t()} | {:error, NetworkPackage.refusal()}
+  def parse(text, collections, options \\ []) do
+    limits = Keyword.get_lazy(options, :limits, &NetworkPackage.limits/0)
+    format = NetworkPackage.format_version()
+    formats = Keyword.get(options, :formats, format..format)
+
     with {:ok, %{} = json} <- Json.decode(text, limits.max_manifest_values, limits),
-         :ok <- version(json["formatVersion"]),
+         :ok <- version(json["formatVersion"], formats),
          {:ok, tejente} <- text(json["tejenteVersion"], "tejenteVersion"),
          {:ok, network} <- network(json["network"]),
          {:ok, created_at} <- date(json["createdAt"]),
@@ -83,7 +89,7 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
        }}
     else
       {:error, {reason, _} = refusal}
-      when reason in [:newer_format, :bad_manifest, :unknown_collection] ->
+      when reason in [:newer_format, :older_format, :bad_manifest, :unknown_collection] ->
         {:error, refusal}
 
       {:error, :too_complex} ->
@@ -97,13 +103,17 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
 
   defp bad(what), do: {:error, {:bad_manifest, what}}
 
-  defp version(version) when is_integer(version) and version > 0 do
-    if version > NetworkPackage.format_version(),
-      do: {:error, {:newer_format, version}},
-      else: :ok
+  # no format is 0 or less, but where a range says so
+  defp version(version, oldest..newest//_) when is_integer(version) do
+    cond do
+      version > newest -> {:error, {:newer_format, version}}
+      version >= oldest -> :ok
+      version > 0 -> {:error, {:older_format, version}}
+      true -> bad("formatVersion")
+    end
   end
 
-  defp version(_), do: bad("formatVersion")
+  defp version(_, _), do: bad("formatVersion")
 
   defp text(value, _field) when is_binary(value) and value != "", do: {:ok, value}
   defp text(_, field), do: bad(field)

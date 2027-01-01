@@ -15117,3 +15117,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Write the password of the file."
 msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is of a format this Tejente no longer takes. Import it into an earlier version of Tejente, export the network there and bring that file."
+msgstr ""
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is of a newer version of Tejente than this one. Update this server and send it again."
+msgstr ""

@@ -15117,3 +15117,13 @@ msgstr "Demasiadas contraseñas equivocadas: el archivo se ha borrado. Envíalo 
 #, elixir-autogen, elixir-format
 msgid "Write the password of the file."
 msgstr "Escribe la contraseña del archivo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is of a format this Tejente no longer takes. Import it into an earlier version of Tejente, export the network there and bring that file."
+msgstr "El archivo tiene un formato que este Tejente ya no admite. Impórtalo en una versión anterior de Tejente, exporta allí la red y trae ese archivo."
+
+#: lib/tejente_web/live/network_import_live.ex
+#, elixir-autogen, elixir-format
+msgid "The file is of a newer version of Tejente than this one. Update this server and send it again."
+msgstr "El archivo es de una versión de Tejente más nueva que esta. Actualiza este servidor y envíalo de nuevo."

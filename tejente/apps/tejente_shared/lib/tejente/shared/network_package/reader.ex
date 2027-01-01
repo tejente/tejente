@@ -19,15 +19,20 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
 
   @chunk 65_536
 
-  @doc "Options: `collections`, the names the caller knows (required), and `limits`."
+  @doc """
+  Options: `collections`, the names the caller knows (required), `limits`, and `formats`, the range of formats
+  taken (the present one only).
+  """
   @spec open(Path.t(), keyword()) :: {:ok, t()} | {:error, refusal()}
   def open(path, options) do
     collections = Keyword.fetch!(options, :collections)
     limits = NetworkPackage.limits(Keyword.get(options, :limits, []))
+    format = NetworkPackage.format_version()
+    known = {collections, Keyword.get(options, :formats, format..format)}
 
     with {:ok, %{type: :regular, size: size}} <- File.stat(path),
          {:ok, io} <- :file.open(path, [:raw, :binary, :read]) do
-      load_or_close(io, size, collections, limits)
+      load_or_close(io, size, known, limits)
     else
       {:ok, _} -> {:error, {:unreadable, :not_a_file}}
       {:error, reason} -> {:error, {:unreadable, reason}}
@@ -35,8 +40,8 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
   end
 
   # The file stays open only in a package that is handed over, whatever went wrong.
-  defp load_or_close(io, size, collections, limits) do
-    load(io, size, collections, limits)
+  defp load_or_close(io, size, known, limits) do
+    load(io, size, known, limits)
   catch
     kind, reason ->
       :file.close(io)
@@ -141,11 +146,15 @@ defmodule Tejente.Shared.NetworkPackage.Reader do
     end
   end
 
-  defp load(io, size, collections, limits) do
+  defp load(io, size, {collections, formats}, limits) do
     with {:ok, entries} <- Zip.entries(io, size, limits),
          package = %__MODULE__{io: io, entries: entries, limits: limits},
          {:ok, text} <- manifest_text(package),
-         {:ok, manifest} <- Manifest.parse(text, collections, for_entries(limits, entries)),
+         {:ok, manifest} <-
+           Manifest.parse(text, collections,
+             limits: for_entries(limits, entries),
+             formats: formats
+           ),
          :ok <- same_entries(entries, manifest) do
       {:ok, %{package | manifest: manifest}}
     end

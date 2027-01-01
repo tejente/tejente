@@ -1,0 +1,2 @@
+{"action":"granted","actor_id":"asker","at":"2027-01-01T20:02:29.957979+00:00","by":"boss","network_id":"example-studio","reason":"The audit.","request_id":"boss:rich-1ad8d27c","role_id":"role:auditor","until":"2027-06-30T00:00:00+00:00"}
+{"action":"revoked","actor_id":"asker","at":"2027-01-01T20:02:29.962777+00:00","by":"boss","network_id":"example-studio","reason":"Over.","request_id":"boss:rich-50c43a34","role_id":"role:auditor","until":"2027-06-30T00:00:00+00:00"}

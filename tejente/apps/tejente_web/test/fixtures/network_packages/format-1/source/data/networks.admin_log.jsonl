@@ -1,0 +1,8 @@
+{"at":"2027-01-01T20:02:28.859319+00:00","by":"system","detail":{"admin":true,"kind":"person","roles":["role:boss","role:director"]},"event":"member.added","network_id":"example-studio","on":"boss","reason":null,"source_id":null}
+{"at":"2027-01-01T20:02:28.868382+00:00","by":"system","detail":{"admin":false,"kind":"agent","roles":[]},"event":"member.added","network_id":"example-studio","on":"asker","reason":null,"source_id":null}
+{"at":"2027-01-01T20:02:29.717812+00:00","by":"system","detail":{"admin":true,"kind":"person","roles":["role:boss"]},"event":"member.added","network_id":"example-studio","on":"auditor","reason":null,"source_id":null}
+{"at":"2027-01-01T20:02:29.913553+00:00","by":"system","detail":{"admin":false,"kind":"person","roles":["role:boss"]},"event":"member.added","network_id":"example-studio","on":"leaver","reason":null,"source_id":null}
+{"at":"2027-01-01T20:02:29.944116+00:00","by":"auditor","detail":{},"event":"member.removed","network_id":"example-studio","on":"leaver","reason":null,"source_id":null}
+{"at":"2027-01-01T20:02:29.957979+00:00","by":"boss","detail":{"roles":["role:auditor"],"until":"2027-06-30T00:00:00Z"},"event":"role.assigned","network_id":"example-studio","on":"asker","reason":"The audit.","source_id":null}
+{"at":"2027-01-01T20:02:29.962777+00:00","by":"boss","detail":{"roles":["role:auditor"]},"event":"role.unassigned","network_id":"example-studio","on":"asker","reason":"Over.","source_id":null}
+{"at":"2027-01-01T20:02:30.024476+00:00","by":"system","detail":{"admin":true,"kind":"person","roles":[]},"event":"member.added","network_id":"example-studio","on":"odonnell","reason":null,"source_id":null}
