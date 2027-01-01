@@ -14699,7 +14699,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "%{count} invitation made."
 msgid_plural "%{count} invitations made."
-msgstr ""
+msgstr[0] ""
+msgstr[1] ""
 
 #: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #, elixir-autogen, elixir-format
