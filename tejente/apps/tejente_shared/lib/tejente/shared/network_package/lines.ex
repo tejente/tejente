@@ -6,6 +6,11 @@ defmodule Tejente.Shared.NetworkPackage.Lines do
   """
   alias Tejente.Shared.NetworkPackage.Table
 
+  # what somebody outside Tejente chose, any text: the request of an agent, the event of another system, the id
+  # an entity has in its own, and the id an external system gave a note
+  @free_columns ~w(external_id request_id source_id)
+  @free_ids %{"knowledge.work_notes" => "id"}
+
   # an identifier is written in pages and addresses
   @unsafe ~r/[<>"'`\x00-\x1F\x7F]/
   @max_id 300
@@ -30,7 +35,7 @@ defmodule Tejente.Shared.NetworkPackage.Lines do
       own in allowed and line[own] != network ->
         {:error, "a row of #{table.name} names another network"}
 
-      field = Enum.find(Map.keys(line), &(identifier?(&1) and not safe?(line[&1]))) ->
+      field = Enum.find(Map.keys(line), &(not value?(table.name, &1, line[&1]))) ->
         {:error, "the identifier in #{inspect(field)} of #{table.name} is not one"}
 
       true ->
@@ -51,8 +56,13 @@ defmodule Tejente.Shared.NetworkPackage.Lines do
 
   def safe?(_), do: false
 
-  # the external id of an entity is free text somebody wrote
-  defp identifier?("external_id"), do: false
+  defp value?(table, field, value) do
+    cond do
+      field in @free_columns or @free_ids[table] == field -> is_nil(value) or is_binary(value)
+      identifier?(field) -> safe?(value)
+      true -> true
+    end
+  end
 
   defp identifier?(field),
     do: field == "id" or String.ends_with?(field, "_id") or field in ~w(actor_id recipient area)

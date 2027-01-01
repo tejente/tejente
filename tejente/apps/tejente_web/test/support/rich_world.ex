@@ -61,7 +61,7 @@ defmodule TejenteWeb.Test.RichWorld do
     asker(w, "report_gap", args)["gapId"]
   end
 
-  defp claim(w, text, more \\ %{}), do: NoLeakWorld.publish(w, "publica", text, more)
+  defp claim(w, text, more), do: NoLeakWorld.publish(w, "publica", text, more)
 
   # the proposal of the gap stays in it, closed
   defp gap_closed_by_claim(w) do
@@ -284,7 +284,9 @@ defmodule TejenteWeb.Test.RichWorld do
       "reason" => "Over."
     })
 
-    boss(w, "role", %{"action" => "create", "requestId" => req(), "name" => "Visitor"})
+    # what a caller names a request is its own text
+    chosen = ~s(<visitor> "first" ) <> req()
+    boss(w, "role", %{"action" => "create", "requestId" => chosen, "name" => "Visitor"})
 
     DeleteRole.run(%{
       actor: TejenteWeb.RolesAdmin.acting(w.admin.actor),
