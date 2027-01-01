@@ -131,7 +131,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
   def now(deps), do: deps.clock.utc_now()
 
   @doc "Whether `actor_id` can still be given in `network`: not taken, not reserved, not promised."
-  def actor_free?(deps, network, actor_id, except_invitation \\ nil) do
+  def actor_free?(deps, network, actor_id, except_invitation \\ nil, except_waiting \\ nil) do
     now = now(deps)
 
     cond do
@@ -145,7 +145,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
         {:error, :actor_reserved}
 
       # a member of an imported network who waits: their actor is not given to another
-      waiting_called?(deps, network, actor_id) ->
+      waiting_called?(deps, network, actor_id, except_waiting) ->
         {:error, :actor_taken}
 
       promised?(deps, network, actor_id, except_invitation, now) ->

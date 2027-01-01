@@ -144,6 +144,7 @@ msgstr ""
 
 #: lib/tejente_web/live/account_new_live.ex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/area_live.ex
@@ -350,6 +351,7 @@ msgid "Join the network"
 msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/member_live.ex
@@ -497,6 +499,7 @@ msgid_plural "Roles: %{roles}."
 msgstr[0] ""
 msgstr[1] ""
 
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_hub_live.ex
 #: lib/tejente_web/live/member_live.ex
@@ -1742,6 +1745,7 @@ msgstr ""
 
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Actions"
@@ -2514,6 +2518,7 @@ msgstr ""
 msgid "Detail"
 msgstr ""
 
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/outbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "Discard"
@@ -3883,6 +3888,7 @@ msgid "Rules"
 msgstr ""
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/external_systems_live.ex
@@ -5757,6 +5763,7 @@ msgid "Administering does not give access to claims: each member reads according
 msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_hub_live.ex
 #: lib/tejente_web/live/menu_live.ex
@@ -6503,6 +6510,7 @@ msgid "Spent this month:"
 msgstr ""
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_networks_live.ex
@@ -6845,6 +6853,7 @@ msgstr ""
 msgid "accepted"
 msgstr ""
 
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
 msgid "administers"
@@ -10011,6 +10020,7 @@ msgid "They receive an invitation and create their account."
 msgstr ""
 
 #: lib/tejente_web/controllers/setup_html.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
@@ -10039,6 +10049,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/network_import_controller.ex
 #: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
 msgid "Write a valid e-mail."
@@ -10099,11 +10110,13 @@ msgstr ""
 msgid "At most %{count} e-mails at a time. Nobody has been invited."
 msgstr ""
 
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy link"
 msgstr ""
 
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy link for %{email}"
@@ -10135,6 +10148,7 @@ msgstr ""
 msgid "Invitations sent"
 msgstr ""
 
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
@@ -10151,6 +10165,7 @@ msgstr ""
 msgid "Invite your team"
 msgstr ""
 
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
 #: lib/tejente_web/live/network_import_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
@@ -14678,4 +14693,164 @@ msgstr ""
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "Mail is not configured here: once it is imported, press «Invite the administrator again» to get the link of the invitation."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} invitation made."
+msgid_plural "%{count} invitations made."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "%{names} will administer the network if they accept. Invite them only if you want that."
+msgid_plural "%{names} will administer the network if they accept. Invite them only if you want that."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} will administer the network. Invite them?"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "An invitation sent to the old address stops working."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Another person who waits has that e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Change e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Change the e-mail of %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Discard %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Discard %{name}? They will not be able to join with that name."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Discarded: they will not join."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail changed."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Ended, not given back: %{roles}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Invitation link for %{email} (shown once)"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Invite %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Invite all"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Invite all? %{names} will administer the network."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "New e-mail of %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "No longer in the network: %{roles}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Not given, as the network no longer has them: %{roles}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "The account of that e-mail is already a member. Discard this one if it is the same person."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "The limit of %{limit} invitations a day was reached: %{count} person still waits. Go on tomorrow."
+msgid_plural "The limit of %{limit} invitations a day was reached: %{count} people still wait. Go on tomorrow."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Their name in the network is taken by somebody else. Discard them and invite them as a new person."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "There is no e-mail: write one first."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "They came with the imported network. They have no access until you invite them and they accept."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "They were already invited."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "This address cannot be invited."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting to join"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "invitation expired"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "invited"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "no e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/awaiting_members.ex
+#, elixir-autogen, elixir-format
+msgid "not invited"
 msgstr ""

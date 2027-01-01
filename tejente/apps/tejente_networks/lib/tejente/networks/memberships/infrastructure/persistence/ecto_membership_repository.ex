@@ -148,6 +148,19 @@ defmodule Tejente.Networks.Memberships.Infrastructure.Persistence.EctoMembership
   end
 
   @impl true
+  def update_awaiting_email(network_id, actor_id, email) do
+    Repo.update_all(
+      from(a in "awaiting_members",
+        prefix: "networks",
+        where: a.network_id == ^network_id and a.actor_id == ^actor_id
+      ),
+      set: [email: email]
+    )
+
+    :ok
+  end
+
+  @impl true
   def remove_awaiting(network_id, actor_id) do
     Repo.delete_all(
       from(a in "awaiting_members",

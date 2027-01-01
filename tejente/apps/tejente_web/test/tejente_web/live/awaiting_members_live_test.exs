@@ -1,0 +1,179 @@
+defmodule TejenteWeb.AwaitingMembersLiveTest do
+  # NI18-NI21 (SPRINT-182): those of an imported network who wait, on the members screen of its administrators.
+  use TejenteWeb.Test.ConnCase, async: false
+
+  alias Tejente.Accounts.Shared.Infrastructure.Repo, as: AccountsRepo
+  alias Tejente.Networks.Memberships.Application.ListInvitations
+  alias Tejente.Networks.Shared.Infrastructure.Repo
+  alias TejenteWeb.Mail
+  alias TejenteWeb.Test.McpHelpers
+
+  @network "awaiting-screen"
+  @path "/n/#{@network}/admin?tab=members"
+
+  setup %{conn: conn} do
+    previous = Application.get_env(:tejente_web, Mail)
+    Application.delete_env(:tejente_web, Mail)
+    on_exit(fn -> if previous, do: Application.put_env(:tejente_web, Mail, previous) end)
+
+    McpHelpers.create_network(@network, [])
+    McpHelpers.seed_roles(@network, ["role:site-manager"])
+    {conn, admin} = log_in(conn)
+    McpHelpers.add_member(@network, admin, "ana", [], true)
+
+    waits("pepe", "José Pérez", "jose@example.com", roles: ["role:site-manager", "role:gone"])
+    waits("luz", "Luz Rey", "luz@example.com", admin: true)
+
+    %{conn: put_req_header(conn, "accept-language", "en"), admin: admin}
+  end
+
+  defp waits(actor_id, name, email, options \\ []) do
+    Repo.insert_all(
+      "awaiting_members",
+      [
+        %{
+          network_id: @network,
+          actor_id: actor_id,
+          name: name,
+          kind: "person",
+          roles: options[:roles] || [],
+          role_until: %{},
+          role_reason: %{},
+          admin: options[:admin] || false,
+          email: email
+        }
+      ],
+      prefix: "networks"
+    )
+  end
+
+  defp invitations(admin) do
+    {:ok, all} = ListInvitations.run(%{actor: admin.actor, network: @network})
+    Enum.frequencies_by(all, &{&1.actor_id, &1.state})
+  end
+
+  # the mails are sent by a task of their own
+  defp eventually(view, text, tries \\ 100) do
+    html = render(view)
+
+    cond do
+      html =~ text ->
+        html
+
+      tries == 0 ->
+        flunk("never shown: #{text}")
+
+      true ->
+        Process.sleep(20)
+        eventually(view, text, tries - 1)
+    end
+  end
+
+  defp row(actor_id), do: "#awaiting [data-awaiting=#{actor_id}]"
+
+  test "NI18 who waits is listed with e-mail and roles, and who would administer is said", %{
+    conn: conn
+  } do
+    {:ok, view, html} = live(conn, @path)
+    assert has_element?(view, row("pepe"), "José Pérez")
+    assert has_element?(view, row("pepe"), "jose@example.com")
+    assert has_element?(view, row("pepe"), "No longer in the network: Gone")
+    assert has_element?(view, row("luz"), "administers")
+    assert html =~ "Luz Rey will administer the network"
+    assert has_element?(view, "#invite-awaiting-all[data-confirm*='Luz Rey']")
+    assert has_element?(view, "button#invite-pepe")
+    refute has_element?(view, "#invite-pepe[data-confirm]")
+    assert has_element?(view, "#invite-luz[data-confirm]")
+  end
+
+  test "NI19 inviting one shows the link once when there is no mail", %{conn: conn, admin: admin} do
+    {:ok, view, _} = live(conn, @path)
+    html = view |> element("#invite-pepe") |> render_click()
+    assert html =~ "Invitation link"
+    assert html =~ "/invitations/"
+    assert html =~ "the network no longer has them: Gone"
+    refute has_element?(view, "#invite-pepe")
+    assert has_element?(view, row("pepe"), "invited")
+    assert invitations(admin) == %{{"pepe", :pending} => 1}
+
+    {:ok, _, again} = live(conn, @path)
+    refute again =~ "/invitations/"
+  end
+
+  test "NI19 inviting all, twice and from two windows, makes one invitation for each", %{
+    conn: conn,
+    admin: admin
+  } do
+    {:ok, view, _} = live(conn, @path)
+    {:ok, other, _} = live(conn, @path)
+
+    view |> element("#invite-awaiting-all") |> render_click()
+    html = eventually(view, "Invitation link for luz@example.com")
+    assert html =~ "Invitation link for jose@example.com"
+    assert html =~ "2 invitations made."
+
+    # the other window has not been told yet
+    render_click(with_target(other, "#awaiting"), "invite_all", %{})
+    render_click(with_target(view, "#awaiting"), "invite_all", %{})
+
+    assert invitations(admin) == %{{"pepe", :pending} => 1, {"luz", :pending} => 1}
+    refute has_element?(view, "#invite-awaiting-all")
+  end
+
+  test "NI19 an address that cannot be invited is said without saying why, and the rest goes on",
+       %{
+         conn: conn,
+         admin: admin
+       } do
+    # the role is written straight: granting it would keep the lock of the account in the test's transaction
+    root = create_user()
+
+    AccountsRepo.query!("UPDATE accounts.users SET roles = $1 WHERE email = $2", [
+      ["instance_admin"],
+      root.email
+    ])
+
+    waits("root", "Root", root.email)
+    {:ok, view, _} = live(conn, @path)
+
+    view |> element("#invite-awaiting-all") |> render_click()
+    assert has_element?(view, row("root"), "This address cannot be invited.")
+    assert invitations(admin) == %{{"pepe", :pending} => 1, {"luz", :pending} => 1}
+  end
+
+  test "NI20 an e-mail is corrected, with its error on the field", %{conn: conn} do
+    {:ok, view, _} = live(conn, @path)
+    view |> element("#email-pepe") |> render_click()
+    assert has_element?(view, "label[for=awaiting_email]")
+
+    html = view |> form("#awaiting-email", %{"email" => "luz@example.com"}) |> render_submit()
+    assert html =~ "Another person who waits has that e-mail."
+    assert has_element?(view, "#awaiting_email[aria-invalid=true]")
+
+    view |> form("#awaiting-email", %{"email" => "jp@example.com"}) |> render_submit()
+    assert has_element?(view, row("pepe"), "jp@example.com")
+    refute has_element?(view, "#awaiting-email")
+  end
+
+  test "NI20 who is discarded leaves the list", %{conn: conn} do
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#discard-pepe[data-confirm]")
+    view |> element("#discard-pepe") |> render_click()
+    refute has_element?(view, row("pepe"))
+    assert has_element?(view, row("luz"))
+  end
+
+  test "NI18 an administrator demoted with the page open does nothing more", %{
+    conn: conn,
+    admin: admin
+  } do
+    {:ok, view, _} = live(conn, @path)
+
+    Repo.query!("UPDATE networks.memberships SET admin = false WHERE network_id = $1", [@network])
+
+    result = view |> element("#invite-pepe") |> render_click()
+    assert {:error, {:live_redirect, %{to: "/n/" <> @network}}} = result
+    Repo.query!("UPDATE networks.memberships SET admin = true WHERE network_id = $1", [@network])
+    assert invitations(admin) == %{}
+  end
+end

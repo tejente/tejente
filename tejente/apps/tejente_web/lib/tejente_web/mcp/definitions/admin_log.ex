@@ -9,7 +9,7 @@ defmodule TejenteWeb.Mcp.Definitions.AdminLog do
         actorId: Map.put(id(), :description, "Only what this member did or had done to them."),
         event:
           enum(~w(invitation.sent invitation.resent invitation.revoked member.added member.updated
-                  member.removed settings.changed password.reset role.assigned role.unassigned
+                  member.removed member.awaiting_changed member.awaiting_discarded settings.changed password.reset role.assigned role.unassigned
                   role.expired agent.revoked export.requested export.downloaded
                   export.removed)),
         from: %{type: "string", format: "date-time", description: "Entries at or after it."},
@@ -45,7 +45,7 @@ defmodule TejenteWeb.Mcp.Definitions.AdminLog do
       rules: [
         "It needs a key that may manage members (networks.member.manage) and an admin of the network.",
         "actorId finds what that member did and what was done to them.",
-        "Invitations, accounts, changes, removals, settings, password resets, role assignments, expiries, revoked agents and whole exports of the network (asked for, downloaded, removed) are recorded, from MCP and from the web.",
+        "Invitations, accounts, changes, removals (also of those who wait since an import), settings, password resets, role assignments, expiries, revoked agents and whole exports of the network (asked for, downloaded, removed) are recorded, from MCP and from the web.",
         "Refused calls and repeats that change nothing add no entry; reads are not recorded.",
         "Entries cannot be edited or deleted, and what happened before the log existed is not in it."
       ],

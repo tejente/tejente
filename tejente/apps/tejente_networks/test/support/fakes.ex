@@ -253,6 +253,18 @@ defmodule Tejente.Networks.Test.InMemoryMembershipRepository do
     :ok
   end
 
+  @impl true
+  def update_awaiting_email(network_id, actor_id, email) do
+    changed =
+      Enum.map(awaiting(network_id), fn
+        %{actor_id: ^actor_id} = member -> %{member | email: email}
+        member -> member
+      end)
+
+    Process.put({__MODULE__, :awaiting, network_id}, changed)
+    :ok
+  end
+
   def put_awaiting(network_id, members),
     do: Process.put({__MODULE__, :awaiting, network_id}, members)
 

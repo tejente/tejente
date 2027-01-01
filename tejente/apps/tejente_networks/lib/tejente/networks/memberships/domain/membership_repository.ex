@@ -34,6 +34,10 @@ defmodule Tejente.Networks.Memberships.Domain.MembershipRepository do
   @doc "Removes one from those who wait (they joined)."
   @callback remove_awaiting(network_id :: String.t(), actor_id :: String.t()) :: :ok
 
+  @doc "Corrects the e-mail of one who waits, before inviting them."
+  @callback update_awaiting_email(network_id :: String.t(), actor_id :: String.t(), String.t()) ::
+              :ok
+
   # -- assignment history (SPRINT-030, ADR-066) ---------------------------------
   @doc """
   Keeps one assignment change (granted, revoked or expired) with who, when, why and until when. A repeated
