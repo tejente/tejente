@@ -53,7 +53,7 @@ defmodule Tejente.Networks.PackageTablesTest do
 
   test "NP3 what of a network is of this instance does not travel" do
     assert Map.keys(table("networks").left_out) |> Enum.sort() ==
-             ~w(opened_by origin own_ai_key_required status)
+             ~w(importing_job opened_by origin own_ai_key_required status)
 
     assert Map.keys(table("settings").left_out) |> Enum.sort() ==
              ~w(encryption_key_ref llm quotas vault_prefix)
