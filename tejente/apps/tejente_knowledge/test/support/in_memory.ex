@@ -52,6 +52,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       dependencies: M.DependencyStore,
       skills: M.SkillStore,
       onboarding: M.OnboardingStore,
+      exports: M.ExportStore,
       pointers: M.PointerStore,
       workflows: M.WorkflowStore,
       cases: M.CaseStore,

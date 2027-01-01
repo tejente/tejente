@@ -28,6 +28,16 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
         :destinations,
         ~w(areas purge)a,
         "destination purging is domain logic shared by both adapter sets, not a data store (the same module in both)"
+      ),
+      entry(
+        :exports,
+        ~w(pending)a,
+        "what the background process finds across every network, which an in-memory world of one scope cannot answer; the web tests of the export run a whole round on Postgres"
+      ),
+      entry(
+        :package_rows,
+        ~w(collections reduce)a,
+        "the rows of the database's own tables as the lines of a package, from one snapshot: there is no in-memory form of it; the web tests of the export cover it on Postgres"
       )
     ]
   end
