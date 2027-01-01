@@ -7,10 +7,11 @@ defmodule Tejente.Networks.AdminLog.Domain.Entry do
 
   @events ~w(
     invitation.sent invitation.resent invitation.revoked
-    member.added member.updated member.removed
+    member.added member.updated member.removed member.awaiting_changed member.awaiting_discarded
     settings.changed password.reset
     role.assigned role.unassigned role.expired
     agent.revoked
+    export.requested export.downloaded export.removed
   )
 
   @max_reason 500

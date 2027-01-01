@@ -19,8 +19,8 @@ defmodule TejenteWeb.QueryCountsTest do
   @by_batches "bounded by the limit"
 
   @table [
-    {"search", {16, 16}, {42, 42}, {6, 36}, nil},
-    {"search answered by documents only", {23, 23}, {66, 66}, {2, 5}, nil},
+    {"search", {17, 17}, {43, 43}, {6, 36}, nil},
+    {"search answered by documents only", {24, 24}, {67, 67}, {2, 5}, nil},
     {"explore answerable", {8, 9}, {41, 46}, {2, 12}, @by_batches},
     {"explore popular", {3, 3}, {15, 15}, {6, 20}, nil},
     {"explore likely_gaps", {12, 12}, {63, 63}, {3, 13}, nil},
@@ -36,14 +36,14 @@ defmodule TejenteWeb.QueryCountsTest do
     {"workflow case-search", {5, 5}, {9, 9}, {2, 12}, nil},
     {"pointer search", {4, 4}, {8, 8}, {2, 12}, nil},
     {"entity search", {2, 2}, {6, 6}, {3, 13}, nil},
-    {"whoami", {23, 33}, {91, 141}, {17, 97}, @no_sprint},
-    {"configuration of one request", {7, 7}, {11, 11}, nil, nil},
+    {"whoami", {24, 34}, {96, 146}, {17, 97}, @no_sprint},
+    {"configuration of one request", {8, 8}, {12, 12}, nil, nil},
     {"pending without a tray", {30, 50}, {44, 64}, {17, 97}, @no_sprint},
     {"pending from its tray", {20, 30}, {24, 34}, {17, 97}, @no_sprint},
-    {"tray round after a change", {18, 18}, {47, 47}, nil, nil},
+    {"tray round after a change", {19, 19}, {48, 48}, nil, nil},
     {"idle poll of the listener", {1, 1}, {5, 5}, nil, nil},
     {"idle poll of the trays", {1, 1}, {5, 5}, nil, nil},
-    {"idle configuration of the ticks", {7, 7}, {11, 11}, nil, nil},
+    {"idle configuration of the ticks", {8, 8}, {12, 12}, nil, nil},
     {"idle tick access_expiry", {2, 2}, {12, 12}, nil, nil},
     {"idle tick case_overdue", {2, 2}, {12, 12}, nil, nil},
     {"idle tick deliver_notices", {2, 2}, {12, 12}, nil, nil},
@@ -68,7 +68,7 @@ defmodule TejenteWeb.QueryCountsTest do
   # What one network where nothing happens costs a node in a minute: 12 polls of its trays (one every 5 s)
   # and one round of the processes (a tick of each every 60 s, with one configuration for all). The poll of
   # the listener is one for all the networks.
-  @idle_minute %{reads: {79, 149}, statements: {403, 723}}
+  @idle_minute %{reads: {80, 150}, statements: {404, 724}}
 
   @moduletag capture_log: true
 

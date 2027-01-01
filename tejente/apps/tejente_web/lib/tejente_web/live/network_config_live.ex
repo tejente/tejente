@@ -1,10 +1,10 @@
 defmodule TejenteWeb.NetworkConfigLive do
-  @moduledoc "The settings of a network for its administrators (ML6): a second grid, General, E-mail, AI and External systems."
+  @moduledoc "The settings of a network for its administrators (ML6): a second grid, General, E-mail, AI, External systems and Export network."
   use TejenteWeb, :live_view
 
   import TejenteWeb.MenuTiles
 
-  alias Tejente.Knowledge.ExternalSystems.Application.Failing
+  alias Tejente.Knowledge.ExternalSystems.Application.{Failing, Waiting}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -14,8 +14,25 @@ defmodule TejenteWeb.NetworkConfigLive do
         _ -> false
       end
 
-    {:ok, assign(socket, page_title: pgettext("network menu", "Settings"), failing?: failing?)}
+    # NI22: one that a workflow uses is pending since an import
+    waiting =
+      case Waiting.run(socket.assigns.deps, socket.assigns.current_actor) do
+        {:ok, %{waiting: waiting}} -> Enum.count(waiting, & &1.used?)
+        _ -> 0
+      end
+
+    {:ok,
+     assign(socket,
+       page_title: pgettext("network menu", "Settings"),
+       systems_note: systems_note(failing?, waiting)
+     )}
   end
+
+  defp systems_note(true, _waiting), do: {:bad, gettext("A system is failing")}
+  defp systems_note(false, 0), do: nil
+
+  defp systems_note(false, waiting),
+    do: {:warn, ngettext("%{count} to confirm", "%{count} to confirm", waiting)}
 
   @impl true
   def handle_info(_message, socket), do: {:noreply, socket}
@@ -52,7 +69,14 @@ defmodule TejenteWeb.NetworkConfigLive do
           path={~p"/n/#{@network}/settings/systems"}
           label={gettext("External systems")}
           text={gettext("Where the cases of the network may be sent")}
-          note={if @failing?, do: {:bad, gettext("A system is failing")}}
+          note={@systems_note}
+          note_under
+        />
+        <.tile
+          id="export"
+          path={~p"/n/#{@network}/settings/export"}
+          label={gettext("Export network")}
+          text={gettext("Everything in the network, in one file")}
         />
       </div>
     </Layouts.net>

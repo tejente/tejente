@@ -15,6 +15,7 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkStatusContract do
           ghost = Scope.new("ghost", s.handle)
 
           assert a.d.network_status.status(ghost) == :active
+          assert a.d.network_status.indexing(ghost) == nil
           assert a.d.network_status.record(s, :suspended) == :ok
           assert a.d.network_status.status(s) == :suspended
           assert a.d.network_status.status(ghost) == :active

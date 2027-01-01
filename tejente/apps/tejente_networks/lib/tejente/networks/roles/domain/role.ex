@@ -6,6 +6,7 @@ defmodule Tejente.Networks.Roles.Domain.Role do
   `create/4`, `update/2`, `archive/2` and `delete/1` return the role with its events.
   """
   alias Tejente.Networks.Roles.Domain.Templates
+  alias Tejente.Networks.Shared.Domain.Identity
   alias Tejente.NetworksContracts.{RoleArchived, RoleCreated, RoleDeleted, RoleUpdated}
 
   @enforce_keys [:network_id, :id, :name]
@@ -33,13 +34,12 @@ defmodule Tejente.Networks.Roles.Domain.Role do
           state: :active | :archived
         }
 
-  @id ~r/^role:[a-z0-9][a-z0-9-]*$/
   @max_name 60
   @max_description 500
   @max_slug 40
 
   @spec valid_id?(term()) :: boolean()
-  def valid_id?(id), do: is_binary(id) and Regex.match?(@id, id)
+  def valid_id?(id), do: Identity.role_id?(id)
 
   @doc "A readable name for a role known only by its id (`role:site-manager` → `Site manager`)."
   @spec name_from_id(String.t()) :: String.t()

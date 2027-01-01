@@ -293,7 +293,7 @@ defmodule TejenteWeb.RequestLogTest do
   test "R12 every route and every signed link with a token comes out hidden" do
     # a parameter not listed in one of the two has to be judged: a secret under another name is added here
     secret = ["token"]
-    public = ~w(network id area actor slug)
+    public = ~w(network id area actor slug number)
 
     for %{path: path} <- TejenteWeb.Router.__routes__() do
       segments = String.split(path, "/", trim: true)

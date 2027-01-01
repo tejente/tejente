@@ -56,6 +56,9 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       lexical: Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex,
       network_status: Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus,
       network_data: Tejente.Knowledge.Shared.Infrastructure.EctoNetworkData,
+      exports: Tejente.Knowledge.Exports.Infrastructure.EctoExportStore,
+      import_data: Tejente.Knowledge.Imports.Infrastructure.EctoImportData,
+      package_rows: Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows,
       clock: Tejente.Knowledge.Shared.Infrastructure.SystemClock
     }
   end

@@ -291,6 +291,16 @@ if config_env() == :prod do
   # Periodic processes (ADR-033): every `TEJENTE_JOBS_INTERVAL` seconds, 0 turns them off in this node.
   interval = round(settings.jobs_interval * 1000)
 
+  # ADR-157: the exports of whole networks, looked at as often as the other jobs
+  config :tejente_knowledge, Tejente.Knowledge.Infrastructure.ExportWorker,
+    interval: interval,
+    deps: {TejenteWeb.Composition, :scheduled_deps}
+
+  # ADR-158: the imports of whole networks, and the largest package taken
+  config :tejente_web, TejenteWeb.NetworkImports,
+    interval: interval,
+    max_mb: String.to_integer(System.get_env("TEJENTE_IMPORT_MAX_MB") || "5120")
+
   config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     deps: {TejenteWeb.Composition, :scheduled_deps},
     processes:

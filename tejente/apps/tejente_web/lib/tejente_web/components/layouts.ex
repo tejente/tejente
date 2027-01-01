@@ -126,6 +126,7 @@ defmodule TejenteWeb.Layouts do
   attr :read_only, :boolean, default: false
   attr :ai_key_alert, :atom, default: nil, values: [nil, :missing, :failing, :spent, :capped]
   attr :ends_at, :any, default: nil
+  attr :indexing, :string, default: nil, doc: "NI23: `words`, `meaning` or `failed`"
   attr :legal_pending, :integer, default: nil, doc: "LT14: the publication to accept, if any"
   attr :current_path, :string, default: nil
   slot :inner_block, required: true
@@ -170,6 +171,12 @@ defmodule TejenteWeb.Layouts do
           "This network will be deleted on %{day}, with everything in it. It cannot be undone. If you need more time, ask whoever runs this Tejente.",
           day: TejenteWeb.Format.date(@ends_at)
         )}
+        <.link id="network-ends-export" navigate={~p"/n/#{@network}/settings/export"}>
+          {gettext("Export your network")}
+        </.link>
+      </div>
+      <div :if={@indexing} id="network-indexing" class="cj-readonly" role="status">
+        ! {indexing_text(@indexing)}
       </div>
       <div :if={@ai_key_alert} id="ai-key-alert" class="cj-readonly" role="status">
         ! {ai_key_alert(@ai_key_alert)}
@@ -226,6 +233,15 @@ defmodule TejenteWeb.Layouts do
     </Cajetin.sentence>
     """
   end
+
+  defp indexing_text("failed"),
+    do:
+      gettext(
+        "The search could not be built after the import, so it finds less. Ask whoever runs this Tejente."
+      )
+
+  defp indexing_text(_),
+    do: gettext("The search is still being built after the import: answers may be incomplete.")
 
   defp ai_key_alert(:missing),
     do:

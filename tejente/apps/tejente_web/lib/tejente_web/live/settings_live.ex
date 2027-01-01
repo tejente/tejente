@@ -318,7 +318,7 @@ defmodule TejenteWeb.SettingsLive do
             <div :if={@password_error} id="password-error">
               <Cajetin.notice kind={:error}>! {@password_error}</Cajetin.notice>
             </div>
-            <form id="password-form" phx-submit="change_password" class="cj-stack">
+            <form id="password-form" method="post" phx-submit="change_password" class="cj-stack">
               <Cajetin.field
                 id="pw-current"
                 name="pw[current]"

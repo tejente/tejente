@@ -7,7 +7,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
   alias Tejente.Knowledge.Shared.Infrastructure.Sql
 
   @columns "id, name, disabled, confirmed_sealed, confirmed_areas, draft_sealed, draft_areas, draft_pin_at, " <>
-             "last_test_result, last_test_status, last_test_at, tests, created_by, created_at"
+             "last_test_result, last_test_status, last_test_at, tests, created_by, created_at, " <>
+             "waits_confirmation"
 
   # what a test may leave, as text in the table
   @results ~w(ok status insecure refused_address unresolved certificate timeout unreachable failed
@@ -19,7 +20,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
     Sql.run(
       """
       INSERT INTO knowledge.external_systems (network_id, #{@columns})
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       """,
       [Sql.network(tx) | values(Sql.network(tx), system)]
     )
@@ -34,10 +35,11 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
       """
       UPDATE knowledge.external_systems SET
         name = $3, disabled = $4,
-        confirmed_sealed = CASE WHEN $16 THEN confirmed_sealed ELSE $5 END, confirmed_areas = $6,
-        draft_sealed = CASE WHEN $17 THEN draft_sealed ELSE $7 END,
+        confirmed_sealed = CASE WHEN $17 THEN confirmed_sealed ELSE $5 END, confirmed_areas = $6,
+        draft_sealed = CASE WHEN $18 THEN draft_sealed ELSE $7 END,
         draft_areas = $8, draft_pin_at = $9, last_test_result = $10, last_test_status = $11,
-        last_test_at = $12, tests = $13, created_by = $14, created_at = $15
+        last_test_at = $12, tests = $13, created_by = $14, created_at = $15,
+        waits_confirmation = $16
       WHERE network_id = $1 AND id = $2
       """,
       [Sql.network(tx) | values(Sql.network(tx), system)] ++
@@ -64,7 +66,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
       test.at,
       s.tests,
       s.created_by,
-      s.created_at
+      s.created_at,
+      s.waits_confirmation
     ]
   end
 
@@ -112,7 +115,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
          tested_at,
          tests,
          created_by,
-         created_at
+         created_at,
+         waits
        ]) do
     %ExternalSystem{
       id: id,
@@ -123,7 +127,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
       last_test: result && %{result: atom(@results, result), status: status, at: tested_at},
       tests: tests,
       created_by: created_by,
-      created_at: created_at
+      created_at: created_at,
+      waits_confirmation: waits
     }
   end
 

@@ -614,3 +614,28 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Your PIN to confirm an external system"
 msgstr ""
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{who} asked for the export of the whole network “%{network}”: its knowledge, its files and its members."
+msgstr ""
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "An export of “%{network}” was asked for"
+msgstr ""
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Every administrator of the network can download it for seven days, and the admin log records each download."
+msgstr ""
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You have nothing to do. If you did not expect it, talk to that person."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "To keep what is in it, export your network before that day: %{url}"
+msgstr ""

@@ -8,6 +8,7 @@ defmodule TejenteWeb.Composition do
   """
   alias Tejente.Knowledge.AccessRequests.Application.ActiveGrants
   alias Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender
+  alias Tejente.Knowledge.Infrastructure.ExportWorker
   alias Tejente.Knowledge.Infrastructure.Stores
   alias Tejente.Knowledge.Secrets.Infrastructure.VaultKeyCipher
   alias Tejente.Knowledge.Shared.Application.{Deps, Permissions}
@@ -26,6 +27,9 @@ defmodule TejenteWeb.Composition do
     follow_mailer: TejenteWeb.WorkflowMailer,
     webhooks: HttpSender,
     administrators: TejenteWeb.NetworkAdministrators,
+    network_source: TejenteWeb.NetworkSource,
+    package_seal: Infrastructure.ProtectedPackage,
+    export_notifier: TejenteWeb.ExportNotifier,
     notice_edge: TejenteWeb.NoticeEdge,
     reader: Infrastructure.NoReader,
     fetcher: Infrastructure.NoFetcher
@@ -104,7 +108,8 @@ defmodule TejenteWeb.Composition do
 
   defp actor(a) do
     actor = %{id: a["id"], kind: String.to_existing_atom(a["kind"]), roles: a["roles"]}
-    if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+    actor = if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+    if a["awaiting"] == true, do: Map.put(actor, :awaiting, true), else: actor
   end
 
   @doc "The deps of a network for a scheduled run (`config :tejente_knowledge, Scheduler, deps: {m, f}`)."
@@ -144,7 +149,8 @@ defmodule TejenteWeb.Composition do
     config = limit(config, Keyword.get(opts, :acting))
 
     adapters =
-      @defaults
+      [exports_off: exports_off?()]
+      |> Keyword.merge(@defaults)
       |> Keyword.merge(Application.get_env(:tejente_web, __MODULE__, []))
       |> Keyword.merge(overrides)
       # not a part of the deps of a network: only `probes/0` reads it
@@ -173,6 +179,12 @@ defmodule TejenteWeb.Composition do
       )
       |> Map.merge(Map.new(adapters))
     )
+  end
+
+  # the background jobs of this node are off (`TEJENTE_JOBS_INTERVAL=0`)
+  defp exports_off? do
+    config = Application.get_env(:tejente_knowledge, ExportWorker, [])
+    (config[:interval] || 0) <= 0
   end
 
   # The capabilities that change what an area holds: a key with none of them reads, and no more.

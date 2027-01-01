@@ -20,7 +20,8 @@ defmodule Tejente.Knowledge.Postgres.WalkEachPropertiesTest do
     check all(
             areas <- list_of(member_of(@areas), length: length(@ids)),
             edges <- list_of(edge(), max_length: 20),
-            starts <- uniq_list_of(member_of(@ids), min_length: 1, max_length: 6),
+            # six of eight ids: the default of ten tries in a row gives up now and then
+            starts <- uniq_list_of(member_of(@ids), min_length: 1, max_length: 6, max_tries: 500),
             direction <- member_of([:up, :down, :both]),
             depth <- integer(1..4),
             types <- member_of([nil, [:depends_on], [:depends_on, :uses]]),

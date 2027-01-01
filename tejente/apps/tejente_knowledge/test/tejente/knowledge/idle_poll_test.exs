@@ -30,8 +30,18 @@ defmodule Tejente.Knowledge.IdlePollTest do
     w
   end
 
+  defmodule Importing do
+    @moduledoc false
+    def status(_), do: :importing
+  end
+
+  defmodule Open do
+    @moduledoc false
+    def status(_), do: :active
+  end
+
   # the poll, telling whether it loaded the configuration (the deps)
-  defp poll(w, d \\ nil) do
+  defp poll(w, d \\ nil, status \\ Open) do
     test = self()
 
     load = fn ->
@@ -39,7 +49,7 @@ defmodule Tejente.Knowledge.IdlePollTest do
       d || w.d
     end
 
-    ApplyChanges.poll(w.d.scope, TrayStore, w.d.clock.now(w.d.scope), load)
+    ApplyChanges.poll(w.d.scope, TrayStore, status, w.d.clock.now(w.d.scope), load)
   end
 
   defp stored(w),
@@ -59,6 +69,15 @@ defmodule Tejente.Knowledge.IdlePollTest do
       text: "The sealant is polyurethane.",
       valid_until: DateTime.add(now, 30 * 86_400)
     )
+  end
+
+  test "PF12 NI2 a network still being imported loads nothing, and what waits goes on waiting" do
+    w = world()
+    handoff(w)
+
+    assert poll(w, nil, Importing) == :idle
+    refute_received :loaded
+    assert {:ok, %{written: 1}} = poll(w)
   end
 
   test "PF12 with nothing waiting the poll loads no configuration" do

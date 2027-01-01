@@ -27,12 +27,13 @@ import topbar from "../vendor/topbar"
 import {SecretSend} from "./secret_send.js"
 import {SecretRequest, SecretReveal} from "./secret_request.js"
 import {submitOnce} from "./submit_once.js"
+import {NetworkImport} from "./network_import.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, SecretSend, SecretRequest, SecretReveal},
+  hooks: {...colocatedHooks, SecretSend, SecretRequest, SecretReveal, NetworkImport},
 })
 
 // Show progress bar on live navigation and form submits

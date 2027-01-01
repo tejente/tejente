@@ -39,7 +39,7 @@ defmodule Tejente.Networks.Memberships.Application.UpdateMember do
              {:error, {:not_found, :member, input[:actor_id]}},
          {:ok, reason} <- Membership.normalize_reason(input[:reason]),
          {:ok, next, granted, revoked} <- changed(target, input, reason, now),
-         {:ok, next} <- named(members, next, input),
+         {:ok, next} <- named(deps, members, next, input),
          :ok <-
            Invitations.valid_member_fields(deps, network, %{
              actor_id: next.actor_id,
@@ -113,11 +113,12 @@ defmodule Tejente.Networks.Memberships.Application.UpdateMember do
     end
   end
 
-  # A name identifies one member: nobody else may be called it, nor already have it as actor id.
-  defp named(members, next, input) do
+  # A name identifies one member: nobody else may be called it, nor already have it as actor id, and neither may
+  # who waits since an import (NI11). The name they already have stays theirs.
+  defp named(deps, members, next, input) do
     if Map.has_key?(input, :name) do
       with {:ok, name} <- Membership.name(input[:name]),
-           false <- taken?(members, next, name) do
+           false <- name != next.name and taken?(deps, members, next, name) do
         {:ok, %{next | name: name}}
       else
         true -> {:error, :name_taken}
@@ -128,10 +129,12 @@ defmodule Tejente.Networks.Memberships.Application.UpdateMember do
     end
   end
 
-  defp taken?(_members, _member, nil), do: false
+  defp taken?(_deps, _members, _member, nil), do: false
 
-  defp taken?(members, member, name),
-    do: Enum.any?(members, &(&1.user_id != member.user_id and Membership.called?(&1, name)))
+  defp taken?(deps, members, member, name),
+    do:
+      Enum.any?(members, &(&1.user_id != member.user_id and Membership.called?(&1, name))) or
+        Invitations.waiting_called?(deps, member.network_id, name)
 
   defp record_changes(deps, network, change) do
     %{caller: caller, target: target, next: next, reason: reason, now: now} = change

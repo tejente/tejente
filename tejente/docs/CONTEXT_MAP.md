@@ -73,6 +73,7 @@ that is why they are modules of one context, not contexts (plan D4).
 | `networks.areas.changed.v1` | networks (`CreateArea`, `UpdateArea`, confirmed retirement) | knowledge `AreasChangedSubscriber` → area history (`AreaCreated`, `AreaPolicyChanged`, `AreaRetired`); web `PubSubRelay` |
 | `networks.area_retirement.requested.v1` | networks (`RequestAreaRetirement`) | knowledge `AreaRetirementSubscriber` (`AreaUsage`) answers with the next two; web `PubSubRelay` |
 | `knowledge.area_retirement.confirmed.v1` / `rejected.v1` | knowledge (`AreaRetirementSubscriber`) | networks `AreaRetirementAnswerSubscriber` (remove the area and reserve its id / reopen it with the counts, `submissions` an optional one); web `PubSubRelay` |
+| `knowledge.network_export.acted.v1` | knowledge (module `exports`) | networks `AdminLog.Infrastructure.KnowledgeSubscriber` (`export.requested`, `export.downloaded`, `export.removed`) |
 | `networks.member.removed.v1` | networks (`RemoveMember`) | knowledge `MemberRemovedSubscriber` (drops their subscriptions); web `PubSubRelay` (disconnects their open screens) |
 | `networks.role.created.v1` / `updated.v1` / `deleted.v1` | networks (`CreateRole`, `UpdateRole`, `DeleteRole`) | web `PubSubRelay` (the role screens refresh); ids only (`network_id`, `role_id`) |
 | `networks.role.archived.v1` / `matrix_changed.v1` | networks (`ArchiveRole`; `CreateRole`, `UpdateRole` when cells or visibility change) | web `PubSubRelay`; ids only (`network_id`, `role_id`). `knowledge` subscribes to nothing: it reads the matrix with the configuration (ADR-065) |
@@ -435,3 +436,29 @@ Words of the search (PF42–PF44, ADR-147). No port changes: the Ecto adapter of
 `lexical_words`, which a trigger of `lexical_index` keeps, and a migration fills the old rows. Those it cannot
 write are listed in `lexical_words_pending`, and the same adapter reads them from `lexical_index`. No context
 subscribes to anything new and no contract changes.
+
+The package of a network (SPRINT-179, ADR-156): `shared` gains `Tejente.Shared.NetworkPackage` (manifest, streaming
+zip writer, hostile-input reader and the `Table` classification), and `knowledge` and `networks` each declare
+`PackageTables` for their own tables in `shared/infrastructure`. No new context, aggregate, event or table.
+
+The export of a whole network (SPRINT-180, ADR-157): `knowledge` gains the module `exports` (port `ExportStore`,
+table `knowledge.network_exports`; ports `PackageRows`, `NetworkSource`, `ExportNotifier`) and the process
+`ExportWorker`; `networks` gains the read `ReadPackageRows` (port `PackageRows`) and depends on
+`knowledge_contracts` for the event. The web composes `NetworkSource` (rows of `networks`, e-mails of `accounts`),
+`ExportNotifier` (mail) and the download route.
+
+The import of a whole network (SPRINT-181, ADR-158): `knowledge` gains the module `imports` (port `ImportData`) and
+the status `importing` of its projection; `networks` gains the import jobs (`network_imports`, ports
+`NetworkImportStore` and `ImportRows`) and the members who wait (`awaiting_members`). `shared` gains
+`NetworkPackage.Lines`. The web composes the whole (`TejenteWeb.NetworkImports` and its runner): contexts do not
+call each other, and no event is added.
+
+Passwords and formats of the package (SPRINT-183, ADR-160, ADR-161): `knowledge` gains the port `PackageSeal`
+(adapter `ProtectedPackage`), which the web also uses to open an import, and the value `PackagePassword`;
+`shared` gains `NetworkPackage.Formats` and `NetworkPackage.Converter`. One column in `network_exports` and one in
+`network_imports`. No new context, aggregate, event or table.
+
+The screens of both, and who waits (SPRINT-182, ADR-159): `networks` → `memberships` gains `ListAwaiting`,
+`InviteAwaiting`, `ChangeAwaitingEmail` and `DiscardAwaiting` (which publishes `MemberRemoved`), with the admin log
+events `member.awaiting_changed` and `member.awaiting_discarded`; `knowledge` → `external_systems` gains the read
+`Waiting`, which depends on `Workflows.Domain`. No new table or event.

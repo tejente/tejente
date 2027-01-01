@@ -12,11 +12,23 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
 
   @impl true
   def status(scope) do
-    case Sql.rows("SELECT status FROM knowledge.network_status WHERE network_id = $1", [
-           Sql.network(scope)
-         ]) do
-      [[status]] -> String.to_existing_atom(status)
+    sql =
+      "SELECT status, importing_job IS NOT NULL FROM knowledge.network_status WHERE network_id = $1"
+
+    case Sql.rows(sql, [Sql.network(scope)]) do
+      [[status, true]] when status != "deleted" -> :importing
+      [[status, _]] -> String.to_existing_atom(status)
       [] -> :active
+    end
+  end
+
+  @impl true
+  def indexing(scope) do
+    sql = "SELECT indexing FROM knowledge.network_status WHERE network_id = $1"
+
+    case Sql.rows(sql, [Sql.network(scope)]) do
+      [[indexing]] -> indexing
+      [] -> nil
     end
   end
 
@@ -34,7 +46,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
             """
             INSERT INTO knowledge.network_status (network_id, status, updated_at)
             VALUES ($1, $2, now())
-            ON CONFLICT (network_id) DO UPDATE SET status = $2, updated_at = now()
+            ON CONFLICT (network_id) DO UPDATE SET status = $2, updated_at = now(),
+              importing_job = CASE WHEN $2 IN ('active', 'deleted') THEN NULL ELSE knowledge.network_status.importing_job END
             """,
             [network, Atom.to_string(status)]
           )

@@ -6,10 +6,18 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus do
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
 
-  @type status :: :active | :suspended | :deleted
+  @type status :: :active | :suspended | :deleted | :importing
 
-  @doc "The current status; a network Knowledge never heard of is `:active` until told otherwise."
+  @doc """
+  The current status; a network Knowledge never heard of is `:active` until told otherwise. One being imported
+  (ADR-158) is `:importing`: for its members it does not exist.
+  """
   @callback status(Scope.t()) :: status()
+
+  @doc """
+  The index still being rebuilt after an import (ADR-158): `"words"`, `"meaning"` or nil when there is none.
+  """
+  @callback indexing(Scope.t()) :: String.t() | nil
 
   @doc """
   Records a new status. `:deleted` is recorded once every write under way has ended, and from then on none is

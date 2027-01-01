@@ -10,7 +10,7 @@ Phoenix-specific guidelines: `AGENTS.md`.
 
 | App | Role | May depend on |
 |---|---|---|
-| `shared` | Pure kernel: value objects, behaviours (UseCase, DomainEvent, EventSubscriber, EventBus, Transaction, Clock), `Actor` / `Authorization` / `Permissions` | nothing |
+| `shared` | Pure kernel: value objects, behaviours (UseCase, DomainEvent, EventSubscriber, EventBus, Transaction, Clock), `Actor` / `Authorization` / `Permissions`; also the format of the network package, file IO included (ADR-156) | nothing |
 | `event_bus` | Transactional outbox library on Postgres (per-context repo) + OTP consumers | shared, ecto_sql, postgrex |
 | `<ctx>_contracts` | Public events / DTOs of a context | shared |
 | `<ctx>` | Bounded context (`<module>/{domain,application,infrastructure}`) with own Repo + Outbox | shared, any `*_contracts`, event_bus — never another context |

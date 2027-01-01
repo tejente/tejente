@@ -21,7 +21,8 @@ defmodule TejenteWeb.ExternalSystemsLive do
     RequestPin,
     Resend,
     RunTest,
-    SendTest
+    SendTest,
+    Waiting
   }
 
   alias Tejente.Knowledge.ExternalSystems.Application.List, as: ListSystems
@@ -47,6 +48,7 @@ defmodule TejenteWeb.ExternalSystemsLive do
        history: [],
        deliveries: [],
        failing: MapSet.new(),
+       waiting: [],
        pin_waiting?: false,
        names: %{},
        areas: area_ids(socket.assigns.deps),
@@ -64,8 +66,16 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
   defp show(socket, :index, _params) do
     case ListSystems.run(socket.assigns.deps, socket.assigns.current_actor) do
-      {:ok, systems} -> assign(socket, systems: systems, secret: nil, failing: failing(socket))
-      {:error, error} -> refused(socket, error)
+      {:ok, systems} ->
+        assign(socket,
+          systems: systems,
+          secret: nil,
+          failing: failing(socket),
+          waiting: waiting(socket)
+        )
+
+      {:error, error} ->
+        refused(socket, error)
     end
   end
 
@@ -123,6 +133,28 @@ defmodule TejenteWeb.ExternalSystemsLive do
       {:ok, %{failing: failing}} -> failing
       _ -> MapSet.new()
     end
+  end
+
+  defp waiting(socket) do
+    case Waiting.run(socket.assigns.deps, socket.assigns.current_actor) do
+      {:ok, %{waiting: waiting}} -> waiting
+      _ -> []
+    end
+  end
+
+  defp waiting_text(waiting) do
+    names = Enum.map_join(waiting, ", ", & &1.name)
+
+    if Enum.any?(waiting, & &1.used?),
+      do:
+        gettext(
+          "Waiting to be confirmed, and used by workflows: %{names}. Nothing is sent to them until then.",
+          names: names
+        ),
+      else:
+        gettext("Waiting to be confirmed: %{names}. Nothing is sent to them until then.",
+          names: names
+        )
   end
 
   defp names(socket) do
@@ -531,6 +563,9 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
       <.no_mail :if={!@mail?} network={@network} />
       <Cajetin.notice :if={@error} id="system-error" kind={:error}>! {@error}</Cajetin.notice>
+      <Cajetin.notice :if={@waiting != []} id="systems-waiting" kind={:warn}>
+        ! {waiting_text(@waiting)}
+      </Cajetin.notice>
 
       <Cajetin.empty :if={@systems == []}>
         <p id="no-systems">{gettext("No external system yet.")}</p>
@@ -639,6 +674,30 @@ defmodule TejenteWeb.ExternalSystemsLive do
       <Cajetin.notice :if={MapSet.member?(@failing, @system.id)} id="failing" kind={:warn}>
         ! {gettext("It is failing: its last delivery was not received. See the deliveries below.")}
       </Cajetin.notice>
+
+      <section
+        :if={@system.waits_confirmation and not @system.disabled}
+        id="waiting-confirmation"
+        class="cj-card cj-pad cj-stack"
+        aria-labelledby="waiting-title"
+      >
+        <h2 id="waiting-title" class="font-bold">{gettext("Waiting to be confirmed")}</h2>
+        <p>
+          {gettext(
+            "It came with an imported network and was never confirmed here: nothing is sent to it. Make its signing secret and put it in your system, as the old one did not travel; then confirm the PIN, and Tejente sends it a test."
+          )}
+        </p>
+        <div :if={!@secret} class="cj-actions">
+          <Cajetin.button
+            id="make-secret"
+            type="button"
+            phx-click="new_secret"
+            disabled={@busy or @read_only or !@mail?}
+          >
+            {gettext("Make the signing secret")}
+          </Cajetin.button>
+        </div>
+      </section>
 
       <section
         :if={@secret}

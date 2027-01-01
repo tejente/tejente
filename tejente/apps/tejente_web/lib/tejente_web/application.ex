@@ -72,6 +72,14 @@ defmodule TejenteWeb.Application do
         do: children ++ [Deliveries],
         else: children
 
+    # ADR-158: the imports of whole networks. Off until `runtime.exs` gives it the interval of the other jobs
+    imports = Application.get_env(:tejente_web, TejenteWeb.NetworkImports, [])[:interval] || 0
+
+    children =
+      if imports > 0,
+        do: children ++ [{TejenteWeb.NetworkImports.Runner, imports}],
+        else: children
+
     # SS8 (ADR-084): the skill of every network, once the endpoint can say its address. Off in tests.
     children =
       if Application.get_env(:tejente_web, :ensure_system_skills, true),

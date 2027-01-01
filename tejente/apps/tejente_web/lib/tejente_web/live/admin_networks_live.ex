@@ -307,6 +307,14 @@ defmodule TejenteWeb.AdminNetworksLive do
           "Networks are created and paused here. This screen does not read claims: administration belongs to no network."
         )}
       </Cajetin.notice>
+      <div
+        :if={Tejente.Shared.Authorization.allowed?(@current_actor, "networks.network.import")}
+        class="cj-actions"
+      >
+        <Cajetin.button id="import-network" navigate={~p"/admin/networks/import"}>
+          {gettext("Import network")}
+        </Cajetin.button>
+      </div>
       <Cajetin.notice :if={@info} kind={:ok}>✓ {@info}</Cajetin.notice>
       <Cajetin.notice :if={@error} kind={:error}>! {@error}</Cajetin.notice>
       <section :if={@invited} id="invited" class="cj-card cj-pad cj-stack">
@@ -372,7 +380,9 @@ defmodule TejenteWeb.AdminNetworksLive do
                   :if={n.status != :deleted}
                   style="display: flex; flex-wrap: wrap; gap: 12px; padding: 8px"
                 >
-                  <a href={"/admin/networks/#{n.id}/export"} download>{gettext("Export")}</a>
+                  <a href={"/admin/networks/#{n.id}/export"} download>
+                    {gettext("Download configuration (network.json)")}
+                  </a>
                   <button
                     :if={n.status == :active}
                     id={"suspend-#{n.id}"}

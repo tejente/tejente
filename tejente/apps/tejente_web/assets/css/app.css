@@ -182,6 +182,9 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 .cj-btn-quiet:hover { background: transparent; color: var(--cj-action-hover); }
 .cj-btn-danger { background: #7f1d1d; }
 .cj-btn-quiet.cj-btn-danger, .cj-btn-quiet.cj-btn-danger:hover { background: transparent; color: var(--cj-danger); }
+/* A button with no fill has none when it is disabled either: it goes grey and loses the underline. */
+.cj-btn-quiet[disabled], .cj-btn-quiet[aria-disabled="true"],
+.cj-btn-quiet.cj-btn-danger[disabled]:hover, .cj-btn-quiet.cj-btn-danger[aria-disabled="true"]:hover { background: transparent; color: var(--cj-muted); text-decoration: none; }
 .cj-field { display: flex; flex-direction: column; gap: 6px; }
 .cj-field label { font-weight: 700; }
 .cj-field input, .cj-field textarea, .cj-field select { font: inherit; padding: 10px 12px; border: 1px solid var(--cj-ink); background: #fff; min-height: 48px; }
@@ -299,6 +302,15 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 .cj-table th { font-size: 12px; color: var(--cj-muted); text-transform: uppercase; letter-spacing: 0.02em; border-top: 0; }
 .cj-table tr:first-child th { border-top: 0; }
 .cj-table .cj-num { text-align: right; font-variant-numeric: tabular-nums; }
+/* on a phone each row is a card: its cells one under another, the actions last, nothing out of sight */
+@media (max-width: 700px) {
+  .cj-table.cj-stacked, .cj-stacked tbody, .cj-stacked tr, .cj-stacked td { display: block; width: auto; }
+  .cj-stacked thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .cj-stacked tr { border-top: 1px solid var(--cj-ink); padding: 8px 0; }
+  .cj-stacked tbody tr:first-child { border-top: 0; }
+  .cj-table.cj-stacked td { border-top: 0; padding: 4px 16px; overflow-wrap: anywhere; }
+  .cj-stacked td[data-label]::before { content: attr(data-label) ": "; color: var(--cj-muted); font-size: 12px; }
+}
 
 /* Toolbar for filters and actions. */
 .cj-toolbar {
@@ -696,6 +708,7 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-more { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--cj-muted); font-size: 14px; }
 .cj-btn-ghost { background: #fff; color: var(--cj-action); border: 2px solid var(--cj-action); height: 44px; }
 .cj-btn-ghost:hover { background: var(--cj-selected); color: var(--cj-action-hover); }
+.cj-btn-ghost[disabled], .cj-btn-ghost[aria-disabled="true"] { background: #fff; color: var(--cj-muted); border-color: currentColor; }
 .cj-list-head { display: flex; align-items: stretch; }
 .cj-list-head > .cj-list-summary { flex: 1; min-width: 0; }
 .cj-list-leading { display: flex; align-items: center; justify-content: center; flex: 0 0 48px; }
@@ -709,6 +722,7 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-selection { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; background: var(--cj-ink); color: #fff; }
 .cj-selection .cj-btn { background: #fff; color: var(--cj-ink); height: 44px; }
 .cj-selection .cj-btn-quiet { background: transparent; color: #fff; }
+.cj-selection .cj-btn-quiet[disabled] { color: #c3c9d1; }
 .cj-selection span { font-size: 14px; color: #c3c9d1; }
 .cj-pending-row { display: grid; grid-template-columns: minmax(0, 3.4fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 16px; align-items: center; }
 .cj-pending-row .cj-mark { font-size: 11px; padding: 1px 6px; white-space: nowrap; margin-right: 6px; }
@@ -890,3 +904,13 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-form-value { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cj-forms { display: contents; }
 .cj-forms .cj-page-title, .cj-forms .cj-key-header, .cj-form-field label, .cj-form-values dt, .cj-form-meta span { overflow-wrap: anywhere; min-width: 0; }
+
+/* The progress of an export and of an upload, with the colours of the project in every browser. */
+.cj-progress { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border: 1px solid var(--cj-ink); background: var(--cj-rule-soft); }
+.cj-progress::-webkit-progress-bar { background: var(--cj-rule-soft); }
+.cj-progress::-webkit-progress-value { background: var(--cj-action); }
+.cj-progress::-moz-progress-bar { background: var(--cj-action); }
+/* how far it is not known: stripes, and not the full bar Firefox would paint */
+.cj-progress:indeterminate { background: repeating-linear-gradient(135deg, var(--cj-action) 0 8px, var(--cj-rule-soft) 8px 16px); }
+.cj-progress:indeterminate::-webkit-progress-bar { background: transparent; }
+.cj-progress:indeterminate::-moz-progress-bar { background: transparent; }

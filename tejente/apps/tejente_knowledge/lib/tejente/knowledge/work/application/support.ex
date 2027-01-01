@@ -305,7 +305,14 @@ defmodule Tejente.Knowledge.Work.Application.Support do
   # XP2: the system that has the work, by its name
   defp named_system(%{system: id} = view, d, named) do
     system = if named, do: named.system[id], else: d.external_systems.get(d.scope, id)
-    %{view | system: %{id: id, name: (system && system.name) || id}}
+    shown = %{id: id, name: (system && system.name) || id}
+
+    shown =
+      if system && system.waits_confirmation,
+        do: Map.put(shown, :waits_confirmation, true),
+        else: shown
+
+    %{view | system: shown}
   end
 
   defp named_system(view, _d, _named), do: view

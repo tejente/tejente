@@ -1,0 +1,10 @@
+{
+  "collections": ["knowledge.events","knowledge.claims","knowledge.claim_states","knowledge.gaps","knowledge.disputes","knowledge.subscriptions","knowledge.guide_examples","knowledge.edges","knowledge.documents","knowledge.document_fragments","knowledge.claim_fragments","knowledge.import_jobs","knowledge.skills","knowledge.skill_versions","knowledge.pointers","knowledge.pointer_revisions","knowledge.pointer_links","knowledge.entities","knowledge.entity_types","knowledge.entity_links","knowledge.entity_names","knowledge.entity_tombstones","knowledge.handoffs","knowledge.work_items","knowledge.work_notes","knowledge.work_dependencies","knowledge.onboarding_choices","knowledge.access_requests","knowledge.access_grants","knowledge.workflows","knowledge.workflow_versions","knowledge.cases","knowledge.workflow_follows","knowledge.external_systems","knowledge.forms","knowledge.form_versions","knowledge.form_submissions","knowledge.files","networks.networks","networks.settings","networks.memberships","networks.reserved_actors","networks.roles","networks.role_area_levels","networks.area_visibility","networks.role_history","networks.role_assignment_history","networks.admin_log"],
+  "createdAt": "2027-01-01T10:00:00Z",
+  "missing": [],
+  "network": {
+    "id": "example-studio",
+    "name": "Example studio"
+  },
+  "tejenteVersion": "0.6.1"
+}

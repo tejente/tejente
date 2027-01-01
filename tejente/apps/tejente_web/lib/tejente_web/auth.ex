@@ -28,18 +28,26 @@ defmodule TejenteWeb.Auth do
     do: assign(conn, :current_actor, actor_for(get_session(conn, @session_key)))
 
   @doc """
-  Plug (FM31): keeps the address of the forms of a network that somebody signed out asked for, so that
+  Plug (FM31, NX16): keeps the address of the forms or the export of a network that somebody signed out
+  asked for, so that
   `log_in/3` comes back to it.
   """
-  def keep_return(%{method: "GET", path_info: ["n", _, "forms" | _]} = conn, _opts) do
+  def keep_return(%{method: "GET", path_info: ["n", _, "forms" | _]} = conn, _opts),
+    do: keep(conn)
+
+  # NX16: the link to the export of a demo that ends, followed signed out
+  def keep_return(%{method: "GET", path_info: ["n", _, "settings", "export"]} = conn, _opts),
+    do: keep(conn)
+
+  def keep_return(conn, _opts), do: conn
+
+  defp keep(conn) do
     cond do
       conn.assigns.current_actor.kind != :anonymous -> conn
       byte_size(conn.request_path) > @return_limit -> delete_session(conn, @return_key)
       true -> put_session(conn, @return_key, conn.request_path)
     end
   end
-
-  def keep_return(conn, _opts), do: conn
 
   @doc """
   Plug: only logged-in users (redirects to the log-in page). Somebody who holds only the restricted session

@@ -167,8 +167,13 @@ The warning `TEJENTE_DB_MAX_CONNECTIONS is not set` in the log is harmless. With
 | Variable | Default | What it does |
 |---|---|---|
 | `TEJENTE_JOBS_INTERVAL` | `60` | Seconds between the periodic jobs (notices, expiry, imports...). `0` turns them off |
+| `TEJENTE_IMPORT_MAX_MB` | `5120` | Largest package of a whole network that can be imported, in MB. Importing with files on local disk needs up to three times that free, and a reverse proxy has to take at least 8 MiB per request ([moving a network](MOVE_A_NETWORK.md)) |
 | `TEJENTE_WEBHOOK_URL` | | Address that receives the digests of notices. Without it they go to the log |
 | `TEJENTE_HANDOFF_LIMIT_PER_HOUR` | `30` | Handoffs and replies one person or agent may write in an hour |
+
+**Do not import a whole network during an update**, while a server of the release before is still starting: it
+takes a network being imported for a deleted one, and one that finishes meanwhile can end up closed, which is put
+right only by hand in the database (ADR-158).
 
 ## Search
 

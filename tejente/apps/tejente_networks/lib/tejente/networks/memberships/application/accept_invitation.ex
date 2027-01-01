@@ -8,7 +8,7 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
 
   `input`: `user_id`, `token`. Returns `{:ok, %{network, actor_id}}`.
   """
-  alias Tejente.Networks.Memberships.Application.{Eligibility, Invitations}
+  alias Tejente.Networks.Memberships.Application.{Awaiting, Eligibility, Invitations}
   alias Tejente.Networks.Memberships.Domain.{Invitation, Membership}
   alias Tejente.Networks.Networks.Application.Lifecycle
   alias Tejente.Networks.Roles.Domain.Catalog
@@ -20,8 +20,18 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
              {:error, :invalid_invitation} do
       deps.transaction.run(fn ->
         :ok = deps.account_lock.lock(input.user_id)
+        :ok = lock_awaiting(deps, input.token)
         accept(deps, input)
       end)
+    end
+  end
+
+  # Who accepts may be one who waits since an import: correcting or discarding them takes this lock too, so a
+  # member who has just joined is never discarded. It is taken before the row of the invitation, as they do.
+  defp lock_awaiting(deps, token) do
+    case deps.invitations.search_by_hash(Invitation.hash(token)) do
+      %Invitation{network_id: network} -> Awaiting.lock(deps, network)
+      nil -> :ok
     end
   end
 
@@ -51,11 +61,40 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
              roles: i.roles,
              admin: i.admin
            }),
-         :ok <- deps.memberships.save(member),
+         :ok <- deps.memberships.save(as_they_waited(deps, member)),
+         :ok <- deps.memberships.remove_awaiting(i.network_id, i.actor_id),
          :ok <- deps.invitations.update(%{i | status: :accepted, accepted_by: user_id}),
          :ok <- joined(deps, i) do
       {:ok, %{network: i.network_id, actor_id: i.actor_id}}
     end
+  end
+
+  # who waited since an import keeps their name, and the end and reason of their roles (ADR-158). A name that a
+  # member has taken meanwhile is not given twice: they join with their actor id alone (NI11)
+  defp as_they_waited(deps, member) do
+    case Enum.find(
+           deps.memberships.awaiting(member.network_id),
+           &(&1.actor_id == member.actor_id)
+         ) do
+      nil ->
+        member
+
+      waited ->
+        %{
+          member
+          | name: free_name(deps, member.network_id, waited.name),
+            role_until: Map.take(waited.role_until, member.roles),
+            role_reason: Map.take(waited.role_reason, member.roles)
+        }
+    end
+  end
+
+  defp free_name(_deps, _network, nil), do: nil
+
+  defp free_name(deps, network, name) do
+    if Enum.any?(deps.memberships.list(network), &Membership.called?(&1, name)),
+      do: nil,
+      else: name
   end
 
   # the person who accepts is who adds themselves
@@ -82,7 +121,8 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
 
   defp actor_available(deps, i) do
     if deps.memberships.search_actor(i.network_id, i.actor_id) ||
-         deps.memberships.actor_reserved?(i.network_id, i.actor_id),
+         deps.memberships.actor_reserved?(i.network_id, i.actor_id) ||
+         Invitations.waiting_called?(deps, i.network_id, i.actor_id, i.actor_id),
        do: {:error, :actor_taken},
        else: :ok
   end

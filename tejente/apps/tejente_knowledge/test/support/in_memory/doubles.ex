@@ -858,6 +858,9 @@ defmodule Tejente.Knowledge.Test.InMemory.NetworkStatus do
     end
   end
 
+  @impl true
+  def indexing(_scope), do: nil
+
   # A network the world does not hold gets an empty one, as the table takes a row for any id.
   @impl true
   def record(scope, status) do

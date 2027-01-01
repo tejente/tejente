@@ -181,6 +181,17 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :administrators,
     :network_status,
     :network_data,
+    # the export of a whole network (ADR-157)
+    :exports,
+    :package_rows,
+    :network_source,
+    :export_notifier,
+    # true when nothing here prepares an export (ADR-157)
+    :exports_off,
+    # sealing a package with a password (ADR-160)
+    :package_seal,
+    # the import of a whole network (ADR-158)
+    :import_data,
     :trays,
     # set only on deps a round of the scheduler shared (PF13): loads them again
     :current,

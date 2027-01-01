@@ -17,7 +17,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
     :draft,
     :last_test,
     disabled: false,
-    tests: []
+    tests: [],
+    # came in with an import and was never confirmed here (ADR-158)
+    waits_confirmation: false
   ]
 
   @type last_test :: %{result: atom(), status: integer() | nil, at: DateTime.t()}
@@ -30,7 +32,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
           draft: Endpoint.t() | nil,
           last_test: last_test() | nil,
           disabled: boolean(),
-          tests: [DateTime.t()]
+          tests: [DateTime.t()],
+          waits_confirmation: boolean()
         }
 
   @doc "`{:ok, name}` without the spaces around it, or `:error`."
@@ -78,6 +81,19 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
       %Endpoint{areas: areas} -> Endpoint.within?([area], areas)
     end
   end
+
+  @doc """
+  Whether a phase of `area` may wait for this system: it came in with an import and, once confirmed, is told of
+  it. Nothing is sent to it before.
+  """
+  @spec awaits?(t(), String.t()) :: boolean()
+  def awaits?(
+        %__MODULE__{waits_confirmation: true, disabled: false, draft: %Endpoint{areas: areas}},
+        area
+      ),
+      do: Endpoint.within?([area], areas)
+
+  def awaits?(%__MODULE__{}, _area), do: false
 
   @doc "The values as the administrator last wrote them."
   @spec current(t()) :: Endpoint.t()
@@ -163,7 +179,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
   @doc "The test was answered 200: what waited is now what is used."
   @spec activate(t()) :: t()
   def activate(%__MODULE__{draft: %Endpoint{} = draft} = system),
-    do: %{system | confirmed: %{draft | pin_at: nil}, draft: nil}
+    do: %{system | confirmed: %{draft | pin_at: nil}, draft: nil, waits_confirmation: false}
 
   @doc "Whether `tested` is still what waits for the test."
   @spec still_tested?(t(), Endpoint.t()) :: boolean()

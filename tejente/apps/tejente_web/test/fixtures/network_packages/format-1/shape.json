@@ -1,0 +1,585 @@
+{
+  "knowledge.access_grants": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["beneficiary","data","id","network_id","state"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.access_requests": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","requester","state"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.ai_budgets": {
+    "class": "left_out"
+  },
+  "knowledge.ai_usage_log": {
+    "class": "left_out"
+  },
+  "knowledge.answer_verdicts": {
+    "class": "rebuilt"
+  },
+  "knowledge.cases": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","state","workflow_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.claim_fragments": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["claim_id","excerpt","fragment_id","network_id"],
+    "left_out": [],
+    "order": ["claim_id","fragment_id"],
+    "redacted": {}
+  },
+  "knowledge.claim_states": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","id","network_id","recorded_at","snapshot"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.claims": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","source_location","state","valid_until"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.disputes": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["against","claim","data","escalates_at","id","network_id","open"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.document_fragments": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","document_id","id","network_id","page","position","text","text_hash","vector_id","version","version_sha256"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.documents": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","status"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.edges": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["from_node","network_id","to_node","type"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.entities": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","external_id","id","network_id","type"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {
+      "data": [["f","webhook_url"]]
+    }
+  },
+  "knowledge.entity_links": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["entity_id","network_id","target_id","type"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.entity_names": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["entity_id","key","network_id"],
+    "left_out": [],
+    "order": ["entity_id","key"],
+    "redacted": {}
+  },
+  "knowledge.entity_tombstones": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.entity_types": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","key","network_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.event_subscriptions": {
+    "class": "left_out"
+  },
+  "knowledge.events": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["actor","area","at","data","id","network_id","stream","type"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.external_deliveries": {
+    "class": "left_out"
+  },
+  "knowledge.external_delivery_numbers": {
+    "class": "left_out"
+  },
+  "knowledge.external_system_history": {
+    "class": "left_out"
+  },
+  "knowledge.external_system_pins": {
+    "class": "left_out"
+  },
+  "knowledge.external_systems": {
+    "added": [],
+    "carried_as": {
+      "confirmed_sealed": "address"
+    },
+    "class": "travels",
+    "columns": ["confirmed_areas","created_at","created_by","disabled","id","name","network_id"],
+    "left_out": ["draft_areas","draft_pin_at","draft_sealed","last_test_at","last_test_result","last_test_status","seq","tests","waits_confirmation"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.form_days": {
+    "class": "left_out"
+  },
+  "knowledge.form_link_days": {
+    "class": "left_out"
+  },
+  "knowledge.form_links": {
+    "class": "left_out"
+  },
+  "knowledge.form_submissions": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","case_code","case_id","content","data","form_id","id","link_id","marked_at","network_id","origin","state","submitted_at"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.form_versions": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["data","form_id","network_id","number"],
+    "left_out": [],
+    "order": ["form_id","number"],
+    "redacted": {}
+  },
+  "knowledge.forms": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","state"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.gaps": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","proposal","state"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {
+      "data": [["f","vector"]]
+    }
+  },
+  "knowledge.guide_examples": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","network_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.handoffs": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["data","expires_at","id","network_id","recipient","sender"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.idempotency": {
+    "class": "left_out"
+  },
+  "knowledge.import_jobs": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["data","id","network_id","status"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.lexical_index": {
+    "class": "rebuilt"
+  },
+  "knowledge.lexical_words": {
+    "class": "rebuilt"
+  },
+  "knowledge.lexical_words_pending": {
+    "class": "rebuilt"
+  },
+  "knowledge.network_exports": {
+    "class": "left_out"
+  },
+  "knowledge.network_status": {
+    "class": "rebuilt"
+  },
+  "knowledge.notice_outbox": {
+    "class": "left_out"
+  },
+  "knowledge.onboarding_choices": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["actor","declined_at","network_id","read_at"],
+    "left_out": [],
+    "order": ["actor"],
+    "redacted": {}
+  },
+  "knowledge.pending_changes": {
+    "class": "rebuilt"
+  },
+  "knowledge.pending_items": {
+    "class": "rebuilt"
+  },
+  "knowledge.pending_trays": {
+    "class": "rebuilt"
+  },
+  "knowledge.pointer_links": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["from_id","from_type","network_id","pointer_id","use_note"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.pointer_revisions": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","pointer_id","state"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.pointers": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","broken_at","broken_reason","data","destination","health","health_episode","id","last_verified_at","network_id","state","verified_by"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.question_cache": {
+    "class": "rebuilt"
+  },
+  "knowledge.secret_audit": {
+    "class": "left_out"
+  },
+  "knowledge.secret_pins": {
+    "class": "left_out"
+  },
+  "knowledge.secret_requests": {
+    "class": "left_out"
+  },
+  "knowledge.secrets": {
+    "class": "left_out"
+  },
+  "knowledge.skill_installs": {
+    "class": "left_out"
+  },
+  "knowledge.skill_refusals": {
+    "class": "left_out"
+  },
+  "knowledge.skill_versions": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","skill_id","state"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.skills": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","kind","name","network_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.storage_ledger": {
+    "class": "rebuilt"
+  },
+  "knowledge.subscriptions": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","claim","data","id","network_id","recipient","target_key","until"],
+    "left_out": ["query_vector","seq"],
+    "order": ["seq"],
+    "redacted": {
+      "data": [["f","target","$am","vector"]]
+    }
+  },
+  "knowledge.upload_claims": {
+    "class": "left_out"
+  },
+  "knowledge.usage_log": {
+    "class": "left_out"
+  },
+  "knowledge.vault_deletions": {
+    "class": "left_out"
+  },
+  "knowledge.vault_files": {
+    "class": "left_out"
+  },
+  "knowledge.vault_parts": {
+    "class": "left_out"
+  },
+  "knowledge.vault_shredded": {
+    "class": "left_out"
+  },
+  "knowledge.vault_uploads": {
+    "class": "left_out"
+  },
+  "knowledge.vector_index": {
+    "class": "rebuilt"
+  },
+  "knowledge.work_claims": {
+    "class": "rebuilt"
+  },
+  "knowledge.work_dependencies": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["added_at","added_by","added_reason","depends_on","freed_by","id","network_id","owes_free","removed_at","removed_by","removed_reason","stuck_told_at","told_to","work_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.work_items": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","case_id","data","expected_at","expected_time","id","late_at","network_id","phase","role","state","system","visit"],
+    "left_out": ["claims_linked","seq"],
+    "order": ["seq"],
+    "redacted": {
+      "data": [["f","claim"]]
+    }
+  },
+  "knowledge.work_notes": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["agent","at","author","id","n","network_id","removed_at","removed_by","text","work_id"],
+    "left_out": [],
+    "order": ["work_id","n"],
+    "redacted": {}
+  },
+  "knowledge.workflow_follows": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","recipient","workflow_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.workflow_mail": {
+    "class": "left_out"
+  },
+  "knowledge.workflow_mail_log": {
+    "class": "left_out"
+  },
+  "knowledge.workflow_versions": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","notifies","number","state","systems","workflow_id"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "knowledge.workflows": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area","data","id","network_id","state"],
+    "left_out": ["seq"],
+    "order": ["seq"],
+    "redacted": {}
+  },
+  "networks.admin_log": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["at","by","detail","event","network_id","on","reason","source_id"],
+    "left_out": ["id"],
+    "order": ["id"],
+    "redacted": {}
+  },
+  "networks.ai_keys": {
+    "class": "left_out"
+  },
+  "networks.area_visibility": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area_id","network_id","visibility"],
+    "left_out": [],
+    "order": ["area_id"],
+    "redacted": {}
+  },
+  "networks.awaiting_members": {
+    "class": "left_out"
+  },
+  "networks.domain_events": {
+    "class": "left_out"
+  },
+  "networks.event_deliveries": {
+    "class": "left_out"
+  },
+  "networks.invitations": {
+    "class": "left_out"
+  },
+  "networks.mail_settings": {
+    "class": "left_out"
+  },
+  "networks.memberships": {
+    "added": ["email","waiting"],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["actor_id","admin","kind","name","network_id","role_reason","role_until","roles"],
+    "left_out": ["joined_at","user_id","wake_on_handoff"],
+    "order": ["actor_id"],
+    "redacted": {}
+  },
+  "networks.network_ai_credits": {
+    "class": "left_out"
+  },
+  "networks.network_expiries": {
+    "class": "left_out"
+  },
+  "networks.network_imports": {
+    "class": "left_out"
+  },
+  "networks.networks": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["id","inserted_at","name","onboarding_ended_at","updated_at"],
+    "left_out": ["importing_job","opened_by","origin","own_ai_key_required","status"],
+    "order": ["id"],
+    "redacted": {}
+  },
+  "networks.registration": {
+    "class": "left_out"
+  },
+  "networks.reserved_actors": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["actor_id","network_id"],
+    "left_out": [],
+    "order": ["actor_id"],
+    "redacted": {}
+  },
+  "networks.role_area_levels": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["area_id","level","network_id","role_id"],
+    "left_out": [],
+    "order": ["role_id","area_id"],
+    "redacted": {}
+  },
+  "networks.role_assignment_history": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["action","actor_id","at","by","network_id","reason","request_id","role_id","until"],
+    "left_out": ["id"],
+    "order": ["id"],
+    "redacted": {}
+  },
+  "networks.role_history": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["action","actor_id","at","changes","network_id","reason","request_id","role_id"],
+    "left_out": ["id"],
+    "order": ["id"],
+    "redacted": {}
+  },
+  "networks.roles": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["archived_at","area_level","area_scope","description","id","inserted_at","name","network_id","state","template","updated_at"],
+    "left_out": [],
+    "order": ["id"],
+    "redacted": {}
+  },
+  "networks.settings": {
+    "added": [],
+    "carried_as": {},
+    "class": "travels",
+    "columns": ["areas","default_level","default_ttl","description","email_document_notices","escalation_deadline","expiry_warning","network_id","pointer_freshness_days","pointer_suggestion_threshold","pointer_unanswered_days","retired_area_ids","show_member_emails","version"],
+    "left_out": ["encryption_key_ref","llm","quotas","vault_prefix"],
+    "order": ["network_id"],
+    "redacted": {}
+  }
+}

@@ -1,7 +1,7 @@
 defmodule TejenteWeb.Mail.NetworkExpiryMail do
   @moduledoc """
-  The notice that a network is going to be deleted (OR13), in the language of the administrator who gets it. It
-  promises no way to take the knowledge out: there is none for them.
+  The notice that a network is going to be deleted (OR13), in the language of the administrator who gets it,
+  with the address where they export it before that day (NX16).
   """
   use Gettext, backend: TejenteWeb.Gettext
 
@@ -9,6 +9,7 @@ defmodule TejenteWeb.Mail.NetworkExpiryMail do
 
   @spec build(%{
           required(:email) => String.t(),
+          required(:network) => String.t(),
           required(:network_name) => String.t(),
           required(:ends_at) => DateTime.t(),
           optional(:locale) => String.t() | nil
@@ -28,6 +29,9 @@ defmodule TejenteWeb.Mail.NetworkExpiryMail do
           "mail",
           "The account that created it is deleted too, unless it belongs to another network."
         ),
+        dgettext("mail", "To keep what is in it, export your network before that day: %{url}",
+          url: export_url(input.network)
+        ),
         dgettext("mail", "If you need more time, ask whoever runs this Tejente before that day.")
       ]
 
@@ -39,6 +43,13 @@ defmodule TejenteWeb.Mail.NetworkExpiryMail do
         html: Enum.map_join(lines, "\n", &"<p>#{html(&1)}</p>") <> "\n"
       }
     end)
+  end
+
+  defp export_url(network) do
+    base =
+      if Mail.public_url() == "", do: TejenteWeb.Endpoint.url(), else: Mail.public_url()
+
+    base <> "/n/" <> network <> "/settings/export"
   end
 
   defp html(text), do: text |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()

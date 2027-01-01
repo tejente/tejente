@@ -31,6 +31,19 @@ defmodule TejenteWeb.AdminHubLive do
   @impl true
   def handle_info({:domain_event, _}, socket), do: {:noreply, refresh(socket)}
   def handle_info({:network_changed, _}, socket), do: {:noreply, refresh(socket)}
+
+  # those who wait since an import were invited, corrected or discarded: the tables around them change
+  def handle_info(:awaiting_changed, socket), do: {:noreply, refresh(socket)}
+
+  def handle_info({:invitation_sent, actor_id, sent}, %{assigns: %{tab: :members}} = socket) do
+    Phoenix.LiveView.send_update(TejenteWeb.AdminHub.AwaitingMembers,
+      id: "awaiting-members",
+      delivered: {actor_id, sent}
+    )
+
+    {:noreply, socket}
+  end
+
   def handle_info(_message, socket), do: {:noreply, socket}
 
   # the open tab reloads its own data

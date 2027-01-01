@@ -5,7 +5,7 @@ defmodule Tejente.Networks.Memberships.Application.ResendInvitation do
   nor one with a role that can no longer be given (RP8): an expired one does not keep a role from being archived.
   It counts for the invitations of a day (OR6). Returns the token once.
   """
-  alias Tejente.Networks.Memberships.Application.Invitations
+  alias Tejente.Networks.Memberships.Application.{Awaiting, Invitations}
   alias Tejente.Networks.Memberships.Domain.Invitation
   alias Tejente.Networks.Roles.Domain.Catalog
 
@@ -15,12 +15,18 @@ defmodule Tejente.Networks.Memberships.Application.ResendInvitation do
     with {:ok, network, caller} <- Invitations.admin_of(input, deps),
          %Invitation{status: :pending} = i <-
            deps.invitations.get(network.id.value, input[:id]) || {:error, :not_found},
-         :ok <- Invitations.actor_free?(deps, network.id.value, i.actor_id, i.id) do
+         :ok <- free(deps, network.id.value, i) do
       reissue(deps, network, i, caller.actor_id)
     else
       %Invitation{} -> {:error, :not_pending}
       other -> other
     end
+  end
+
+  # the invitation of one who waits since an import is theirs: their own name does not stand in its way
+  defp free(deps, network, invitation) do
+    waiting = Awaiting.own(deps, network, invitation)
+    Invitations.actor_free?(deps, network, invitation.actor_id, invitation.id, waiting)
   end
 
   defp reissue(deps, network, invitation, by) do

@@ -131,7 +131,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
   def now(deps), do: deps.clock.utc_now()
 
   @doc "Whether `actor_id` can still be given in `network`: not taken, not reserved, not promised."
-  def actor_free?(deps, network, actor_id, except_invitation \\ nil) do
+  def actor_free?(deps, network, actor_id, except_invitation \\ nil, except_waiting \\ nil) do
     now = now(deps)
 
     cond do
@@ -144,12 +144,47 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
       deps.memberships.actor_reserved?(network, actor_id) ->
         {:error, :actor_reserved}
 
+      # a member of an imported network who waits: their actor is not given to another
+      waiting_called?(deps, network, actor_id, except_waiting) ->
+        {:error, :actor_taken}
+
       promised?(deps, network, actor_id, except_invitation, now) ->
         {:error, :actor_taken}
 
       true ->
         :ok
     end
+  end
+
+  @doc "NI11: whether `text` identifies one of those who wait, other than `except`."
+  def waiting_called?(deps, network, text, except \\ nil),
+    do:
+      Enum.any?(
+        deps.memberships.awaiting(network),
+        &(&1.actor_id != except and waiting?(&1, text))
+      )
+
+  @doc """
+  NI11: who waits is invited with their own actor id: their e-mail under another one would make them two,
+  `{:error, {:awaiting_member, actor_id}}`.
+  """
+  def not_waiting(deps, network, email, actor_id) do
+    wanted = email |> to_string() |> String.trim() |> String.downcase()
+
+    case Enum.find(
+           deps.memberships.awaiting(network),
+           &(&1.email != nil and String.downcase(&1.email) == wanted and &1.actor_id != actor_id)
+         ) do
+      nil -> :ok
+      member -> {:error, {:awaiting_member, member.actor_id}}
+    end
+  end
+
+  defp waiting?(member, text) do
+    wanted = String.downcase(text)
+
+    wanted == String.downcase(member.actor_id) or
+      (member.name != nil and wanted == String.downcase(member.name))
   end
 
   defp promised?(deps, network, actor_id, except, now) do

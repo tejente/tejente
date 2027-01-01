@@ -8,7 +8,7 @@ defmodule Tejente.Knowledge.Shared.Application.FollowQueue do
   `about` carries the case and the work of the caller: at that point they may not be stored yet.
   """
   alias Tejente.Knowledge.Follows.Domain.{Events, Follow}
-  alias Tejente.Knowledge.Shared.Application.Deps
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.Tx
 
   @spec enqueue(Deps.t(), Tx.t(), map(), map()) :: :ok
@@ -27,7 +27,8 @@ defmodule Tejente.Knowledge.Shared.Application.FollowQueue do
          {workflow_id, phase, facts} <- source(d, tx, event, about),
          [_ | _] = wanting <-
            Enum.filter(follows, fn f ->
-             f.workflow_id == workflow_id and Follow.wants?(f, spec.name, phase)
+             f.workflow_id == workflow_id and Follow.wants?(f, spec.name, phase) and
+               not Context.awaiting?(d, f.recipient)
            end) do
       data =
         facts.()

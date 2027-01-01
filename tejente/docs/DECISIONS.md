@@ -5658,3 +5658,372 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 
 - The format of the fleet folder and the commands are public from here: a change has to read what is there.
 - `fleet-macos` is seen for the first time in the pull request of a release.
+
+## ADR-156: The package of a network, and where it lives
+
+- **Date:** 2027-01-01
+- **Status:** Accepted (scope decided by Ricardo, 2027-01-01)
+- **Context:** A network has to leave one instance and enter another. `network.json` carries areas and members,
+  no content. The two schemas of a network belong to two contexts that may not depend on each other, and the
+  format is of neither. The file is read on a server from whoever hands it over.
+
+### Decision
+
+- **The format is in the kernel** (`Tejente.Shared.NetworkPackage`): the only code every context may use. It
+  knows no table and no context; it uses Elixir, `:zlib`, `:crypto` and files. A new app for it was not made:
+  it would add a build and image step for a few modules.
+- **Each context declares its tables** (`<ctx>/shared/infrastructure/package_tables.ex`, beside
+  `TenantGuard`), as data of the kernel's `Table`. A test of each context compares it with the database.
+  Who composes an export passes the collections of both to the writer and the reader.
+- **A zip written by the project, not `:zip`.** The tests run on OTP 27.0.1, whose `:zip` has no Zip64, and
+  `:zip` was not known to keep an entry out of memory on any version. The writer deflates lines and stores
+  files, states every size with Zip64 and patches the local header instead of using data descriptors.
+- **The reader takes only what the writer writes:** no comment, no data descriptor, no extra field but Zip64,
+  no gap between entries. A package unzipped and zipped again by another tool is refused.
+- **JSON is measured before it is decoded.** Decoding takes many times the memory of the text (a 260 KB zip
+  reached 2.4 GB) and raises on a huge integer. One pass that keeps three counts refuses depth, number of values
+  and length of numbers; the decoder's failures, raised or returned, are refusals. The values of the manifest are
+  also bounded by the number of entries of the zip. Measured peaks: refusing a hostile line or manifest, under
+  65 MB; the most complex line taken, 60 MB; the manifest of 200,000 entries, about 530 MB.
+- **The writer guarantees the reader takes it:** an entry that would expand too much is stored, with a floor of
+  `total floor / max entries`, so that what stays below it never adds up to more than the whole may expand.
+- **JSON lines,** one file per table (`knowledge.claims`, `networks.roles`), so that nothing is loaded whole.
+- **Ids are kept.** Numbers of a sequence shared by the instance do not travel: lines go in their order.
+- **The address of an external system travels readable;** its signing secret does not (Ricardo).
+- **Left out beyond secrets** (to be corrected in review): usage and questions, open form links, MCP event
+  webhooks, whether the network is suspended, when each member joined and the wake preference, and the AI
+  settings, limits, vault prefix and key reference of the settings.
+
+### Consequences
+
+- The package is not encrypted: it holds the content of the network and the e-mails of its members (SPRINT-183
+  adds the password).
+- A piece of a `jsonb` column that must not travel has to be declared by path: the tests see a new column, not
+  a new field inside a document.
+- What the destination has to do: compute vectors and indexes, number sequences, give each external system a
+  new signing secret, point each document version at its own vault, and find members by e-mail.
+- The largest legitimate rows are an import of 25 MB of text in segments and long histories, tens of thousands
+  of values. A row beyond a limit stops the export with its reason.
+- The package is created with mode 600. It is empty and has the mode of the umask for an instant before that:
+  Erlang cannot create it with the mode.
+- `reduce_collection` and `reduce_file` check size and hash at the end of an entry: an import verifies the
+  package first, or undoes what it did when they refuse.
+
+## ADR-157: the export of a whole network is prepared in background and kept sealed in the vault (SPRINT-180)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+ADR-156 fixed the package. An administrator of a network needs to ask for the one of the whole network, which may
+take long, and download it later. TN6 gave "export" to the instance admin only.
+
+### Decision
+
+- **Who.** The administrator of the network by membership, signed in on the web, read again on each call
+  (`Administrators` port, as external systems). Not the instance account: it does not read content (TN6).
+- **A module `exports` of `knowledge`,** which holds most of the rows and all the files, with a tenant table
+  `network_exports` (no content). What is of `networks` and `accounts` comes through a port the web composes
+  (`NetworkSource`): contexts do not call each other.
+- **A process of its own,** not the scheduler: a suspended network takes an export, and one may outlast a tick.
+  A lease on the clock of the database, renewed by a heartbeat process; three attempts. The read of the database
+  waits for a turn of `Scheduler.Gate` (TN14), the copy of files does not hold one.
+- **One snapshot.** `knowledge` is read in one `REPEATABLE READ, READ ONLY` transaction through cursors, with the
+  network in every query and Row Level Security. Under `READ COMMITTED` a test shows a document written meanwhile
+  in the package; under `REPEATABLE READ` it is not. It lasts at most ten minutes.
+- **Order of reads across contexts.** There is no transaction over two contexts. `networks` is read (one snapshot
+  of its own), then the snapshot of `knowledge`, then `networks` again, and the second read of `networks` goes in
+  the package. What `knowledge` rows point at there (the network, its settings and areas, the roles and what they
+  give, the visibility of areas) must be equal in both reads; otherwise the rows are read again, three times at
+  most. Histories only grow between the two. Members do not: removing one deletes its membership row and, in the same
+  transaction, reserves its actor id in `reserved_actors`, which travels. So what `knowledge` rows say of a member
+  removed meanwhile resolves to a reserved actor, with no membership and no e-mail in the package.
+- **Files after the rows,** outside any transaction. References are the `vault_ref` and `vault` fields of stored
+  objects and the streams of files kept with no document. A file that is gone and that only a retired document had
+  (`retired`), or that nothing holds (`not_kept`: an older state of a claim), is listed as missing; one that
+  something holds fails the export. The name and media type of a file kept with no document are only in the
+  vault, so `knowledge.files` carries those of every file.
+- **The address of an external system** is opened from `confirmed_sealed` and travels as `address`; the signing
+  secret stays, and so does the draft.
+- **Kept in the vault,** so it is sealed with the key of the network, is there from every server with S3 and goes
+  with the network (TN10) with no code of its own. Behind 32 random bytes: the vault keeps one object per content,
+  and without them a deposit of the downloaded zip would be the same object, destroyed with the export. The row
+  notes each content before the vault is asked to keep it, so none is orphaned.
+  Only the holder of the lease drops the contents a row names; a server that lost it touches none of them, and
+  shreds what it stored itself when it learns so.
+- **Download** at `/n/:network/exports/:id/download`, a browser session route: no token to guess or reuse.
+- **The admin log** gets `export.requested`, `export.downloaded` and `export.removed` by an event
+  (`knowledge.network_export.acted.v1`), published in the transaction of the change.
+
+### Consequences
+
+- The plain package is on the disk of the server while it is made (folder 700, files 600), and needs room for it
+  there and again in the vault. What a killed server leaves is swept after fifteen minutes without activity.
+- A snapshot holds back vacuum while it lasts.
+- **What is purged or retired later stays in an export.** A ready export, or one being prepared, keeps until it
+  is removed or expires (7 days) the text of an entity purged and the content of documents retired after its
+  snapshot. Backups already do the same, and the purge of an entity (EN21) does not touch the vault. Whoever needs
+  it gone removes the export. Confidence: medium. It changes if a legal demand needs an erasure to reach exports
+  at once.
+- A download is logged when it is granted, whether or not it ends: not a HEAD, nor one refused for want of a turn
+  or because the file cannot be opened.
+- A new ready export removes the one before. On the disk vault a download already running ends, as the file stays
+  open; on S3 it is cut once the cleaner removes the object, within `TEJENTE_JOBS_INTERVAL`, and is asked again.
+- A node with `TEJENTE_JOBS_INTERVAL=0` refuses to take a request, even when another node of the same database
+  would prepare it.
+- There is no limit on how often one is asked; each new one mails the other administrators.
+- A server that stalls past its lease while the export is removed, and then dies after storing and before saying
+  so, leaves that one content in the vault until the network is deleted.
+- A member removed and an area changed at once may make the rows be read again.
+- Rolling back the migration drops the table; sealed files it named stay until their network is deleted.
+
+## ADR-158: a network is imported as a new one that does not exist until it is whole (SPRINT-181)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+ADR-156 fixed the package and ADR-157 the export. The instance account must be able to bring one in. The package
+is written by somebody else, and files cannot be stored in the transaction of the rows.
+
+### Decision
+
+- **Who.** The permission `networks.network.import`, of `instance_admin` only, for a person signed in.
+- **A state, not one transaction.** `knowledge.network_status` records the import before any content. In
+  `networks` the row of the network only reserves the id (status `deleted` plus `importing_job`, so the previous
+  release takes it for a tombstone); every other row of `networks` is written in the activating transaction.
+- **One server at a time,** under a lease on the job, renewed by a heartbeat. Each claim raises an epoch, and
+  every write of `knowledge` rows checks it: a server that comes back writes and removes nothing. A server that
+  died is not resumed: what it wrote is purged and the import fails, to be asked again. Every step of `networks`
+  also requires the job to be in the state the server left it, so a cancel accepted while the package is read
+  ends the import.
+- **It opens once.** With the row of the status locked, the rows of `knowledge` are counted against the manifest
+  and every file looked for in the vault; only then is the network activated and opened, by a conditional update.
+  From there nothing opens it again: a suspension holds, and a deletion ends the import as failed.
+- **A purge** removes the rows with the fence locked, then the vault with no transaction open (a large one takes
+  long) while the row of the status keeps the id, and frees the id last. A new holder repeats what is missing.
+  One purge of an id runs at a time, under a Postgres advisory lock of its session: a holder that has just lost
+  its lease ends removing before another frees the id, so it never removes the files of a later import.
+- **A lease is kept through trouble.** A renewal that fails (the database away, or the row of the job held by
+  the activation itself) is tried again at the next beat; only `:lost` stops the heartbeat.
+- **A value is refused only when code would act on it:** turn it into an atom, a struct or a permission, or
+  fail on it. What a history says was done (`role_history.action`, `role_assignment_history.action`,
+  `admin_log.event`) and what a caller chose to name something (`request_id`, `source_id`, `external_id`, the
+  id an external system gives a work note) is text, with whatever characters.
+- **The package is hostile.** Besides NP6 and NP10-NP13, every stored document is walked before `Codec` sees it:
+  closed lists of structs per column, atoms the code itself writes, closed values for states, bounded depth,
+  numbers and dates; the kind of every field and list element, nested structs included. Columns come from the
+  static declarations, and every text column that travels is in a closed list or declared free text
+  (`Columns` in `knowledge`, `ImportCheck` in `networks`), which a test compares with the database. The
+  documents of the logs of `networks` must be objects. A test imports a network built through the use cases with
+  something in every travelling collection, from and to disk and S3 (NI5, NI15), so that what a real network
+  holds is not refused.
+- **Bounded.** `knowledge` rows are read 200 at a time and of a file only its hash is kept. The rows of
+  `networks` are held together: at most 200 000 and 128 MiB.
+- **Rows** go in by `jsonb_populate_recordset`, in the order of the package, numbered again. Nothing goes through
+  the use cases, so nothing is emitted.
+- **Upload** in parts of 8 MiB, sealed in the vault under a scope of no network, dropped when the import ends and,
+  if never finished, after a day. The limit is `TEJENTE_IMPORT_MAX_MB` (5120).
+- **Members wait** in `networks.awaiting_members`. They are actors of the network with no account: LoadNetworkConfig
+  marks them `awaiting` and nothing is sent to them. Accepting an invitation for their actor id takes their name
+  and the end and reason of their roles. Nobody else can be given that actor id or that name, and their e-mail
+  is not invited under another actor id. Who joins and finds their name taken joins without it. A package of a
+  network that already holds both, which its lines tell apart (`waiting`), is taken with the one who joined
+  keeping the e-mail and the name, and who waits their actor id.
+- **One form rule.** The e-mail, actor id and role id of a member are `Identity`, and the name of a network
+  `Network.name/1`, for the writers and for the import: no network holds a value it cannot be imported with.
+  An actor id and a role id are at most 300 bytes, what a package carries (`Lines`). An unanswered yes or no of a
+  document whose struct starts it as `false` is written as `false`.
+- **The administrator** is invited as the instance (AUTH22). With mail the instance account never sees the link.
+- **External systems** get a new secret and wait (`waits_confirmation`). A phase may be theirs meanwhile; the
+  store queues nothing without a confirmed address, and the test that confirms queues the open phases.
+
+### What is not restored
+
+Accounts, sessions and API keys; invitations; links of forms (a submission keeps the id of its link, which no
+longer exists); webhook subscriptions of agents; the AI key, the mail, model settings and limits of the
+network; signing secrets, PINs and tests of external systems; leases and works held by agents or systems; the
+status and the last change date of the network (a suspended one comes in active: only the instance account
+imports, and it can suspend it again); sequence numbers. Imports of
+documents pending or running arrive failed. Vectors, indexed words, pending trays and the storage count are
+rebuilt. The instance adds to the admin log what it does.
+
+### Consequences
+
+- A member an administrator named `system`, `system:…` or `instance-admin` exports and is refused on import:
+  the writers take those actor ids (AUTH22) and a package somebody else wrote may not bring them (NI4).
+- The rows of `networks` are written in one transaction, from memory, with a limit of 200 000 rows and 128 MiB.
+  The export has no such limit: a network with more administration rows, most likely of its admin log, exports
+  and cannot be imported.
+- **Do not import during an update.** The window of the previous release is the whole import. It takes the
+  reserved row of `networks` for a deleted network whenever it boots. A trigger on `knowledge.network_status`
+  keeps the row of an import it would mark `deleted`, so it purges nothing and the import goes on (the release
+  after it clears `importing_job` when it records a delete, which the trigger lets through). Two cases are not
+  closed, as the two contexts commit apart and the earlier release cannot be changed:
+  - it boots between the two reservations of the id (`networks`, then `knowledge`): it writes the row of
+    `knowledge` first, the import fails and that id cannot be used again;
+  - it read the reserved row at any time of the import and writes after the activation: `networks` says active,
+    `knowledge` says deleted, and the rows are kept. Nothing puts it right by itself: it is recovered only by
+    hand, setting `knowledge.network_status.status` of that network to `active`.
+- A holder that stalls inside a purge, with its connection still alive, keeps the other servers from ending
+  that purge until it goes on or its connection drops.
+- Not checked as references, as a real network may hold them dangling and nothing resolves them into access: the
+  anchor of a handoff, a link of a work to a gap, the proposal of a gap (a claim or a pointer, and a claim may
+  have been purged with its entity since), the canonical gap of a duplicate, the claim a claim was merged into,
+  the recipients a document is shared with, and the authors of events, notes and histories.
+- A server that stalls past its lease while storing a file, and stores it after the purge, leaves that file
+  unreferenced until a network of that id is deleted.
+- A server that is alive but stuck keeps its import, as its heartbeat goes on.
+- An indexing given up after five attempts leaves `search` and `whoami` saying `failed`; the instance account can
+  have it tried again (`NetworkImports.reindex/2`), also for one left without meaning for lack of a model.
+- The address of an external system is checked for its form on arrival, and for where it leads when something is
+  sent to it, as any address.
+- Skills and workflows of a package are instructions for agents: it must come from somebody trusted.
+- Rolling back the migrations drops the jobs and the members who wait; it is done by not importing.
+
+*Added by SPRINT-183:* of a protected package, only the account that began the upload unlocks and hands it over
+(ADR-160). The rest of this decision holds for plain packages and for cancelling.
+
+## ADR-159: who waits after an import is invited by an administrator, and the package is sent by its own doors (SPRINT-182)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+ADR-158 leaves the members of an imported network waiting, with no screen. A package can put any e-mail, role or
+administrator flag on them, and it can be too large for the memory of a browser.
+
+### Decision
+
+- **Only an administrator of the network** reads who waits and acts on them, by membership, read on each call.
+  The instance account sees nothing of them.
+- **Their own path** (`InviteAwaiting`), with their actor id, which `CreateInvitation` keeps refusing. AUTH21 is
+  asked when inviting and again when accepting. The `admin` flag and the roles that came in the package are shown
+  before inviting, and inviting who would administer asks to confirm. A role that ended is not given back; one
+  the network no longer has is left out and said.
+- **One at a time in a network** (an advisory lock), so that somebody with an open invitation gets no other. «Invite
+  all» is one transaction for each person: a refusal or the limit of a day leaves what was made.
+- **Correcting an e-mail revokes** the invitation sent to the old one. **Discarding** reserves the actor id, as of
+  a member who left, and publishes `networks.member.removed.v1`.
+- **The signing secret of an imported external system is made when its administrator asks for it**, and shown once
+  (XS3): the one the import made was shown to nobody.
+- **The package is sent to a controller** (`/admin/networks/imports`), with the session of the browser and its
+  CSRF token, not through the LiveView: the page slices the file in parts of 8 MiB and asks which arrived. The
+  account is read on each request.
+- **The script's requests have their own pipeline** (`:browser_json`): they accept JSON and keep the session,
+  the CSRF token, the actor, the language and the security headers of the browser.
+- **The e-mail the administrator saw travels with the invitation**: AUTH21 is asked of the account of that
+  address, so one corrected meanwhile refuses.
+- **Locks are taken in one order**, the account and then those who wait, by inviting and accepting; correcting
+  and discarding take the second.
+- **A refusal of a package is shown as a code and a path of the format**: names, identifiers and values come from
+  the package and are not for the instance account.
+- **A network being imported keeps its changes waiting**: nothing loads its configuration before it opens.
+
+### Consequences
+
+An import that fails drops its upload (ADR-158): an address already taken means sending the file again. An
+invitation whose role is archived before it is accepted is refused, and the administrator revokes it and invites
+again.
+
+
+## ADR-160: an export may take a password, applied when it is prepared, and the file is sealed by the project (SPRINT-183)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+The package is a plain zip with everything in a network (ADR-156). Whoever asks may want it protected. `:zip` does
+not encrypt and the image has no program for it.
+
+### Decision
+
+- **Optional.** The plain zip stays the default (Ricardo). A password is 12 to 256 characters, at most 1024 bytes,
+  in NFC, typed twice.
+- **Applied when the export is prepared, not when it is downloaded.** The password is sent once, in the body of
+  the request; the download stays a plain `GET` with nothing secret; the vault holds the protected file, so what is
+  stored is already protected. Applying it on downloading would ask for it each time and encrypt while streaming.
+- **A file of its own,** extension `.tejente`. All numbers big-endian:
+
+  | Offset | Bytes | What |
+  |---|---|---|
+  | 0 | 4 | `TJNP` |
+  | 4 | 1 | version of this layout, 1 |
+  | 5 | 1 | derivation: 1 is PBKDF2-HMAC-SHA256 |
+  | 6 | 4 | iterations |
+  | 10 | 16 | salt of the password |
+  | 26 | 16 | salt of the file, new each time it is written |
+  | 42 | 4 | size of a block of clear text, 1048576 |
+  | 46 | 32 | check of the password |
+  | 78 | | blocks: ciphertext (at most one block) and a tag of 16 bytes |
+
+  `master = PBKDF2(password, salt, iterations, 32)`. `check = HMAC(master, "tejente-protected-package:check:v1")`.
+  The file key is `HMAC(master, "tejente-protected-package:file:v1" || file salt)`. The blocks are those of
+  `BlockFile` (ADR-092): AES-256-GCM, the nonce four zero bytes and the index of the block in 8, and as
+  authenticated data the whole header, the index and whether it is the last. So a block moved, repeated, dropped or
+  appended, a file cut and a header changed do not open.
+- **Cost.** 600,000 iterations, the figure of today's recommendations for PBKDF2-HMAC-SHA256; 42 ms on the
+  development machine (Apple silicon; 1,000,000 took 70 ms). Before deriving, an import takes only 600,000 to
+  5,000,000 (352 ms): more would be a way to keep the server busy, less a downgrade.
+- **The password is not kept.** What waits for the background job is the master key, sealed with AES-GCM under a key
+  of the instance (from `event_secret_key`) and bound to that export or import. It is removed when the job ends,
+  fails or is cancelled, and with the row. The column is redacted in `inspect` and written with `log: false`.
+- **Importing** reads the first bytes, in the browser before sending anything and again on the server. The password
+  is asked at once and tried when the first part is there, so a wrong one costs no second upload. Tries are counted
+  in the row before each one; after 10 the file is removed and the import fails, also when the server that
+  counted the last one died (the next try ends it). The script never sends a password again by itself: an
+  unanswered try is shown, and the person presses again; once opened, asking again costs nothing.
+- **Of whoever began it.** A protected upload is opened and handed over only by the account that started it
+  (`requested_by`), checked in the use cases with the row locked: otherwise another instance account could take
+  an opened upload under its own e-mail without knowing the password. A plain package keeps the rule of
+  ADR-158, and cancelling either stays open to any instance account. The protected file is opened into
+  the swept workspace and from there it is a package as any other.
+
+### Consequences
+
+- Nobody can recover a password.
+- A wrong password and a changed byte in the salt, cost or check of the header cannot be told apart: both are
+  said as a password that does not open the file. Anything changed in the blocks, and a file cut, are said as
+  damaged.
+- The check lets whoever has the file try passwords without opening any block; so would the first block. The
+  defence is the password and the cost.
+- An instance whose `event_secret_key` changes while a job waits cannot open the sealed key: the job fails.
+- An export asked where the background jobs never run keeps its sealed key until it is removed.
+- While a protected export is prepared, the plain zip is in the workspace (mode 600) until the sealed one is
+  written, and the disk holds both.
+- One additive column in each of `knowledge.network_exports` and `networks.network_imports`. Rolling them back
+  loses only the passwords of jobs in progress.
+
+## ADR-161: a release takes the formats of the last two years, through converters, with an example of each (SPRINT-183)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+A package exported today must be imported later. Nothing proves it unless a file of each format is kept and imported.
+
+### Decision
+
+- **Two years** (Ricardo) means: a release takes the present format and every earlier one that a release of the
+  last two years wrote. `Formats.history/0` says, of each format, when a release first wrote a later one; two
+  years after that date its converter and example may be removed. A test fails if one is missing before.
+- **A converter takes a package of one format to the next** (`Converter`), pure: which collections the earlier one
+  had, which make each of the next, and what a line becomes. `Formats.upgrade/5` applies them in turn and writes
+  each result with `Writer`, in the workspace, and reads it back with `Reader` and its limits. Then it is checked
+  as any package (NI3, NI4). A line a converter makes keeps the limits of a line; one that fails refuses the
+  package. There is none today: format 1 is the only one. The chain is proved with an invented format 0 that
+  lives only in the tests.
+- **One example per format, not per release** (`test/fixtures/network_packages/format-N`): the source as text, the
+  zip packed from it, what it must hold once imported and which tables and columns travelled. The tests of CI
+  import all of them; there is no new job.
+- **The shape is pinned.** A test compares the tables and columns both contexts declare with those of the example
+  of the present format; a change fails until the format is raised. `/release` checks that an example a release
+  has written was not edited.
+
+### Consequences
+
+- The shape does not see inside a `jsonb` column: a change of what is stored there is seen only if the example has
+  it and its import changes. Whoever changes a stored document decides whether it is a new format.
+- The example is made from the invented network of the tests. It has what that network has: a kind of row added
+  later is not in it until the next format.
+- Converting takes room in the workspace for one more package.

@@ -198,6 +198,15 @@ defmodule TejenteWeb.AdminHub.MembersTab do
         </div>
       </section>
 
+      <.live_component
+        module={TejenteWeb.AdminHub.AwaitingMembers}
+        id="awaiting-members"
+        network={@network}
+        network_name={@network_name}
+        current_actor={@current_actor}
+        read_only={@read_only}
+      />
+
       <div class="cj-table-wrap">
         <table class="cj-table">
           <thead>

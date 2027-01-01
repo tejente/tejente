@@ -253,7 +253,7 @@ defmodule TejenteWeb.Mcp.WriteToolsTest do
       call.("pedro", "subscribe", %{
         "requestId" => rid(),
         "target" => %{"claim" => wool},
-        "until" => "2027-01-01T00:00:00Z"
+        "until" => DateTime.utc_now() |> DateTime.add(30, :day) |> DateTime.to_iso8601()
       }).body
 
     assert %{"subscriptionId" => sub_id} = sub

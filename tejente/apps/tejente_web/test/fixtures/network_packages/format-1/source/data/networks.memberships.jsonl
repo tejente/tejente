@@ -1,0 +1,4 @@
+{"actor_id":"asker","admin":false,"email":"user-a6334507-821c-4d44-b1cf-b93722399d6c@example.com","kind":"agent","name":null,"network_id":"example-studio","role_reason":{},"role_until":{},"roles":[]}
+{"actor_id":"auditor","admin":true,"email":"user-734cd803-0891-4dbd-a1cb-2511d117e4fa@example.com","kind":"person","name":null,"network_id":"example-studio","role_reason":{},"role_until":{},"roles":["role:boss"]}
+{"actor_id":"boss","admin":true,"email":"user-552ed40c-e57b-4254-a5d4-fb4539df176e@example.com","kind":"person","name":null,"network_id":"example-studio","role_reason":{},"role_until":{},"roles":["role:boss","role:director"]}
+{"actor_id":"odonnell","admin":true,"email":"o'donnell-8707@example.com","kind":"person","name":null,"network_id":"example-studio","role_reason":{},"role_until":{},"roles":[]}

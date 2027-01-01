@@ -6,7 +6,8 @@ defmodule TejenteWeb.NetScope do
 
   Assigns: `network`, `network_name`, `member` (domain actor), `me` (roles and areas it decides in),
   `deps`, `admin` (network admin: areas and members), `ai_key_alert` (AIK4, AIK6, only for its admins),
-  `ends_at` (OR13, only for its admins: when the network is deleted), `legal_pending` (LT14), `read_only` (suspended network), `networks` (the
+  `ends_at` (OR13, only for its admins: when the network is deleted), `indexing` (NI23: the search still being built
+  after an import), `legal_pending` (LT14), `read_only` (suspended network), `networks` (the
   user's), `member_name`, `inbox_count`.
 
   A user who is not a member and a network that does not exist look the same: back to the picker
@@ -58,6 +59,7 @@ defmodule TejenteWeb.NetScope do
         :read_only,
         :ai_key_alert,
         :ends_at,
+        :indexing,
         :legal_pending,
         :current_path
       ])
@@ -128,6 +130,7 @@ defmodule TejenteWeb.NetScope do
         admin: member.admin,
         read_only: member.network_status != :active,
         networks: networks,
+        indexing: deps.network_status.indexing(deps.scope),
         inbox_count: Net.inbox_count(deps, me, socket.assigns.current_actor),
         documents_count: Net.documents_count(deps, member.actor.id, socket.assigns.current_actor),
         work_count: Net.work_count(deps, member.actor.id, socket.assigns.current_actor)
@@ -165,6 +168,7 @@ defmodule TejenteWeb.NetScope do
      assign(socket,
        ai_key_alert: NetworkAiKey.alert(socket.assigns),
        ends_at: OpenRegistration.ends_at(socket.assigns),
+       indexing: socket.assigns.deps.network_status.indexing(socket.assigns.deps.scope),
        inbox_count:
          Net.inbox_count(socket.assigns.deps, socket.assigns.me, socket.assigns.current_actor),
        work_count:

@@ -40,6 +40,13 @@ The repository needs Settings → Actions → "Allow GitHub Actions to create an
 
 Only commits that touch `tejente/` count. Types and PR titles: [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
+## The formats of the package of a network
+
+A release takes the packages written by the releases of the last two years (ADR-161). Each format has an example
+under `tejente/apps/tejente_web/test/fixtures/network_packages`, and the tests of every pull request import all of
+them and fail when what travels changes without a new format: no job of its own. What the tests cannot see, that
+an example a release has written was not edited, `/release` checks against the last tag.
+
 ## Configuration
 
 - `tejente/mix.exs` is the version source; there is no `VERSION` file.

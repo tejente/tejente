@@ -25,9 +25,26 @@ defmodule TejenteWeb.Router do
     plug TejenteWeb.ApiAuth
   end
 
+  # NI16: the doors that the script of a page calls with `accept: application/json`, as a signed in person
+  pipeline :browser_json do
+    plug :accepts, ["json"]
+    plug :fetch_session
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+    plug :fetch_current_actor
+    plug TejenteWeb.Locale
+  end
+
   # PWR1, CL1: without mail configured the doors by e-mail (recovery link, sign-in code) do not exist
   pipeline :recovery do
     plug TejenteWeb.RequireMail
+  end
+
+  # NX21: a form with a password sent with no script. No session is touched and nothing is logged: the names of
+  # its fields are not all among the filtered parameters.
+  scope "/", TejenteWeb do
+    post "/settings", PasswordFormController, :back, log: false
+    post "/n/:network/settings/export", PasswordFormController, :back, log: false
   end
 
   scope "/password", TejenteWeb do
@@ -71,6 +88,8 @@ defmodule TejenteWeb.Router do
     get "/legal/privacy", LegalController, :privacy
     # LT16: the button of the notice
     post "/legal/accept", LegalController, :accept
+    # NX10: the whole export of a network, for its administrator
+    get "/n/:network/exports/:id/download", NetworkArchiveController, :show
     get "/change-password", PasswordChangeController, :new
     post "/change-password", PasswordChangeController, :create
 
@@ -156,6 +175,7 @@ defmodule TejenteWeb.Router do
       live "/n/:network/settings/network", NetworkSettingsLive
       live "/n/:network/settings/email", NetworkMailLive
       live "/n/:network/settings/ai", NetworkAiKeyLive
+      live "/n/:network/settings/export", NetworkExportLive
       live "/n/:network/settings/systems", ExternalSystemsLive, :index
       live "/n/:network/settings/systems/new", ExternalSystemsLive, :new
       live "/n/:network/settings/systems/:id", ExternalSystemsLive, :show
@@ -235,6 +255,16 @@ defmodule TejenteWeb.Router do
       live "/admin/networks", AdminNetworksLive
     end
 
+    # NI16: the import of a whole network
+    live_session :instance_import,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.import"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/networks/import", NetworkImportLive
+    end
+
     live_session :instance_costs,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "knowledge.ai_cost.read"}},
@@ -255,6 +285,17 @@ defmodule TejenteWeb.Router do
       ] do
       live "/outbox", OutboxLive
     end
+  end
+
+  # NI16: the package of a network to import, by parts
+  scope "/admin/networks/imports", TejenteWeb do
+    pipe_through :browser_json
+
+    post "/", NetworkImportController, :create
+    get "/:id", NetworkImportController, :show
+    put "/:id/parts/:number", NetworkImportController, :part
+    post "/:id/unlock", NetworkImportController, :unlock
+    post "/:id/submit", NetworkImportController, :submit
   end
 
   scope "/api", TejenteWeb do

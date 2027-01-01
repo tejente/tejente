@@ -215,7 +215,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **TN3** When a command references an object of another network, the core shall answer `:not_found`, never revealing its existence. — `t-cross-not-found`
 - **TN4** If an actor of one network acts with another network's context, the core shall reject it. — `t-foreign-actor`
 - **TN5** While a network is `suspended`, the core shall reject writes and allow reads; a `deleted` network is gone. — `t-suspended`
-- **TN6** *(amended by SPRINT-116, ADR-121)* Only the instance admin shall create, suspend, export or delete a network, except the one a person creates for themselves while registration is open (OR3); the instance admin shall not read claims. — `t-lifecycle`
+- **TN6** *(amended by SPRINT-116, ADR-121, and SPRINT-180, ADR-157)* Only the instance admin shall create, suspend, export or delete a network, except the one a person creates for themselves while registration is open (OR3); the instance admin shall not read claims. "Export" here is the configuration (`network.json`: areas and members, never content). The export of the whole network, content included, is of its administrators by membership and of nobody else (NX2): not of the instance admin. — `t-lifecycle`
 - **TN7** Area locks of one network shall never block another (`hash64({network_id, area_id})`). — `t-locks`
 - **TN8** The database shall enforce isolation: RLS on every tenant table, `SET LOCAL app.network_id` per transaction, app role without `BYPASSRLS`, and a query guard that raises on a tenant query without `network_id`. — `t-rls`, `t-guard`
 - **TN9** Vector search recall shall hold with networks of very different size. *(2026-12-27)* The search sets how it scans in its own transaction, so it also holds behind a pooler in transaction mode. — `t-recall`, `vector recall › TN9 …`
@@ -1685,3 +1685,147 @@ The guide is [`FLEET.md`](FLEET.md).
 - **FL21** *(implemented, SPRINT-178; against stand-ins)* A new droplet whose account has the public half of the key that `prepare` made for this computer shall be entered with that key, which is remembered, unless `TEJENTE_FLEET_SSH_IDENTITY` names another. — `deploy/fleet/fleet_test.sh`
 - **FL22** *(implemented, SPRINT-178)* The question whether the password and the recovery key are stored shall be asked again after any answer that is not `yes`; only the end of the input or Ctrl-C ends it, with the step not recorded. — `deploy/fleet/fleet_test.sh`
 - **FL23** *(implemented, SPRINT-178)* The warning of a `create` that ends badly once something may be billed shall say first that running it again goes on, and then what may cost money and how to remove it. — `deploy/fleet/fleet_test.sh`
+
+## The package of a network (SPRINT-179, ADR-156)
+
+The file a network is exported to. This section is the format and what travels in it; reading and writing the
+database and screens are SPRINT-180 to 182, the password and converters SPRINT-183. `ExportNetwork` (`network.json`) is
+another thing and keeps its meaning.
+
+- **NP1** *(implemented, SPRINT-179)* Each context shall declare every table of a network that it owns as travelling, rebuilt or left out, with its reason, and of a travelling table every column as carried, carried as a part of it, or left out with a reason. A table or a column with no class, a class for one that does not exist and one declared twice fail a test. — `classification_test.exs`
+- **NP2** *(implemented, SPRINT-179)* The tenant tables of `knowledge` (`TenantGuard.tables/0`) shall be so classified. **Travel:** events, claims and their states, gaps, disputes, subscriptions to claims, areas and queries, graph, documents and fragments, evidence, what was ingested, skills, works with their notes and dependencies, handoffs, pointers, entities, access requests and grants, workflows, cases, follows of workflows by mail, external systems, forms with their versions and submissions, guide examples and onboarding choices. **Rebuilt:** vector and word indexes, question cache, verdicts of the judge, trays, storage ledger, the index of claims by work and the copy of the status. **Left out:** secrets with their pins, audit and requests; idempotency; usage and the log of questions; AI usage and budget; notices to deliver; MCP event webhooks; the queue and log of the mail of follows; vault records, uploads and their leases; skill installs and refusals; deliveries, pins and history of external systems; open form links and day counters. A travelling table has `network_id` in its key, or its key is a number of a sequence of the instance, which does not travel: the lines go in its order and are numbered again. — `package_tables_test.exs` (knowledge)
+- **NP3** *(implemented, SPRINT-179)* Every table of the `networks` schema shall be so classified. **Travel:** the id and name of the network, settings and areas, members (actor id, name, kind, roles with end and reason, admin flag and the e-mail of the account, never the account), reserved actor names, roles with what they give in each area, visibility set by hand, the histories of roles and the admin log. **Left out:** invitations, mail settings, AI keys and credit, expiry, registration, outbox; of the network its status, origin, who opened it and the condition on its own AI key; of the settings AI settings, limits, vault prefix and key reference. No secret, token or hash of one travels. Of an external system travels its address, readable, and not its signing secret. — `package_tables_test.exs` (networks, knowledge)
+- **NP4** *(implemented, SPRINT-179)* Of the document a travelling row keeps in `jsonb` shall not travel: the lease of a work (a key of the instance holds it), the vectors of a gap and of a subscription to a query, and the address an entity of an earlier release kept. A document that has not the shape the path was written for raises, and is not carried whole. Ids and names of keys stay where they are history (who deposited, fetched or acted). — `classification_test.exs`, `package_tables_test.exs` (knowledge)
+- **NP5** *(implemented, SPRINT-179)* A package shall be a zip with `manifest.json`, one `data/<collection>.jsonl` per collection (one JSON object per line) and `files/<sha256>` (each content once). The manifest says the format version, the Tejente version, the id and name of the network, the date, the number of lines of each collection and the size and sha256 of every other entry. — `manifest_test.exs`, `writer_test.exs`
+- **NP6** *(implemented, SPRINT-179)* The version of the format shall be an integer of its own, starting at 1, apart from the version of Tejente; a package of a newer format is refused with its number. — `manifest_test.exs`, `reader_test.exs`
+- **NP7** *(implemented, SPRINT-179)* What the writer writes shall open with `unzip` and with Python's `zipfile`, and be accepted by the reader: the writer refuses what the reader would refuse (a line that is not an object or is beyond the limits, an empty manifest text) and stores as it is an entry that compresses so much that the entry or the whole would be refused. The package and its temporary file are readable by their user only, and neither keeps anything of a file that was there. — `writer_test.exs`
+- **NP8** *(implemented, SPRINT-179)* Writing and reading shall not hold an entry in memory: a line at a time and a piece of a file at a time. — `memory_test.exs`
+- **NP9** *(implemented, SPRINT-179)* An entry and a package of more than 4 GB, and more than 65,535 entries, shall be written and read (Zip64). — `writer_test.exs` (entries); more than 4 GB run by hand
+- **NP10** *(implemented, SPRINT-179)* The reader shall take only the names of the format, each listed in the manifest: a path out of the package, an absolute path, a backslash and any other name are refused, each with its own reason, and nothing is written to a path taken from the package. — `reader_test.exs`
+- **NP11** *(implemented, SPRINT-179)* The reader shall refuse a link or anything that is not a file, a repeated entry, an encrypted one, another method than stored or deflate, a data descriptor, a deflate stream with no final block or with bytes after its end, local and central headers that disagree and bytes no entry accounts for. — `reader_test.exs`
+- **NP12** *(implemented, SPRINT-179)* The reader shall refuse a file that is not a package or is truncated, a missing entry, a size or sha256 other than the declared one, a wrong CRC, a line that is not a JSON object, a count other than the manifest's and a collection it does not know. No failure to decode makes it raise, and it leaves no file open when it refuses. — `reader_test.exs`
+- **NP13** *(implemented, SPRINT-179)* The reader shall limit the number of entries (200,000), the size of an entry (16 GiB), of the package (64 GiB), of a line (32 MiB) and of the manifest (48 MiB), how much an entry may expand (200 times, above 10 MiB) and the whole (200 times its size and 1 GiB), and shall never take out of an entry more than its declared size. Before decoding a line or the manifest it shall limit how deep it nests (128), how many values it says (500,000 a line; 1,600,000 the manifest, and no more than ten for each entry and a hundred, or 100,000 if that is more (SPRINT-180, NP14)) and the length of a number (512). — `reader_test.exs`, `memory_test.exs`
+- **NP14** *(SPRINT-180)* The manifest may list contents the network refers to and the package does not hold,
+  each with its sha256, a reason and the ids of its documents.
+- **NP15** *(SPRINT-180)* A disk that cannot take a write shall be a refusal of the writer, not a crash.
+- **NP16** *(implemented, SPRINT-183)* A package of an earlier format shall be brought to the present one by pure converters, one format at a time, before being checked and imported as any other; a newer format is refused asking to update, and one no converter reaches is refused. — `formats_test.exs`, `network package example › NP16 …`
+- **NP17** *(implemented, SPRINT-183)* Each format taken shall have an example package, made from an invented network, that imports with its lines and contents. — `network package example › NP17 …`
+- **NP18** *(implemented, SPRINT-183)* A change of the tables or columns that travel shall fail a test until the format is raised. — `network package example › NP18 …`
+- **NP19** *(implemented, SPRINT-183)* A release shall take every format that a release of the last two years wrote. — `formats_test.exs`
+
+## The export of a whole network (SPRINT-180, ADR-157)
+
+The screen is NX16–NX18 (SPRINT-182).
+
+- **NX1** An administrator of a network shall ask for its whole export, which is prepared in background. There is
+  at most one being prepared at a time: asking again answers that one. It is `preparing` (with its progress),
+  `ready`, `failed` (with a reason) or `expired`.
+- **NX2** Only an administrator **of that network** by membership, signed in on the web, shall ask, see, download
+  or remove an export, checked on each call, every download included. Never an agent key, a member, an
+  administrator of another network or the instance account. There is no link with a token.
+- **NX3** The package (NP1–NP15) shall hold everything that travels, also what whoever asks cannot see: claims,
+  documents and their files, follows, subscriptions, external systems with their address, what workflows tell
+  them, and members with their e-mail.
+- **NX4** No secret of a place the classification leaves out shall be in the bytes of any entry: API keys, AI key,
+  mail password, one-time secrets, the signing secret and PIN of an external system, form links, webhook secrets
+  of agents.
+- **NX5** The rows of `knowledge` shall come from one snapshot (`REPEATABLE READ`, read only) that lasts at most
+  ten minutes, or the export fails. What changes in `networks` meanwhile shall leave no reference to something
+  not in the package.
+- **NX6** Every content of the vault the rows refer to shall be in the package under its sha256, with its name and
+  media type in `knowledge.files`. One that is gone with its document retired, or that nothing holds any more, is
+  listed in the manifest as missing; any other that cannot be read fails the export and names the document.
+- **NX7** Every column declared redacted shall be redacted. A row that is not as expected fails the export naming
+  table and row: nothing is skipped in silence.
+- **NX8** One server at a time prepares an export, under a lease; if it dies another starts again, and no partial
+  file stays. One that lost the lease touches nothing of the export. After three attempts it fails. One that cannot
+  be worked on does not keep those of other networks waiting. With the background jobs off, asking is refused.
+- **NX9** A ready or failed export is removed seven days later, on request, when a new one is ready, and with the
+  network: neither file nor row stays.
+- **NX10** The package is kept sealed with the key of the network in the configured vault and opened while it is
+  downloaded, as an attachment. It is not a document: custody does not list it and it counts in no demo limit.
+- **NX11** The other administrators shall be told by mail, when there is mail, without content or link. It blocks
+  nothing.
+- **NX12** What is written while it is prepared goes in a folder of its own that only the server's user can read,
+  removed whatever happens. No room on the disk fails the export saying so and leaves nothing; so does a limit of
+  the format.
+- **NX13** The admin log records the request, each download that is granted (not a HEAD nor a refused one) and
+  the removal.
+- **NX14** A suspended network is exported and downloaded; a deleted one is not.
+- **NX15** An export is a copy of the network at its snapshot: the text of an entity purged and the content of a
+  document retired later stay in it until it is removed or expires. Whoever needs them gone removes the export.
+- **NX16** *(implemented, SPRINT-182)* The settings of a network shall lead its administrators, and nobody else, to «Export network»: what the package holds, that it includes what they may not see, that the other administrators are told, and the button, which cannot be pressed twice. Where the server prepares no exports it says so. The mail and the screen of the last days of a demo (OR13) link to it. Who follows that link signed out comes back to it after signing in. — `network export live › NX16 …`, `network expiry › OR13 …`
+- **NX17** *(implemented, SPRINT-182)* The page shall say the progress, announced to a screen reader, go on showing it after leaving and coming back, and of a ready export its size, the day it is removed, the download and a button that removes it. — `network export live › NX17 …`
+- **NX18** *(implemented, SPRINT-182)* A failed export shall say why in the reader's words and what to do; who stops administering with the page open does nothing more. — `network export live › NX18 …`
+
+- **NX19** *(implemented, SPRINT-183)* Whoever asks for an export may give a password, typed twice, of 12 to 256 characters; the page says before that nobody can recover it, and of an export being prepared or ready whether it has one. Without one the download is the plain zip. — `network export live`, `network password export › NX19 …`
+- **NX20** *(implemented, SPRINT-183)* With a password the download shall be a `.tejente` file, sealed in authenticated blocks under a key derived with PBKDF2-HMAC-SHA256, the salt and cost in its header (ADR-160). It does not open with `unzip`; a wrong password, a cut file and any byte changed do not open it. — `protected_package_test.exs`, `network password export › NX20 …`
+- **NX21** *(implemented, SPRINT-183)* The password shall not be stored, logged nor sent in an address, also where the script of the page does not run (the forms with a password post, and that post changes and logs nothing); the derived key is kept, sealed with a key of the instance, only while the export is prepared. — `network password export › NX21 …`, `network export live › NX21 …`, `account settings › NX21 …`
+- **NX22** *(implemented, SPRINT-183)* A password given while another export is being prepared shall be refused, not dropped. — `network password export › NX22 …`
+
+## The import of a whole network (SPRINT-181, ADR-158)
+
+The screens and the members who wait are NI16–NI23 (SPRINT-182).
+
+- **NI1** Only the instance account, signed in on the web and checked on each call, shall start, send, see and
+  cancel an import. Never an agent key or an administrator of a network. It gets no access to what is imported.
+- **NI2** While a network is imported it shall be for everybody as one that does not exist: web, MCP, API,
+  search, form links, invitations, schedulers, event consumers and mail. The previous release, during a rolling
+  deploy, sees it as deleted, never as active; no import shall be made during an update (ADR-158).
+- **NI3** The package shall be checked whole before any content is written: format, hashes and counts, every row
+  against the columns and types of its collection, and every reference. A row that names another network or has a
+  column Tejente does not have refuses it. References inside stored documents count as those of columns; which
+  are not checked is listed in ADR-158. What a real network may hold is taken: a gap closed by a pointer, or by
+  a claim purged since, included.
+- **NI4** Nothing of the package shall be trusted as Tejente's own: a stored value is taken only when it decodes
+  to what its column holds, with the atoms and structs Tejente writes there; nobody in it may pass for Tejente or
+  the instance, or hold a permission outside the network. Every text column that travels either takes a closed
+  list of values or is declared as free text, and no atom is made of what a row holds. A value is refused only
+  when code would act on it: what a history says was done, and what a caller chose to name a request, an event or
+  a note, is taken as text.
+- **NI5** Every row and content of the package shall be in the new network, with the same ids and in the same
+  order. The server sets `network_id`; it is never read. Nothing emits an event for what is inserted.
+- **NI6** The id is that of the package or another the instance account gives; one that anything has, a deleted
+  network included, is refused. Files are sealed with the key of the new network under their own hash, recomputed.
+- **NI7** Nothing of the work of the origin runs: pending or running imports of documents fail, leases end, and
+  works held by an agent or a system are released.
+- **NI8** An import that fails, or whose server dies, shall leave no row, file nor id taken. Asking again with the
+  same request makes no second network.
+- **NI9** A server that lost the lease of an import shall neither write nor remove anything of it. A cancel that
+  is accepted stops the import at whatever step it is. The network opens once, only with as many rows and files
+  as the manifest counts; one that somebody else deleted or purged meanwhile is not opened again and its import
+  fails, and one suspended while it is indexed stays suspended.
+- **NI10** The instance account gives the e-mail of the administrator, invited as in AUTH22. A member of the
+  package with that address keeps their actor id, with `admin` and `role:admin`; otherwise a new actor.
+- **NI11** The other members wait: actor id, name, kind, roles and e-mail, with no access. Their names show in the
+  history and what they owned or had assigned keeps resolving. Their actor id and name are given to nobody else
+  and their e-mail is not invited under another actor id; a network that already holds such a clash is imported
+  with no actor id lost. The e-mail, actor id, role id and network name an import takes are those their writers
+  take. Nothing is sent to them until they join. The
+  network has one network skill, and no mail but the invitation, webhook or event leaves for imported content.
+- **NI12** Follows and subscriptions come with their person and tell what happens after they join. Indexes are
+  rebuilt once active, which search and `whoami` say; with no model the search by words works. An indexing
+  that keeps failing is given up after five attempts and said in the import, in `search` and in `whoami`
+  (`failed`); the network stays, and the instance account can have it tried again.
+- **NI13** An external system comes with its address, areas and the workflows that name it, with a new signing
+  secret, waiting for the PIN and the test (XS3-XS5). Nothing is queued for it before; a phase that is its says it
+  waits, and confirming sends the notice of the phases open then.
+- **NI14** An e-mail of a platform account is refused for the administrator (AUTH21), when it is given and again
+  when the network is activated. An upload never finished is removed a day after its last part; a part or a
+  send that crosses a cancel leaves nothing behind.
+- **NI15** A network exported from an instance with local storage shall be imported in one with S3, and the other
+  way round, with its documents inside the zip: every document downloads at the destination with the same bytes,
+  name and media type. The package holds the bytes of every file and nothing that depends on the backend (no
+  bucket, object key, path, wrapped key or backend name), and the destination does not reach the origin.
+- **NI16** *(implemented, SPRINT-182)* `/admin/networks` shall lead who may import, and nobody else, to «Import network»: before uploading it says that the file must come from somebody trusted, as its workflows and skills are instructions for agents, the size it takes and that a suspended network arrives active. The file is sent by parts of 8 MiB, never whole in memory of the server or the browser, and goes on after a dropped connection while the page is open; the account is read again on each request. The e-mail is judged before anything is uploaded; an answer that is not the server's (an expired session, another page) is a failure that says to reload and sign in, and a server that cannot keep the parts is not asked for ever. — `network import live › NI16 …`, `network import controller › NI16 …`, `network import js › NI16 …`
+- **NI17** *(implemented, SPRINT-182)* The page shall say where each import is, cancel one not begun and show a late refusal as it is, say each failure with what to do and, where it has words for it in the reader's language, the detail of what was refused, ask for another address only when the one of the package is taken, invite the administrator again (the link once where there is no mail) and have a given up indexing tried again. The detail says collections, columns and paths of the format, never an identifier of the package; what was said of a file or a link is taken away once it no longer holds. — `network import live › NI17 …`
+- **NI18** *(implemented, SPRINT-182)* The members screen shall show to the administrators of the network, and to nobody else, who waits: name, e-mail, whether they would administer it, the roles they would get, those that ended and those the network no longer has. Who would administer is said before anybody is invited. Whoever would administer it, or would own or decide in some area (`role:admin`, the owner of an area in its configuration, a `decide` or `owner` cell, a template that reaches every area, or a delegation that names them), is named with their e-mail in the warning and the confirmation, five of them and how many more, and marked in their row. — `awaiting members › NI18 …`, `awaiting members live › NI18 …`
+- **NI19** *(implemented, SPRINT-182)* «Invite all», or one by one, shall make for each one invitation with their actor id, `admin` and the roles they still have; pressed twice or from two windows it makes no other. AUTH21 is asked at inviting and at accepting, without saying why; past the invitations of a day (OR6) it says how many still wait, and what was made stays. Without mail each link is shown once. Accepting gives their name and the end and reason of their roles. An e-mail corrected meanwhile invites nobody from a window that shows the old one. — `awaiting members › NI19 …`, `awaiting members live › NI19 …`, `network move screens › NI19 …`
+- **NI20** *(implemented, SPRINT-182)* An administrator shall correct the e-mail of one who waits, which revokes an invitation sent to the old one, or discard them: their invitation stops working, their actor id is reserved and what followed them ends. Each is in the admin log, with no address. The e-mail of a member of this network is refused when written; who has just joined is never discarded nor changed (one lock with accepting). — `awaiting members › NI20 …`, `awaiting members live › NI20 …`
+- **NI21** *(implemented, SPRINT-182)* The export and import screens and the members who wait shall be in Spanish and English and keep the checks of accessibility of the project. — `screens accessibility › AX2 NX16 …`, `AX2 NI16 …`, `AX2 NI18 …`
+- **NI22** *(implemented, SPRINT-182)* The settings shall say to the administrators which external systems of an import wait to be confirmed, and warn while one that a workflow uses does. Its page makes the signing secret, shows it once (XS3) and takes the PIN and the test. Where the network sends no mail the secret cannot be made, as nothing could confirm it. — `external systems waiting › NI22 …`, `external systems live › NI22 …`, `network move screens › NI22 …`
+- **NI23** *(implemented, SPRINT-182)* While the search of an imported network is being built, or after it was given up, its screens shall say so. — `import notices live › NI23 …`
+- **NI24** *(implemented, SPRINT-183)* A protected file shall be recognised from its first bytes, by the page before it sends anything and by the server, and its password asked at once; a wrong one is said when the first part has arrived, and trying again sends nothing again. A plain file is asked for none. — `network password import › NI24 …`, `network import js › NI24 …`
+- **NI25** *(implemented, SPRINT-183)* The tries of a password shall be counted in the database; after 10 the file is removed and the import fails. The password is in no table nor log; the derived key is kept sealed only until the import ends, fails or is cancelled. — `network password import › NI25 …`
+- **NI26** *(implemented, SPRINT-183)* A file that is cut, changed or extended shall be refused as damaged and leave nothing, and one whose header asks for a cost out of bounds or a layout not known is refused before deriving. — `network password import › NI26 …`, `protected_package_test.exs`
+- **NI27** *(implemented, SPRINT-183)* A protected file shall be unlocked and handed over only by the account that began its upload, asked again with the row of the job locked; another is told to upload it again. A plain file keeps the rule of NI1, and any instance account may still cancel either. — `network password import › NI27 …`

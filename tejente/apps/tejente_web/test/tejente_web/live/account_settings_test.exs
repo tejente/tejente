@@ -31,6 +31,34 @@ defmodule TejenteWeb.AccountSettingsTest do
     |> render_submit()
   end
 
+  test "NX21 without the script the password form posts, and echoes and logs nothing", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, "/settings")
+    assert has_element?(view, "form#password-form[method=post]")
+
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    log =
+      ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+        posted =
+          post(conn, "/settings?net=estudio", %{
+            "pw" => %{
+              "current" => "nutria-current",
+              "new" => "nutria-new",
+              "repeat" => "nutria-new"
+            }
+          })
+
+        assert redirected_to(posted, 303) == "/settings?net=estudio"
+        refute posted.resp_body =~ "nutria"
+      end)
+
+    refute log =~ "nutria"
+  end
+
   test "AUTH13 shows the e-mail and, in a network, the name its admin gave, read-only", %{
     conn: conn,
     user: user

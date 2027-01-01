@@ -385,6 +385,7 @@ msgstr ""
 
 #: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_export_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/net_scope.ex
 #, elixir-autogen, elixir-format
@@ -543,4 +544,9 @@ msgstr ""
 #: lib/tejente_web/net.ex
 #, elixir-autogen, elixir-format
 msgid "This decision cannot be undone."
+msgstr ""
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "That e-mail belongs to “%{id}”, a member of this network who has not joined yet. They keep that name, and cannot be invited under another one."
 msgstr ""

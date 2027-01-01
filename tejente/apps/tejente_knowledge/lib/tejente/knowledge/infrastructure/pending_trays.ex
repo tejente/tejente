@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.Infrastructure.PendingTrays do
   alias Tejente.Knowledge.Infrastructure.Stores
   alias Tejente.Knowledge.Pending.Application.ApplyChanges
   alias Tejente.Knowledge.Shared.Domain.Scope
-  alias Tejente.Knowledge.Shared.Infrastructure.SystemClock
+  alias Tejente.Knowledge.Shared.Infrastructure.{EctoNetworkStatus, SystemClock}
 
   @registry __MODULE__.Registry
   @workers __MODULE__.Workers
@@ -24,12 +24,16 @@ defmodule Tejente.Knowledge.Infrastructure.PendingTrays do
 
   @doc """
   What the process of `network` does when woken (PF12): with nothing waiting, one read of its trays and no
-  `deps` built, so no configuration loaded; `:idle`.
+  `deps` built, so no configuration loaded; `:idle`. A network still being imported (NI2) is not open: nothing
+  of it can be loaded yet, and what waits stays waiting until it is.
   """
   def poll(network, deps) do
     scope = Scope.new(network)
     %{trays: trays} = Stores.postgres()
-    ApplyChanges.poll(scope, trays, SystemClock.now(scope), fn -> deps.(network) end)
+
+    ApplyChanges.poll(scope, trays, EctoNetworkStatus, SystemClock.now(scope), fn ->
+      deps.(network)
+    end)
   end
 
   @doc "Tells the process of `network` to apply what changed."
