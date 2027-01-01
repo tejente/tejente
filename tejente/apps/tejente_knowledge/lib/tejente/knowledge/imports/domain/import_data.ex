@@ -35,6 +35,6 @@ defmodule Tejente.Knowledge.Imports.Domain.ImportData do
   @doc "Whether the fence is still held."
   @callback held?(Scope.t(), Fence.t()) :: boolean()
 
-  @doc "Which indexes are still to be rebuilt (`\"words\"`, `\"meaning\"`) or nil."
+  @doc ~s(Which indexes are still to be rebuilt \(`"words"`, `"meaning"`\) or nil.)
   @callback set_indexing(Scope.t(), String.t() | nil) :: :ok
 end

@@ -119,15 +119,18 @@ defmodule TejenteWeb.NetworkImports do
   defp keep(job, number, data) do
     {vault, scope} = upload_store(job)
 
-    with {:ok, handle} <- vault.stage_open(scope, job.id, number) do
-      case vault.stage_write(handle, data) do
-        {:ok, handle} ->
-          with {:ok, _} <- vault.stage_close(handle), do: :ok
+    with {:ok, handle} <- vault.stage_open(scope, job.id, number),
+         do: write_part(vault, handle, data)
+  end
 
-        {:error, _} = error ->
-          vault.stage_abort(handle)
-          error
-      end
+  defp write_part(vault, handle, data) do
+    case vault.stage_write(handle, data) do
+      {:ok, handle} ->
+        with {:ok, _} <- vault.stage_close(handle), do: :ok
+
+      {:error, _} = error ->
+        vault.stage_abort(handle)
+        error
     end
   end
 

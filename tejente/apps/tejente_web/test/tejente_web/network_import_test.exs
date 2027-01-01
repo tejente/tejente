@@ -8,18 +8,18 @@ defmodule TejenteWeb.NetworkImportTest do
   import TejenteWeb.Test.McpHelpers
   import TejenteWeb.Test.NetworkMailHelpers
 
-  alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
   alias Tejente.Knowledge.Cases.Application.{Get, Start}
   alias Tejente.Knowledge.Claims.Application.Decide
+  alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
   alias Tejente.Knowledge.Exports.Infrastructure.EctoPackageRows
   alias Tejente.Knowledge.ExternalSystems.Application.{ConfirmPin, Deliver, RequestPin}
   alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
   alias Tejente.Knowledge.Follows.Application.{SendMails, Subscribe}
   alias Tejente.Knowledge.Ingest.Application.Ingest
   alias Tejente.Knowledge.Search.Application.Search
+  alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Work.Application.{Close, Create, Update}
   alias Tejente.Knowledge.Workflows.Application.Propose
-  alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Networks.Memberships.Application.AcceptInvitation
   alias Tejente.Networks.Networks.Application.ReadPackageRows
   alias Tejente.Networks.Networks.Domain.NetworkImport

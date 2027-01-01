@@ -99,13 +99,15 @@ defmodule Tejente.Knowledge.Imports.Domain.References do
           acc
 
         value ->
-          key = {collection, column, target}
-
-          update_in(
-            acc.wanted,
-            &Map.update(&1, key, MapSet.new([value]), fn set -> MapSet.put(set, value) end)
-          )
+          wanted(acc, {collection, column, target}, value)
       end
     end)
+  end
+
+  defp wanted(acc, key, value) do
+    update_in(
+      acc.wanted,
+      &Map.update(&1, key, MapSet.new([value]), fn set -> MapSet.put(set, value) end)
+    )
   end
 end

@@ -9,11 +9,13 @@ defmodule Tejente.Knowledge.Imports.Application.Purge do
   @spec run(Deps.t(), Fence.t()) :: :ok | :lost
   def run(%Deps{} = d, %Fence{} = fence) do
     with :ok <- d.import_data.take(d.scope, fence) do
-      d.import_data.destroy(d.scope, fence, fn ->
-        :ok = d.network_data.purge(d.scope)
-        if d.vault, do: :ok = d.vault.purge(d.scope)
-        :ok
-      end)
+      d.import_data.destroy(d.scope, fence, fn -> contents(d) end)
     end
+  end
+
+  defp contents(d) do
+    :ok = d.network_data.purge(d.scope)
+    if d.vault, do: :ok = d.vault.purge(d.scope)
+    :ok
   end
 end

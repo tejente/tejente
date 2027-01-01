@@ -52,19 +52,23 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   defp change(deps, id, states, fun) do
     deps.transaction.run(fn ->
       case is_binary(id) && deps.imports.lock(id) do
-        %NetworkImport{state: state} = job ->
-          if state in states do
-            with {:ok, next} <- fun.(job),
-                 :ok <- deps.imports.update(next),
-                 do: {:ok, next}
-          else
-            {:error, {:invalid_transition, state}}
-          end
+        %NetworkImport{} = job ->
+          apply_change(deps, job, states, fun)
 
         _ ->
           {:error, {:not_found, NetworkImport, id}}
       end
     end)
+  end
+
+  defp apply_change(deps, %{state: state} = job, states, fun) do
+    if state in states do
+      with {:ok, next} <- fun.(job),
+           :ok <- deps.imports.update(next),
+           do: {:ok, next}
+    else
+      {:error, {:invalid_transition, state}}
+    end
   end
 
   defp find(deps, id) do

@@ -9,11 +9,11 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
 
   alias Tejente.Accounts.ApiKeys.Application.CreateApiKey
   alias Tejente.Knowledge.Cases.Application.{Get, Start}
+  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Work.Application.Close
   alias Tejente.Knowledge.Workflows.Application.Propose
-  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Networks.Memberships.Application.CreateInvitation
   alias Tejente.Networks.Networks.Application.ListNetworks
   alias Tejente.Networks.Networks.Domain.NetworkImport
@@ -178,63 +178,68 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
   # -- the doors -------------------------------------------------------------------------------
 
   # what each door answers while the content of the network is already there
-  defp probe(door, copy, source) do
-    case door do
-      :web ->
-        conn = init_test_session(build_conn(), %{"user_token" => source.admin.token})
-        get(conn, "/n/#{copy}").status
+  defp probe(:web, copy, source) do
+    conn = init_test_session(build_conn(), %{"user_token" => source.admin.token})
+    get(conn, "/n/#{copy}").status
+  end
 
-      :mcp ->
-        %{status: status} =
-          build_conn()
-          |> Plug.Conn.put_req_header("authorization", "Bearer " <> source.token)
-          |> Plug.Conn.put_req_header("content-type", "application/json")
-          |> post("/n/#{copy}/mcp", "{}")
+  defp probe(:mcp, copy, source) do
+    %{status: status} =
+      build_conn()
+      |> Plug.Conn.put_req_header("authorization", "Bearer " <> source.token)
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> post("/n/#{copy}/mcp", "{}")
 
-        status
+    status
+  end
 
-      :api_key ->
-        CreateApiKey.run(%{
-          id: Ecto.UUID.generate(),
-          name: "agent",
-          permissions: ["knowledge.claim.search"],
-          network: copy,
-          admin_of: nil,
-          actor: source.admin.actor
-        })
+  defp probe(:api_key, copy, source) do
+    CreateApiKey.run(%{
+      id: Ecto.UUID.generate(),
+      name: "agent",
+      permissions: ["knowledge.claim.search"],
+      network: copy,
+      admin_of: nil,
+      actor: source.admin.actor
+    })
+  end
 
-      :knowledge ->
-        d = composed(copy)
-        {d.network_status.status(d.scope), copy in d.network_status.active_networks(d.scope)}
+  defp probe(:knowledge, copy, _source) do
+    d = composed(copy)
+    {d.network_status.status(d.scope), copy in d.network_status.active_networks(d.scope)}
+  end
 
-      :config ->
-        Composition.load_config(copy)
+  defp probe(:config, copy, _source) do
+    Composition.load_config(copy)
+  end
 
-      :invitations ->
-        CreateInvitation.run(%{
-          actor: Actor.system(),
-          network: copy,
-          email: "x@example.com",
-          actor_id: "intruder",
-          kind: :person,
-          roles: [],
-          admin: true
-        })
+  defp probe(:invitations, copy, _source) do
+    CreateInvitation.run(%{
+      actor: Actor.system(),
+      network: copy,
+      email: "x@example.com",
+      actor_id: "intruder",
+      kind: :person,
+      roles: [],
+      admin: true
+    })
+  end
 
-      :listed ->
-        {:ok, networks} = ListNetworks.run(%{actor: Actor.system()})
-        Enum.any?(List.wrap(networks), &(inspect(&1) =~ copy))
+  defp probe(:listed, copy, _source) do
+    {:ok, networks} = ListNetworks.run(%{actor: Actor.system()})
+    Enum.any?(List.wrap(networks), &(inspect(&1) =~ copy))
+  end
 
-      :rows ->
-        rows("SELECT status FROM networks.networks WHERE id = $1", [copy])
+  defp probe(:rows, copy, _source) do
+    rows("SELECT status FROM networks.networks WHERE id = $1", [copy])
+  end
 
-      :events ->
-        rows(
-          "SELECT (SELECT count(*) FROM knowledge.domain_events WHERE payload::text LIKE $1) + " <>
-            "(SELECT count(*) FROM knowledge.notice_outbox WHERE network_id = $2)",
-          ["%#{copy}%", copy]
-        )
-    end
+  defp probe(:events, copy, _source) do
+    rows(
+      "SELECT (SELECT count(*) FROM knowledge.domain_events WHERE payload::text LIKE $1) + " <>
+        "(SELECT count(*) FROM knowledge.notice_outbox WHERE network_id = $2)",
+      ["%#{copy}%", copy]
+    )
   end
 
   defp composed(network),

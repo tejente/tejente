@@ -40,13 +40,15 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
     {:ok, id} = NetworkId.new(network)
 
     in_transaction(deps, fn ->
-      holding(deps, held, fn job ->
-        case deps.repository.reserve(id, name, job.id) do
-          :ok -> store(deps, job, %{network_id: network, state: :running})
-          :taken -> {:error, :taken}
-        end
-      end)
+      holding(deps, held, &take(deps, &1, id, name, network))
     end)
+  end
+
+  defp take(deps, job, id, name, network) do
+    case deps.repository.reserve(id, name, job.id) do
+      :ok -> store(deps, job, %{network_id: network, state: :running})
+      :taken -> {:error, :taken}
+    end
   end
 
   @doc """
@@ -56,13 +58,14 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
   def activate(%NetworkImport{} = held, collections, platform?, deps \\ deps()) do
     result =
       in_transaction(deps, fn ->
-        holding(deps, held, fn job ->
-          if platform?, do: {:error, :platform_account}, else: open(deps, job, collections)
-        end)
+        holding(deps, held, &unless_platform(deps, &1, collections, platform?))
       end)
 
     with {:ok, {job, invitation, token}} <- result, do: {:ok, job, invitation, token}
   end
+
+  defp unless_platform(_deps, _job, _collections, true), do: {:error, :platform_account}
+  defp unless_platform(deps, job, collections, false), do: open(deps, job, collections)
 
   defp open(deps, job, collections) do
     {:ok, id} = NetworkId.new(job.network_id)
@@ -158,23 +161,8 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
          when state in [:activated, :done] <- deps.imports.get(id),
          {:ok, network_id} <- NetworkId.new(network) do
       deps.transaction.run(fn ->
-        now = deps.clock.utc_now()
         _locked = deps.repository.lock(network_id)
-
-        deps.invitations.list(network)
-        |> Enum.find(
-          &(&1.actor_id == job.administrator and &1.created_by == @instance_admin and
-              &1.status == :pending)
-        )
-        |> case do
-          nil ->
-            {:error, :first_admin_not_needed}
-
-          invitation ->
-            {invitation, token} = Invitation.reissue(invitation, now)
-            :ok = deps.invitations.update(invitation)
-            {:ok, %{invitation: invitation, token: token}}
-        end
+        link_again(deps, job, network)
       end)
     else
       {:error, _} = error -> error
@@ -182,17 +170,38 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
     end
   end
 
+  defp link_again(deps, job, network) do
+    pending =
+      Enum.find(
+        deps.invitations.list(network),
+        &(&1.actor_id == job.administrator and &1.created_by == @instance_admin and
+            &1.status == :pending)
+      )
+
+    case pending do
+      nil ->
+        {:error, :first_admin_not_needed}
+
+      invitation ->
+        {invitation, token} = Invitation.reissue(invitation, deps.clock.utc_now())
+        :ok = deps.invitations.update(invitation)
+        {:ok, %{invitation: invitation, token: token}}
+    end
+  end
+
   @doc "Frees the id a failed import had reserved; only its holder."
   def release(%NetworkImport{} = held, deps \\ deps()) do
     in_transaction(deps, fn ->
-      holding(deps, held, fn job ->
-        with network when is_binary(network) <- job.network_id,
-             {:ok, id} <- NetworkId.new(network),
-             do: :ok = deps.repository.release(id, job.id)
-
-        {:ok, job}
-      end)
+      holding(deps, held, &free(deps, &1))
     end)
+  end
+
+  defp free(deps, job) do
+    with network when is_binary(network) <- job.network_id,
+         {:ok, id} <- NetworkId.new(network),
+         do: :ok = deps.repository.release(id, job.id)
+
+    {:ok, job}
   end
 
   # `:lost` and `:taken` are answers of their own; the transaction rolls back on both

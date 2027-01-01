@@ -51,9 +51,8 @@ defmodule Tejente.Knowledge.Imports.Application.Reindex do
   defp meaning(d, ids, renew) do
     with :ok <- batches(ids, renew, &claims(d, &1)),
          :ok <- batches(fragments(d), renew, &fragment_vectors(d, &1)),
-         :ok <- batches(gaps(d), renew, &gap_vectors(d, &1)),
-         :ok <- batches(subscriptions(d), renew, &subscription_vectors(d, &1)) do
-      :ok
+         :ok <- batches(gaps(d), renew, &gap_vectors(d, &1)) do
+      batches(subscriptions(d), renew, &subscription_vectors(d, &1))
     end
   rescue
     error in DomainError ->

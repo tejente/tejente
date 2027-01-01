@@ -22,15 +22,9 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
     agents = Keyword.get(opts, :agents, MapSet.new())
 
     each(d.import_data.collections(), fn collection ->
-      result =
-        Batches.reduce(package, collection, :ok, fn lines, :ok ->
-          case d.import_data.insert(d.scope, fence, collection, lines, agents) do
-            :ok -> {:ok, :ok}
-            :lost -> {:error, :lost}
-          end
-        end)
+      insert = &d.import_data.insert(d.scope, fence, collection, &1, agents)
 
-      case result do
+      case Batches.reduce(package, collection, :ok, &batch(&1, &2, insert)) do
         {:ok, :ok} -> step(opts, collection)
         {:error, :lost} -> :lost
         {:error, reason} -> {:error, "#{collection}: #{inspect(reason)}"}
@@ -39,16 +33,21 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
   end
 
   defp files(d, package, fence, opts) do
-    case Batches.reduce(package, "knowledge.files", :ok, fn lines, :ok ->
-           case each(lines, &file(d, package, fence, &1, opts)) do
-             :ok -> {:ok, :ok}
-             :lost -> {:error, :lost}
-             {:error, reason} -> {:error, reason}
-           end
-         end) do
+    store = fn lines -> each(lines, &file(d, package, fence, &1, opts)) end
+
+    case Batches.reduce(package, "knowledge.files", :ok, &batch(&1, &2, store)) do
       {:ok, :ok} -> :ok
       {:error, :lost} -> :lost
       {:error, reason} -> {:error, to_string_reason(reason)}
+    end
+  end
+
+  # one batch of lines as a step of the reduction
+  defp batch(lines, :ok, write) do
+    case write.(lines) do
+      :ok -> {:ok, :ok}
+      :lost -> {:error, :lost}
+      {:error, reason} -> {:error, reason}
     end
   end
 
