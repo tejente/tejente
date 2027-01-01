@@ -344,14 +344,16 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
   def destroy(scope, fence, rows, contents) do
     # one purge of an id at a time: the id is freed only at the end of one, so no other import can have it while
     # a server that has just lost its lease is still removing what is under it
-    alone(scope.network_id, fn ->
-      with :ok <- holder(scope, fence, fn -> rows.() end),
-           :ok <- holder(scope, fence, fn -> :ok end),
-           # outside any transaction: the row of the status still keeps the id
-           :ok <- contents.() do
-        holder(scope, fence, fn -> forget(scope) end)
-      end
-    end)
+    alone(scope.network_id, fn -> purge(scope, fence, rows, contents) end)
+  end
+
+  defp purge(scope, fence, rows, contents) do
+    with :ok <- holder(scope, fence, fn -> rows.() end),
+         :ok <- holder(scope, fence, fn -> :ok end),
+         # outside any transaction: the row of the status still keeps the id
+         :ok <- contents.() do
+      holder(scope, fence, fn -> forget(scope) end)
+    end
   end
 
   # a lock of the session, not of a transaction, on one connection kept for the whole of `fun`
