@@ -2,7 +2,7 @@
 id: SPRINT-181
 title: Import a whole network as a new one
 slug: import-whole-network
-status: running
+status: done
 priority: 56
 created_at: 2027-01-01
 depends_on: [SPRINT-179, SPRINT-180]
@@ -159,15 +159,14 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Branch: feat/export-import-network (local chain)
+- Worktree: ../tejente-SPRINT-179
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: three independent reviews. 1st: 8 blockers (cancel ignored, incomplete or deleted network opened, atoms from a package, vault purge under a lock, logs, unchecked jsonb, storage test). 2nd and 3rd: 2 each, legitimate networks refused. All fixed in three rounds, the third authorised by Ricardo; the diff of the third was read and its tests run again by the orchestrator, with no fourth review
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: S3 tests run on a local SeaweedFS 4.58. Not run: CI, `scripts/verify.sh`, the import by hand on a second instance, a real server of the previous release. Tests were `mix test --stale`; only MC1, MC4, PF42 and PF44 fail, as on the base 759ede57. Open for Ricardo: a member named `system`, `system:…` or `instance-admin` exports and is refused on import.
 - Start: 2027-01-01T16:12:02+01:00
-- Branch: feat/export-import-network
+- End: 2027-01-01T19:18:21+01:00
