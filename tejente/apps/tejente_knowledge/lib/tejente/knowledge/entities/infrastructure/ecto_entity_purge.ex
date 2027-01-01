@@ -124,6 +124,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "form_links" =>
       {:none,
        "an open link of a form: the name its owner gave it, dates and counts, no entity data"},
+    "network_exports" =>
+      {:none, "where each export of the network stands: ids and times, no text"},
     "form_link_days" => {:none, "how many an open link got each day: numbers"},
     "cases" =>
       {:none,

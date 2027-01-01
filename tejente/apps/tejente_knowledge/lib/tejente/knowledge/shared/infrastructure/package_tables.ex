@@ -4,10 +4,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.PackageTables do
   is rebuilt or is left out. A new table in `TenantGuard.tables/0`, or a new column in a table that travels,
   fails a test until it is declared here.
   """
-  alias Tejente.Shared.NetworkPackage.Table
+  alias Tejente.Shared.NetworkPackage.{Classification, Table}
 
   @numbered "a number of a sequence of the instance: the lines are written in its order and numbered again"
   @vector "made by the embedding model of this instance: computed again at the destination"
+
+  # what the vault says of each content the package takes: no table holds it for every vault (EX6)
+  @files "knowledge.files"
+
+  @doc "The collections of `knowledge` in a package: the tables that travel and what is said of each content."
+  @spec collections() :: [String.t()]
+  def collections, do: Classification.collections(tables()) ++ [@files]
 
   @doc "Every tenant table, with the columns of the ones that travel."
   @spec tables() :: [Table.t()]
@@ -206,6 +213,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.PackageTables do
         {"vault_parts", "the parts of uploads in progress"},
         {"vault_shredded", "what this vault destroyed"},
         {"upload_claims", "leases of uploads"},
+        {"network_exports", "the exports of this network, made on this instance"},
         {"secrets", "one-time secrets"},
         {"secret_pins", "the pins of one-time secrets"},
         {"secret_audit", "the audit of one-time secrets"},

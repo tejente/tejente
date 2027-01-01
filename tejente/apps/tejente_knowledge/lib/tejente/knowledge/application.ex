@@ -51,6 +51,15 @@ defmodule Tejente.Knowledge.Application do
         do: children ++ [{Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner, cleaner}],
         else: children
 
+    # ADR-157: prepares and sweeps the exports of whole networks (off in tests, which run its rounds)
+    exports =
+      Application.get_env(:tejente_knowledge, Tejente.Knowledge.Infrastructure.ExportWorker, [])
+
+    children =
+      if (exports[:interval] || 0) > 0,
+        do: children ++ [{Tejente.Knowledge.Infrastructure.ExportWorker, exports}],
+        else: children
+
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Tejente.Knowledge.Supervisor]
