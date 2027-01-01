@@ -19,6 +19,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application do
       Tejente.Knowledge.Cases.Application,
       Tejente.Knowledge.Forms.Application,
       Tejente.Knowledge.Forms.Domain,
+      Tejente.Knowledge.Workflows.Domain,
       Logger
     ],
     exports: :all

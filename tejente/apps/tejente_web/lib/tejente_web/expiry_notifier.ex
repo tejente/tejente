@@ -12,14 +12,15 @@ defmodule TejenteWeb.ExpiryNotifier do
   def notify(%{network: network, name: name, user_ids: user_ids, ends_at: ends_at}) do
     PubSubRelay.network_changed(network)
     emails = user_ids |> Enum.map(&%{user_id: &1}) |> Directory.emails() |> Map.values()
-    sent = Enum.map(emails, &send_to(&1, name, ends_at))
+    sent = Enum.map(emails, &send_to(&1, network, name, ends_at))
     if :ok in sent, do: :ok, else: :error
   end
 
-  defp send_to(email, name, ends_at) do
+  defp send_to(email, network, name, ends_at) do
     message =
       NetworkExpiryMail.build(%{
         email: email,
+        network: network,
         network_name: name,
         ends_at: ends_at,
         locale: Mail.recipient_locale(email)

@@ -610,4 +610,34 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
     assert html =~ "External systems"
     assert has_element?(view, "#new-system", "Register a system")
   end
+
+  test "NI22 one that came with an import says so, here and in the settings, until it is confirmed",
+       %{conn: conn, network: network} do
+    id = conn |> register(network) |> system_id()
+    _registered = pin()
+
+    Repo.query!(
+      "UPDATE knowledge.external_systems SET waits_confirmation = true WHERE id = $1",
+      [id]
+    )
+
+    {:ok, list, _} = live(conn, systems(network))
+    assert has_element?(list, "#systems-waiting", "n8n")
+    # the settings say it only of one a workflow uses
+    {:ok, settings, _} = live(conn, "/n/#{network}/settings")
+    refute has_element?(settings, "#tile-systems.cj-tile-warn")
+
+    {:ok, view, _} = live(conn, systems(network, "/" <> id))
+    assert has_element?(view, "#waiting-confirmation", "aquí no se ha confirmado")
+    refute has_element?(view, "#secret-value")
+
+    view |> element("#make-secret") |> render_click()
+    assert "whsec_" <> _ = secret_of(view)
+    refute has_element?(view, "#make-secret")
+    confirm(view, pin())
+    refute has_element?(view, "#waiting-confirmation")
+
+    {:ok, list, _} = live(conn, systems(network))
+    refute has_element?(list, "#systems-waiting")
+  end
 end

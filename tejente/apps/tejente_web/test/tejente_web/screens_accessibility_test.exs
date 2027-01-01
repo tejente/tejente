@@ -916,6 +916,76 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     end
   end
 
+  describe "the screens of an export and an import (SPRINT-182)" do
+    setup do
+      # a server that prepares exports: the page has its button
+      previous = Application.get_env(:tejente_web, Composition)
+
+      Application.put_env(
+        :tejente_web,
+        Composition,
+        Keyword.put(previous || [], :exports_off, false)
+      )
+
+      on_exit(fn ->
+        if previous,
+          do: Application.put_env(:tejente_web, Composition, previous),
+          else: Application.delete_env(:tejente_web, Composition)
+      end)
+    end
+
+    test "AX2 NX16 the export, and one being prepared, announced as it goes", %{ana: conn} do
+      assert_accessible(conn, "/n/estudio/settings/export")
+      {:ok, view, _} = live(conn, "/n/estudio/settings/export")
+      view |> element("#export-request") |> render_click()
+      assert has_element?(view, "#export-progress[role=status][aria-live=polite] progress")
+      assert audit_connected(render(view)) == []
+    end
+
+    test "AX2 NI16 the import: the form, its errors and the list", %{conn: conn} do
+      {conn, instance} = log_in(conn, ["instance_admin"])
+
+      {:ok, job} =
+        TejenteWeb.NetworkImports.start(instance.actor, %{request_id: "ax-import", size: 3})
+
+      assert_accessible(conn, "/admin/networks/import")
+      {:ok, view, _} = live(conn, "/admin/networks/import")
+      assert has_element?(view, "#import-#{job.id}")
+      assert has_element?(view, "#imports[aria-live=polite]")
+    end
+
+    test "AX2 NI18 who waits to join, and the form of their e-mail", %{ana: conn} do
+      Tejente.Networks.Shared.Infrastructure.Repo.insert_all(
+        "awaiting_members",
+        [
+          %{
+            network_id: "estudio",
+            actor_id: "pepe",
+            name: "José Pérez",
+            kind: "person",
+            roles: ["role:site-manager"],
+            role_until: %{},
+            role_reason: %{},
+            admin: true,
+            email: "jose@example.com"
+          }
+        ],
+        prefix: "networks"
+      )
+
+      assert_accessible(conn, "/n/estudio/admin?tab=members")
+      {:ok, view, _} = live(conn, "/n/estudio/admin?tab=members")
+      view |> element("#email-pepe") |> render_click()
+
+      view
+      |> form("#awaiting-email", %{"email" => "nonsense"})
+      |> render_submit()
+
+      assert has_element?(view, "#awaiting_email[aria-invalid=true][aria-describedby]")
+      assert audit_connected(render(view)) == []
+    end
+  end
+
   describe "the instance admin and the operator" do
     test "AX2 the system check of the instance and the menu after it", %{conn: conn} do
       TejenteWeb.Test.SetupFakes.use!()

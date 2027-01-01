@@ -634,3 +634,8 @@ msgstr "Todos los administradores de la red pueden descargarla durante siete dí
 #, elixir-autogen, elixir-format
 msgid "You have nothing to do. If you did not expect it, talk to that person."
 msgstr "No tienes que hacer nada. Si no lo esperabas, habla con esa persona."
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "To keep what is in it, export your network before that day: %{url}"
+msgstr "Para conservar lo que tiene, exporta tu red antes de ese día: %{url}"

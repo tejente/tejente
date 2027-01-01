@@ -14855,3 +14855,48 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "not invited"
 msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "A system waits to be confirmed"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Export your network"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It came with an imported network and was never confirmed here: nothing is sent to it. Make its signing secret and put it in your system, as the old one did not travel; then confirm the PIN, and Tejente sends it a test."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Make the signing secret"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The search could not be built after the import, so it finds less. Ask whoever runs this Tejente."
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The search is still being built after the import: answers may be incomplete."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting to be confirmed"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting to be confirmed, and used by workflows: %{names}. Nothing is sent to them until then."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting to be confirmed: %{names}. Nothing is sent to them until then."
+msgstr ""

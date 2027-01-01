@@ -634,3 +634,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "You have nothing to do. If you did not expect it, talk to that person."
 msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "To keep what is in it, export your network before that day: %{url}"
+msgstr ""

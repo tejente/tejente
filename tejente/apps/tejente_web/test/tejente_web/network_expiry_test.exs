@@ -111,12 +111,20 @@ defmodule TejenteWeb.NetworkExpiryTest do
     # the open screen shows it at once
     assert has_element?(view, "#network-ends", "No se puede deshacer")
 
+    assert has_element?(
+             view,
+             "#network-ends a[href='/n/#{id}/settings/export']",
+             "Exporta tu red"
+           )
+
     assert_received {:mail, %{to: ^email} = mail}
     day = TejenteWeb.Format.date(Expiries.get(id).expires_at, "es")
     assert mail.subject =~ day
     assert mail.text =~ "» se borrará el #{day}"
     assert mail.text =~ "No se puede deshacer"
-    refute mail.text =~ ~r/export|descarg/i
+    # NX16: and where to take it out before that day
+    assert mail.text =~ "exporta tu red"
+    assert mail.text =~ "/n/#{id}/settings/export"
     refute_received {:mail, _}
 
     {:ok, other, _} = live(luis, "/n/#{id}/today")
