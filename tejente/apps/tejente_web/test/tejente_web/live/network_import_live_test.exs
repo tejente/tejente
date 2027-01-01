@@ -6,7 +6,7 @@ defmodule TejenteWeb.NetworkImportLiveTest do
   alias Tejente.Accounts.Users.Application.RevokeRole
   alias Tejente.Networks.Memberships.Application.CreateInvitation
   alias Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkImportStore, as: Jobs
-  alias TejenteWeb.{NetworkImports, Mail}
+  alias TejenteWeb.{Mail, NetworkImports}
   alias TejenteWeb.Test.{McpHelpers, WebHelpers}
 
   @path "/admin/networks/import"
