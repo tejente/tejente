@@ -14272,11 +14272,6 @@ msgid "Detail: %{detail}"
 msgstr "Detalle: %{detail}"
 
 #: lib/tejente_web/live/network_config_live.ex
-#, elixir-autogen, elixir-format
-msgid "Everything in the network, as a zip file"
-msgstr "Todo lo de la red, en un zip"
-
-#: lib/tejente_web/live/network_config_live.ex
 #: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "Export network"
@@ -15127,3 +15122,8 @@ msgstr "El archivo tiene un formato que este Tejente ya no admite. Impórtalo en
 #, elixir-autogen, elixir-format
 msgid "The file is of a newer version of Tejente than this one. Update this server and send it again."
 msgstr "El archivo es de una versión de Tejente más nueva que esta. Actualiza este servidor y envíalo de nuevo."
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Everything in the network, in one file"
+msgstr "Todo lo de la red, en un archivo"

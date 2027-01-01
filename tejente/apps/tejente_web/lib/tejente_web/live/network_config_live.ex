@@ -76,7 +76,7 @@ defmodule TejenteWeb.NetworkConfigLive do
           id="export"
           path={~p"/n/#{@network}/settings/export"}
           label={gettext("Export network")}
-          text={gettext("Everything in the network, as a zip file")}
+          text={gettext("Everything in the network, in one file")}
         />
       </div>
     </Layouts.net>
