@@ -95,8 +95,17 @@ defmodule TejenteWeb.Mcp.Tools do
       |> network_skill(session)
       |> entity_catalog(session)
       |> listen_offer(session)
+      |> indexing(session)
 
     {:reply, Phantom.Tool.structured(ToolKit.output(who)), session}
+  end
+
+  # the indexes of an imported network are still being rebuilt (ADR-158)
+  defp indexing(who, %{assigns: %{deps: d}}) do
+    case d.network_status.indexing(d.scope) do
+      nil -> who
+      pending -> Map.put(who, :indexing, pending)
+    end
   end
 
   # OG4-OG8: what there is to offer of the onboarding, if anything. As the network skill below, `whoami` never

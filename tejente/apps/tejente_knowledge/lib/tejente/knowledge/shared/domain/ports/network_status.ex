@@ -15,6 +15,11 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus do
   @callback status(Scope.t()) :: status()
 
   @doc """
+  The index still being rebuilt after an import (ADR-158): `"words"`, `"meaning"` or nil when there is none.
+  """
+  @callback indexing(Scope.t()) :: String.t() | nil
+
+  @doc """
   Records a new status. `:deleted` is recorded once every write under way has ended, and from then on none is
   accepted (TN13).
   """

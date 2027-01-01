@@ -23,6 +23,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
   end
 
   @impl true
+  def indexing(scope) do
+    sql = "SELECT indexing FROM knowledge.network_status WHERE network_id = $1"
+
+    case Sql.rows(sql, [Sql.network(scope)]) do
+      [[indexing]] -> indexing
+      [] -> nil
+    end
+  end
+
+  @impl true
   def record(scope, status) do
     network = Sql.network(scope)
 

@@ -317,7 +317,11 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
 
       # what the creation event asks, as the bus does it; twice, as at least once means
       event = struct(Tejente.NetworksContracts.NetworkCreated, network_id: copy)
-      network_skills = fn -> rows("SELECT id FROM knowledge.skills WHERE network_id = $1", [copy]) end
+
+      network_skills = fn ->
+        rows("SELECT id FROM knowledge.skills WHERE network_id = $1", [copy])
+      end
+
       :ok = TejenteWeb.NetworkSkillSubscriber.handle(event)
       after_once = network_skills.()
       :ok = TejenteWeb.NetworkSkillSubscriber.handle(event)
@@ -329,7 +333,7 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
   # -- failure --------------------------------------------------------------------------------
 
   describe "an import that fails" do
-    test "NI7 a failure after any step leaves nothing and the id is free",
+    test "NI8 a failure after any step leaves nothing and the id is free",
          %{instance: instance, copy: copy, source: source, vault: vault} do
       test = self()
       job = queued(instance.actor, source.package, copy <> "-names")
@@ -362,7 +366,7 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
       assert job!(instance.actor, job).state == :done
     end
 
-    test "NI7 a server that dies leaves a job another one purges",
+    test "NI8 a server that dies leaves a job another one purges",
          %{instance: instance, copy: copy, source: source, vault: vault} do
       job = queued(instance.actor, source.package, copy)
 
@@ -458,7 +462,10 @@ defmodule TejenteWeb.NetworkImportDoorsTest do
     {:ok, _} = Close.run(in_copy, "boss", cmd)
 
     {:ok, here} = Get.run(in_copy, "boss", %{id: source.case_id})
-    {:ok, there} = Get.run(Composition.scheduled_deps(source.network), "boss", %{id: source.case_id})
+
+    {:ok, there} =
+      Get.run(Composition.scheduled_deps(source.network), "boss", %{id: source.case_id})
+
     assert {here.phase, there.phase} == {"ship", "plan"}
 
     sealed = fn network ->

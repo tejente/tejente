@@ -15,6 +15,7 @@ defmodule TejenteWeb.NetworkImportTest do
   alias Tejente.Knowledge.ExternalSystems.Application.{ConfirmPin, Deliver, RequestPin}
   alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
   alias Tejente.Knowledge.Follows.Application.{SendMails, Subscribe}
+  alias Tejente.Knowledge.Search.Application.Search
   alias Tejente.Knowledge.Work.Application.Close
   alias Tejente.Knowledge.Workflows.Application.Propose
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
@@ -142,6 +143,20 @@ defmodule TejenteWeb.NetworkImportTest do
     Enum.reverse(read)
   end
 
+  # the lines of a collection as two packages of two networks can be compared
+  defp comparable(package, name, network) do
+    package
+    |> lines(name)
+    |> Enum.map(fn line ->
+      line
+      |> Map.drop(["network_id"])
+      |> JSON.encode!()
+      |> String.replace(network, "NETWORK")
+      |> JSON.decode!()
+    end)
+    |> Enum.sort()
+  end
+
   # -- the whole round ----------------------------------------------------------------------
 
   describe "a network exported and imported under another id" do
@@ -154,7 +169,7 @@ defmodule TejenteWeb.NetworkImportTest do
     end
 
     test "NI5 every row and content of the package is in the new network",
-         %{job: job, copy: copy, package: package, auditor: auditor} do
+         %{job: job, copy: copy, package: package, auditor: auditor, source: source} do
       assert {job.state, job.failure, job.detail} == {:done, nil, job.detail}
       assert job.network_id == copy
 
@@ -171,18 +186,44 @@ defmodule TejenteWeb.NetworkImportTest do
       add_member(copy, auditor, member, [], true)
       again = opened!(package_of(copy, auditor))
 
-      for name <- ~w(knowledge.claims knowledge.documents knowledge.files knowledge.cases
-                     knowledge.work_items knowledge.subscriptions knowledge.workflow_follows
-                     networks.roles networks.role_area_levels) do
-        assert again.manifest.collections[name] == original.manifest.collections[name], name
+      different =
+        for name <- EctoPackageRows.collections() ++ ReadPackageRows.collections(),
+            # what the ADR lists: the instance writes its own log of the invitation
+            name not in ["networks.networks", "networks.admin_log"],
+            same = comparable(original, name, source),
+            other = comparable(again, name, copy) |> Enum.reject(&(&1["actor_id"] == member)),
+            same != other,
+            do: {name, Enum.take(same -- other, 2), Enum.take(other -- same, 2)}
+
+      assert different == []
+
+      kept = ~w(inserted_at onboarding_ended_at)
+      [was] = lines(original, "networks.networks")
+      [is] = lines(again, "networks.networks")
+      assert Map.take(is, kept) == Map.take(was, kept)
+
+      # the history of the administration is all there, before what this instance added
+      log = &Enum.map(lines(&1, "networks.admin_log"), fn line -> line["at"] end)
+      assert List.starts_with?(log.(again), log.(original))
+    end
+
+    test "NI12 search answers by words and by meaning once indexed, and says while it is not",
+         %{copy: copy, source: source, package: package} do
+      d = Composition.scheduled_deps(copy)
+      found = fn d, query -> Search.run(d, "boss", %{question: query}) end
+      [%{"data" => %{"f" => %{"text" => text}}} | _] = lines(opened!(package), "knowledge.claims")
+
+      {:ok, %{results: [_ | _]} = answer} = found.(d, text)
+      refute Map.has_key?(answer, :indexing)
+
+      for table <- ~w(knowledge.vector_index knowledge.lexical_index) do
+        assert count(table, copy) > 0
+        assert count(table, copy) <= count(table, source)
       end
 
-      strip = &Enum.map(&1, fn line -> Map.drop(line, ["network_id"]) end)
-
-      assert strip.(lines(again, "knowledge.claims")) ==
-               strip.(lines(original, "knowledge.claims"))
-
-      assert lines(again, "knowledge.files") == lines(original, "knowledge.files")
+      :ok = d.import_data.set_indexing(d.scope, "meaning")
+      assert {:ok, %{indexing: "meaning"}} = found.(d, text)
+      :ok = d.import_data.set_indexing(d.scope, nil)
     end
 
     test "NI11 the members wait, are named and have no access", %{copy: copy, job: job} do
@@ -313,7 +354,12 @@ defmodule TejenteWeb.NetworkImportTest do
       assert {:ok, _} =
                AcceptInvitation.run(%{token: token, user_id: marta.id, email: marta.email})
 
+      # NI10: who was a member keeps their actor, their works and their authorship
       d = Composition.scheduled_deps(copy)
+      {:ok, joined} = Get.run(d, "marta", %{id: case_id})
+      assert [%{closed_by: "marta"}, _] = joined.steps
+      assert count("networks.memberships", copy) == 1
+
       cmd = %{id: "extsys_a", ip: unique("ip"), mail?: true}
       assert {:ok, %{delivery: %{pin: pin}}} = RequestPin.run(d, marta.actor, cmd)
       refute_receive {:external_message, _}, 100
@@ -381,6 +427,31 @@ defmodule TejenteWeb.NetworkImportTest do
     instance = AuthHelpers.create_user(["instance_admin"])
     {:ok, %{link: link}} = NetworkImports.invite_administrator(instance.actor, job.id)
     URI.parse(link).path
+  end
+
+  defmodule NoModel do
+    @behaviour Tejente.Knowledge.Shared.Domain.Ports.Embedder
+
+    @impl true
+    def model(_scope), do: "hashing-64"
+
+    @impl true
+    def embed(_scope, _texts, _input), do: {:error, :unavailable}
+  end
+
+  test "NI12 with no model the network works and its words are indexed",
+       %{package: package} do
+    instance = AuthHelpers.create_user(["instance_admin"])
+    previous = Application.get_env(:tejente_web, Composition, [])
+    Application.put_env(:tejente_web, Composition, Keyword.put(previous, :embedder, NoModel))
+    on_exit(fn -> Application.put_env(:tejente_web, Composition, previous) end)
+
+    copy = "nomodel-#{System.unique_integer([:positive])}"
+    job = import!(instance.actor, package, %{network_id: copy})
+
+    assert {job.state, job.detail} == {:done, "no_model"}
+    assert count("knowledge.lexical_index", copy) > 0
+    assert count("knowledge.vector_index", copy) == 0
   end
 
   # -- who may ------------------------------------------------------------------------------

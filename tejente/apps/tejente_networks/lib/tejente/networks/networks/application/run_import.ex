@@ -227,12 +227,16 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
 
   defp time(nil), do: nil
 
+  # a column with no time zone travels without its offset
   defp time(iso) do
     case DateTime.from_iso8601(iso) do
-      {:ok, at, _} -> %{at | microsecond: {elem(at.microsecond, 0), 6}}
+      {:ok, at, _} -> usec(at)
+      {:error, :missing_offset} -> time(iso <> "Z")
       _ -> nil
     end
   end
+
+  defp usec(at), do: %{at | microsecond: {elem(at.microsecond, 0), 6}}
 
   defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)
 end

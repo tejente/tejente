@@ -80,6 +80,15 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     |> put_guidance(r.outcome, evidence, doors)
     |> put_entities(d, actor, r, opts)
     |> put_related(d, actor, cmd, r, opts[:related])
+    |> put_indexing(d)
+  end
+
+  # just imported: what is not indexed yet is not found (ADR-158)
+  defp put_indexing(response, d) do
+    case d.network_status.indexing(d.scope) do
+      nil -> response
+      pending -> Map.put(response, :indexing, pending)
+    end
   end
 
   # DS2, DS4: only when nothing the actor can read answers, and only for a claim that would have been an
