@@ -117,7 +117,7 @@ defmodule TejenteWeb.NetworkMoveScreensTest do
   # the export, as its page does it: asked for, prepared by the server and downloaded from the link
   defp exported(network, marta) do
     {:ok, view, _} = live(browser(marta), "/n/#{network}/settings/export")
-    view |> element("#export-request") |> render_click()
+    view |> form("#export-form") |> render_submit()
     d = Composition.scheduled_deps(network)
     {:ok, [%{id: id}]} = Status.run(d, marta.actor)
     :ok = Prepare.run(d, id)

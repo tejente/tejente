@@ -37,6 +37,14 @@ defmodule TejenteWeb.NetworkExportLiveTest do
   defp path, do: "/n/#{@network}/settings/export"
   defp exports, do: EctoExportStore.list(scope())
 
+  defp ask(view, password \\ "", confirmation \\ nil) do
+    view
+    |> form("#export-form",
+      export: %{password: password, password_confirmation: confirmation || password}
+    )
+    |> render_submit()
+  end
+
   defp open!(conn) do
     {:ok, view, html} = live(conn, path())
     {view, html}
@@ -111,7 +119,7 @@ defmodule TejenteWeb.NetworkExportLiveTest do
     promote("ana", false, member)
 
     assert {:error, {:redirect, %{to: "/n/" <> @network}}} =
-             view |> element("#export-request") |> render_click()
+             ask(view)
 
     assert exports() == []
   end
@@ -126,7 +134,7 @@ defmodule TejenteWeb.NetworkExportLiveTest do
     conn: conn
   } do
     {view, _} = open!(conn)
-    html = view |> element("#export-request") |> render_click()
+    html = ask(view)
 
     assert html =~ "Waiting for the server"
     assert has_element?(view, "#export-progress[role=status][aria-live=polite]")
@@ -156,7 +164,7 @@ defmodule TejenteWeb.NetworkExportLiveTest do
     conn: conn
   } do
     {view, _} = open!(conn)
-    view |> element("#export-request") |> render_click()
+    ask(view)
     id = ready!()
     html = tick(view)
 
@@ -173,7 +181,7 @@ defmodule TejenteWeb.NetworkExportLiveTest do
 
   test "NX18 a failed one says why and what to do, with the detail escaped and cut", %{conn: conn} do
     {view, _} = open!(conn)
-    view |> element("#export-request") |> render_click()
+    ask(view)
     failed!("file_unreadable", "<script>x</script>" <> String.duplicate("d", 900))
     html = tick(view)
 
@@ -187,10 +195,10 @@ defmodule TejenteWeb.NetworkExportLiveTest do
 
   test "NX18 a failure and a ready one before it are both shown", %{conn: conn} do
     {view, _} = open!(conn)
-    view |> element("#export-request") |> render_click()
+    ask(view)
     id = ready!()
     tick(view)
-    view |> element("#export-request") |> render_click()
+    ask(view)
     failed!("no_space", "the server has no room to keep it")
     html = tick(view)
 
@@ -208,6 +216,73 @@ defmodule TejenteWeb.NetworkExportLiveTest do
     assert render_click(view, "request", %{}) =~ "TEJENTE_JOBS_INTERVAL"
     assert exports() == []
   end
+
+  test "NX19 it offers an optional password, twice, and says nobody can recover it", %{conn: conn} do
+    {view, html} = open!(conn)
+    assert has_element?(view, "#export-password[type=password][autocomplete=new-password]")
+    assert has_element?(view, "#export-password-confirmation[type=password]")
+    assert has_element?(view, "label[for=export-password]")
+    assert html =~ "nobody can open the file, not even Tejente"
+    assert html =~ "at least 12 characters"
+    assert has_element?(view, "#export-messages[aria-live=polite]")
+  end
+
+  test "NX19 two that differ or a short one ask for nothing, with the error at its field", %{
+    conn: conn
+  } do
+    {view, _} = open!(conn)
+
+    html = ask(view, "a password long enough", "another one long enough")
+    assert html =~ "The two passwords are not the same"
+
+    assert has_element?(
+             view,
+             "#export-password-confirmation[aria-invalid][aria-describedby~=export-password-confirmation-error]"
+           )
+
+    assert_push_event(view, "focus", %{id: "export-password-confirmation"})
+    refute html =~ "long enough"
+
+    html = ask(view, "short pass")
+    assert html =~ "Use at least 12 characters"
+    assert has_element?(view, "#export-password[aria-invalid]")
+    assert_push_event(view, "focus", %{id: "export-password"})
+    refute html =~ "short pass"
+
+    assert ask(view, "", "only the second one") =~ "The two passwords are not the same"
+    assert exports() == []
+  end
+
+  test "NX21 with a password it says it is protected and never sends it back", %{conn: conn} do
+    {view, _} = open!(conn)
+    html = ask(view, "a password long enough")
+
+    refute html =~ "a password long enough"
+    assert html =~ "with a password"
+    assert [%{state: :preparing, protection: %{"key" => _}}] = exports()
+    refute inspect(exports()) =~ "protection"
+    refute inspect(:sys.get_state(view.pid).socket.assigns) =~ "a password long enough"
+
+    ready!()
+    html = tick(view)
+    assert html =~ "Protected with a password"
+    assert [%{protection: protection}] = exports()
+    refute Map.has_key?(protection, "key")
+  end
+
+  test "NX22 a password given while another export is prepared is said not to be used", %{
+    conn: conn
+  } do
+    {view, _} = open!(conn)
+    {other, _} = open!(conn)
+    ask(view)
+    html = render_submit(other, "request", %{"export" => two("a password long enough")})
+
+    assert html =~ "your password was not used"
+    assert [%{protection: nil}] = exports()
+  end
+
+  defp two(password), do: %{"password" => password, "password_confirmation" => password}
 
   test "NX16 it is in Spanish as «Exportar red»", %{conn: conn} do
     {:ok, _view, html} = conn |> put_req_header("accept-language", "es") |> live(path())

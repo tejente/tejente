@@ -478,6 +478,7 @@ msgid "Repeat it"
 msgstr ""
 
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "Repeat the password"
 msgstr ""
@@ -14363,11 +14364,6 @@ msgstr ""
 
 #: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
-msgid "The other administrators are told by e-mail. Whoever has the file can read all of it. It is removed seven days after it is ready."
-msgstr ""
-
-#: lib/tejente_web/live/network_export_live.ex
-#, elixir-autogen, elixir-format
 msgid "The place where files are kept did not answer. Ask again in a while."
 msgstr ""
 
@@ -14482,6 +14478,7 @@ msgstr ""
 msgid "Invite the administrator again"
 msgstr ""
 
+#: lib/tejente_web/live/network_export_live.ex
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "It could not be done. Try again."
@@ -15006,4 +15003,59 @@ msgstr ""
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "one of its rows is not right"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "A password is optional. Without one the download is a normal zip. With one it is a file that only opens with it: if it is lost, nobody can open the file, not even Tejente. Use at least %{count} characters."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Another export is already being prepared and your password was not used. Ask again once it ends."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has no password: whoever has the file can read all of it."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is being made with a password."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Password (optional)"
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Protected with a password: it is needed to open or import the file, and nobody can recover it."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The other administrators are told by e-mail. Without a password, whoever has the file can read all of it. It is removed seven days after it is ready."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The password could no longer be applied, so no file was made. Ask for it again and write the password."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The two passwords are not the same."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Use at least %{count} characters."
+msgstr ""
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Use at most %{count} characters."
 msgstr ""

@@ -478,9 +478,10 @@ msgid "Repeat it"
 msgstr "Repítela"
 
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
 msgid "Repeat the password"
-msgstr "Repetir contraseña"
+msgstr "Repite la contraseña"
 
 #: lib/tejente_web/live/password_reset_live.ex
 #, elixir-autogen, elixir-format
@@ -14363,11 +14364,6 @@ msgstr "La red es demasiado grande para un solo paquete. Avisa a quien administr
 
 #: lib/tejente_web/live/network_export_live.ex
 #, elixir-autogen, elixir-format
-msgid "The other administrators are told by e-mail. Whoever has the file can read all of it. It is removed seven days after it is ready."
-msgstr "Se avisa por correo a los demás administradores. Quien tenga el archivo puede leerlo todo. Se borra a los siete días de estar lista."
-
-#: lib/tejente_web/live/network_export_live.ex
-#, elixir-autogen, elixir-format
 msgid "The place where files are kept did not answer. Ask again in a while."
 msgstr "El almacén de archivos no respondió. Vuelve a pedirla dentro de un rato."
 
@@ -14482,10 +14478,11 @@ msgstr "Importaciones"
 msgid "Invite the administrator again"
 msgstr "Volver a invitar al administrador"
 
+#: lib/tejente_web/live/network_export_live.ex
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
 msgid "It could not be done. Try again."
-msgstr "No se pudo hacer. Inténtalo de nuevo."
+msgstr "No se ha podido. Inténtalo de nuevo."
 
 #: lib/tejente_web/live/network_import_live.ex
 #, elixir-autogen, elixir-format
@@ -15007,3 +15004,58 @@ msgstr "nombra algo que el paquete no tiene"
 #, elixir-autogen, elixir-format
 msgid "one of its rows is not right"
 msgstr "una de sus filas no es correcta"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "A password is optional. Without one the download is a normal zip. With one it is a file that only opens with it: if it is lost, nobody can open the file, not even Tejente. Use at least %{count} characters."
+msgstr "La contraseña es opcional. Sin ella, la descarga es un zip normal. Con ella, es un archivo que solo se abre con esa contraseña: si se pierde, nadie puede abrir el archivo, tampoco Tejente. Usa al menos %{count} caracteres."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Another export is already being prepared and your password was not used. Ask again once it ends."
+msgstr "Ya se está preparando otra exportación y tu contraseña no se ha usado. Pídela de nuevo cuando termine."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has no password: whoever has the file can read all of it."
+msgstr "No tiene contraseña: quien tenga el archivo puede leerlo todo."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is being made with a password."
+msgstr "Se está preparando con contraseña."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Password (optional)"
+msgstr "Contraseña (opcional)"
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Protected with a password: it is needed to open or import the file, and nobody can recover it."
+msgstr "Protegida con contraseña: hace falta para abrir o importar el archivo, y nadie puede recuperarla."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The other administrators are told by e-mail. Without a password, whoever has the file can read all of it. It is removed seven days after it is ready."
+msgstr "A las demás personas que administran la red se les avisa por correo. Sin contraseña, quien tenga el archivo puede leerlo todo. Se borra siete días después de estar listo."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The password could no longer be applied, so no file was made. Ask for it again and write the password."
+msgstr "Ya no se ha podido aplicar la contraseña, así que no se ha hecho ningún archivo. Pídelo de nuevo y escribe la contraseña."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "The two passwords are not the same."
+msgstr "Las dos contraseñas no coinciden."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Use at least %{count} characters."
+msgstr "Usa al menos %{count} caracteres."
+
+#: lib/tejente_web/live/network_export_live.ex
+#, elixir-autogen, elixir-format
+msgid "Use at most %{count} characters."
+msgstr "Usa como mucho %{count} caracteres."

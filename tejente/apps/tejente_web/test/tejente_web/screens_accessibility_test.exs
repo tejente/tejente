@@ -937,7 +937,7 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     test "AX2 NX16 the export, and one being prepared, announced as it goes", %{ana: conn} do
       assert_accessible(conn, "/n/estudio/settings/export")
       {:ok, view, _} = live(conn, "/n/estudio/settings/export")
-      view |> element("#export-request") |> render_click()
+      view |> form("#export-form") |> render_submit()
       assert has_element?(view, "#export-progress[role=status][aria-live=polite] progress")
       assert audit_connected(render(view)) == []
     end

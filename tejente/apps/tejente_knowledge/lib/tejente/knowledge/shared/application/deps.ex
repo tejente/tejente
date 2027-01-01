@@ -188,6 +188,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :export_notifier,
     # true when nothing here prepares an export (ADR-157)
     :exports_off,
+    # sealing a package with a password (ADR-160)
+    :package_seal,
     # the import of a whole network (ADR-158)
     :import_data,
     :trays,

@@ -28,6 +28,7 @@ defmodule TejenteWeb.Composition do
     webhooks: HttpSender,
     administrators: TejenteWeb.NetworkAdministrators,
     network_source: TejenteWeb.NetworkSource,
+    package_seal: Infrastructure.ProtectedPackage,
     export_notifier: TejenteWeb.ExportNotifier,
     notice_edge: TejenteWeb.NoticeEdge,
     reader: Infrastructure.NoReader,

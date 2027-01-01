@@ -4,12 +4,19 @@ defmodule TejenteWeb.NetworkExportLive do
   export, follow it, download it and remove it. What there is comes from the store each time, so it is the same
   after leaving the page, and every use case reads the administrator again. While one is prepared the page
   asks how it goes.
+
+  A password may be chosen for it (NX19, ADR-160). It comes in the event that asks, is never assigned nor sent
+  back, and whatever fails while it is at hand says only its kind (NX21): a crash report of this process would
+  otherwise print the event.
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Knowledge.Exports.Application.{Remove, Request, Status}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Domain.PackagePassword
   alias TejenteWeb.{Cajetin, Format, Net}
+
+  require Logger
 
   @poll_ms 2_000
   # the detail of a failure may hold text of the network
@@ -23,6 +30,8 @@ defmodule TejenteWeb.NetworkExportLive do
         exports: [],
         info: nil,
         error: nil,
+        password_error: nil,
+        confirmation_error: nil,
         timer: nil
       )
 
@@ -30,11 +39,12 @@ defmodule TejenteWeb.NetworkExportLive do
   end
 
   @impl true
-  def handle_event("request", _params, socket) do
-    case Request.run(socket.assigns.deps, socket.assigns.current_actor) do
-      {:ok, _} -> {:noreply, socket |> assign(info: nil, error: nil) |> load()}
-      {:error, error} -> {:noreply, refused(socket, error)}
-    end
+  def handle_event("request", params, socket) do
+    {:noreply, request(socket, params["export"])}
+  rescue
+    error -> {:noreply, not_asked(socket, inspect(error.__struct__))}
+  catch
+    kind, _ -> {:noreply, not_asked(socket, to_string(kind))}
   end
 
   def handle_event("remove", %{"id" => id}, socket) when is_binary(id) do
@@ -53,6 +63,56 @@ defmodule TejenteWeb.NetworkExportLive do
   @impl true
   def handle_info(:poll, socket), do: {:noreply, socket |> assign(timer: nil) |> load()}
   def handle_info(_message, socket), do: {:noreply, socket}
+
+  defp request(socket, form) do
+    socket = assign(socket, info: nil, error: nil, password_error: nil, confirmation_error: nil)
+
+    case password(form) do
+      {:ok, password} -> ask(socket, password)
+      {:error, field, message} -> wrong(socket, field, message)
+    end
+  end
+
+  # the two fields of the form: both empty is no password
+  defp password(%{"password" => password, "password_confirmation" => again})
+       when is_binary(password) and is_binary(again) do
+    case {password, again} do
+      {"", ""} -> {:ok, nil}
+      {same, same} -> {:ok, same}
+      _ -> {:error, :confirmation, gettext("The two passwords are not the same.")}
+    end
+  end
+
+  defp password(_), do: {:ok, nil}
+
+  defp ask(socket, password) do
+    case Request.run(socket.assigns.deps, socket.assigns.current_actor, password) do
+      {:ok, _} ->
+        load(socket)
+
+      # the other one is shown with what was said of this one
+      {:error, %DomainError{code: :password_in_progress} = error} ->
+        socket |> load() |> refused(error)
+
+      {:error, error} ->
+        refused(socket, error)
+    end
+  end
+
+  defp not_asked(socket, why) do
+    Logger.error("export not asked: #{why}")
+    assign(socket, error: gettext("It could not be done. Try again."), info: nil)
+  end
+
+  defp wrong(socket, field, message) do
+    {assign_name, id} =
+      case field do
+        :password -> {:password_error, "export-password"}
+        :confirmation -> {:confirmation_error, "export-password-confirmation"}
+      end
+
+    socket |> assign(assign_name, message) |> push_event("focus", %{id: id})
+  end
 
   defp load(socket) do
     case Status.run(socket.assigns.deps, socket.assigns.current_actor) do
@@ -77,6 +137,33 @@ defmodule TejenteWeb.NetworkExportLive do
     )
     |> redirect(to: ~p"/n/#{socket.assigns.network}")
   end
+
+  defp refused(socket, %DomainError{code: :password_too_short}),
+    do:
+      wrong(
+        socket,
+        :password,
+        gettext("Use at least %{count} characters.", count: PackagePassword.min_length())
+      )
+
+  defp refused(socket, %DomainError{code: code})
+       when code in [:password_too_long, :password_invalid],
+       do:
+         wrong(
+           socket,
+           :password,
+           gettext("Use at most %{count} characters.", count: PackagePassword.max_length())
+         )
+
+  defp refused(socket, %DomainError{code: :password_in_progress}),
+    do:
+      assign(socket,
+        error:
+          gettext(
+            "Another export is already being prepared and your password was not used. Ask again once it ends."
+          ),
+        info: nil
+      )
 
   defp refused(socket, %DomainError{code: :exports_off}),
     do: assign(socket, error: exports_off(), info: nil)
@@ -124,6 +211,12 @@ defmodule TejenteWeb.NetworkExportLive do
   defp failure_text("too_slow"),
     do: gettext("Reading the network took too long. Ask again at a quieter time.")
 
+  defp failure_text("protection_lost"),
+    do:
+      gettext(
+        "The password could no longer be applied, so no file was made. Ask for it again and write the password."
+      )
+
   defp failure_text("network_changed"),
     do:
       gettext(
@@ -163,8 +256,10 @@ defmodule TejenteWeb.NetworkExportLive do
         }
       />
 
-      <Cajetin.notice :if={@info} id="export-info" kind={:ok}>✓ {@info}</Cajetin.notice>
-      <Cajetin.notice :if={@error} id="export-error" kind={:error}>! {@error}</Cajetin.notice>
+      <div id="export-messages" aria-live="polite">
+        <Cajetin.notice :if={@info} id="export-info" kind={:ok}>✓ {@info}</Cajetin.notice>
+        <Cajetin.notice :if={@error} id="export-error" kind={:error}>! {@error}</Cajetin.notice>
+      </div>
 
       <section class="cj-card cj-pad cj-stack" aria-labelledby="export-holds">
         <h2 id="export-holds" class="font-bold">{gettext("What it holds")}</h2>
@@ -175,7 +270,7 @@ defmodule TejenteWeb.NetworkExportLive do
         </p>
         <p>
           {gettext(
-            "The other administrators are told by e-mail. Whoever has the file can read all of it. It is removed seven days after it is ready."
+            "The other administrators are told by e-mail. Without a password, whoever has the file can read all of it. It is removed seven days after it is ready."
           )}
         </p>
       </section>
@@ -183,6 +278,7 @@ defmodule TejenteWeb.NetworkExportLive do
       <div id="export-progress" role="status" aria-live="polite" class="cj-stack">
         <section :if={@preparing} class="cj-card cj-pad cj-stack">
           <p class="font-bold">{gettext("Preparing the export")}</p>
+          <p :if={@preparing.protected?}>{gettext("It is being made with a password.")}</p>
           <p>{step_text(@preparing.progress)}</p>
           <progress
             class="cj-progress"
@@ -213,6 +309,14 @@ defmodule TejenteWeb.NetworkExportLive do
               size: Format.bytes(@ready.size),
               day: Format.date(@ready.expires_at)
             )}
+          </p>
+          <p :if={@ready.protected?} id="export-protected">
+            {gettext(
+              "Protected with a password: it is needed to open or import the file, and nobody can recover it."
+            )}
+          </p>
+          <p :if={!@ready.protected?} id="export-open">
+            {gettext("It has no password: whoever has the file can read all of it.")}
           </p>
           <div class="cj-actions">
             <a
@@ -251,17 +355,47 @@ defmodule TejenteWeb.NetworkExportLive do
 
       <Cajetin.notice :if={@off?} id="export-off" kind={:warn}>! {exports_off()}</Cajetin.notice>
 
-      <div :if={!@preparing and !@off?} class="cj-actions">
-        <button
-          id="export-request"
-          type="button"
-          class="cj-btn"
-          phx-click="request"
-          phx-disable-with={gettext("Asking…")}
-        >
-          {if @ready, do: gettext("Make another"), else: gettext("Export network")}
-        </button>
-      </div>
+      <form
+        :if={!@preparing and !@off?}
+        id="export-form"
+        class="cj-card cj-pad cj-stack"
+        phx-submit="request"
+        novalidate
+      >
+        <p id="export-password-hint">
+          {gettext(
+            "A password is optional. Without one the download is a normal zip. With one it is a file that only opens with it: if it is lost, nobody can open the file, not even Tejente. Use at least %{count} characters.",
+            count: PackagePassword.min_length()
+          )}
+        </p>
+        <Cajetin.field
+          id="export-password"
+          name="export[password]"
+          type="password"
+          label={gettext("Password (optional)")}
+          error={@password_error}
+          describedby="export-password-hint"
+          autocomplete="new-password"
+        />
+        <Cajetin.field
+          id="export-password-confirmation"
+          name="export[password_confirmation]"
+          type="password"
+          label={gettext("Repeat the password")}
+          error={@confirmation_error}
+          autocomplete="new-password"
+        />
+        <div class="cj-actions">
+          <button
+            id="export-request"
+            type="submit"
+            class="cj-btn"
+            phx-disable-with={gettext("Asking…")}
+          >
+            {if @ready, do: gettext("Make another"), else: gettext("Export network")}
+          </button>
+        </div>
+      </form>
     </Layouts.net>
     """
   end

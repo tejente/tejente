@@ -11,8 +11,10 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
   alias Tejente.KnowledgeContracts.NetworkExportActed
 
   @columns "id, state, requested_by, requested_at, holder, attempts, progress, refs, vault_ref, size, " <>
-             "ready_at, expires_at, failure, failure_detail"
+             "ready_at, expires_at, failure, failure_detail, protection"
   @free "(lease_until IS NULL OR lease_until <= clock_timestamp())"
+  # NX21: the derived key of a password is kept only while the job that needs it is not over
+  @drop_key "protection = protection - 'key'"
 
   @impl true
   def create(scope, %Export{} = export, event) do
@@ -22,10 +24,18 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
       inserted =
         Sql.run(
           "INSERT INTO knowledge.network_exports " <>
-            "(network_id, id, state, requested_by, requested_at, progress) " <>
-            "VALUES ($1, $2, 'preparing', $3, $4, $5) " <>
+            "(network_id, id, state, requested_by, requested_at, progress, protection) " <>
+            "VALUES ($1, $2, 'preparing', $3, $4, $5, $6) " <>
             "ON CONFLICT (network_id) WHERE state = 'preparing' DO NOTHING",
-          [network, export.id, export.requested_by, export.requested_at, export.progress]
+          [
+            network,
+            export.id,
+            export.requested_by,
+            export.requested_at,
+            export.progress,
+            export.protection
+          ],
+          log: false
         )
 
       if inserted == 1 do
@@ -89,7 +99,7 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
       updated =
         Sql.run(
           "UPDATE knowledge.network_exports SET state = 'ready', holder = NULL, lease_until = NULL, " <>
-            "vault_ref = $4, size = $5, ready_at = $6, expires_at = $7 " <>
+            "vault_ref = $4, size = $5, ready_at = $6, expires_at = $7, #{@drop_key} " <>
             "WHERE network_id = $1 AND id = $2 AND holder = $3 AND state = 'preparing'",
           [network, id, holder, done.ref, done.size, done.ready_at, done.expires_at]
         )
@@ -108,7 +118,8 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
 
     for [old_id, state] <- old do
       Sql.run(
-        "UPDATE knowledge.network_exports SET state = 'removed' WHERE network_id = $1 AND id = $2",
+        "UPDATE knowledge.network_exports SET state = 'removed', #{@drop_key} " <>
+          "WHERE network_id = $1 AND id = $2",
         [network, old_id]
       )
 
@@ -122,7 +133,7 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
   @impl true
   def fail(scope, id, holder, failure, detail, expires_at) do
     ("UPDATE knowledge.network_exports SET state = 'failed', holder = NULL, lease_until = NULL, " <>
-       "failure = $4, failure_detail = $5, expires_at = $6 " <>
+       "failure = $4, failure_detail = $5, expires_at = $6, #{@drop_key} " <>
        "WHERE network_id = $1 AND id = $2 AND holder = $3 AND state = 'preparing'")
     |> Sql.run([Sql.network(scope), id, holder, failure, detail, expires_at]) == 1
   end
@@ -145,7 +156,7 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
     transaction(fn ->
       removed =
         Sql.run(
-          "UPDATE knowledge.network_exports SET state = 'removed' " <>
+          "UPDATE knowledge.network_exports SET state = 'removed', #{@drop_key} " <>
             "WHERE network_id = $1 AND id = $2 AND state <> 'removed'",
           [network, id]
         )
@@ -208,7 +219,8 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
          ready_at,
          expires_at,
          failure,
-         detail
+         detail,
+         protection
        ]) do
     %Export{
       id: id,
@@ -224,7 +236,8 @@ defmodule Tejente.Knowledge.Exports.Infrastructure.EctoExportStore do
       ready_at: ready_at,
       expires_at: expires_at,
       failure: failure,
-      failure_detail: detail
+      failure_detail: detail,
+      protection: protection
     }
   end
 

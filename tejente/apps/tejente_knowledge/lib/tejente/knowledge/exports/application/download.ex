@@ -24,9 +24,11 @@ defmodule Tejente.Knowledge.Exports.Application.Download do
     stored = kept!(d, export.ref)
     event = %{export_id: id, action: :downloaded, by: by, at: now}
 
+    day = Date.to_iso8601(DateTime.to_date(export.ready_at))
+    extension = if export.protection, do: "tejente", else: "zip"
+
     %{
-      name:
-        "#{d.scope.network_id}-export-#{Date.to_iso8601(DateTime.to_date(export.ready_at))}.zip",
+      name: "#{d.scope.network_id}-export-#{day}.#{extension}",
       size: export.size,
       stream: Sealed.unsalted(stored.stream),
       granted: fn -> :ok = d.exports.record(d.scope, event) end

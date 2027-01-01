@@ -100,6 +100,12 @@ config :tejente_web, ensure_system_skills: false
 # the default back: `locale_test.exs`).
 config :tejente_web, default_locale: "es"
 config :tejente_knowledge, start_event_notifier: false
+
+# a low cost for the password of a protected export; one test measures the real one
+config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.ProtectedPackage,
+  iterations: 1_000,
+  min_iterations: 1_000
+
 # the trays of `pending` are brought up to date by the tests themselves
 config :tejente_knowledge, Tejente.Knowledge.Infrastructure.PendingTrays, start: false
 

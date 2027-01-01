@@ -48,7 +48,7 @@ defmodule Tejente.Knowledge.Exports.Application.Prepare do
       lease = Lease.start(renew, dir, Keyword.get(job.opts, :lease_every, 15_000))
 
       try do
-        build(Map.merge(job, %{dir: dir, lease: lease}), 1)
+        build(Map.merge(job, %{dir: dir, lease: lease, protection: export.protection}), 1)
       after
         Lease.stop(lease)
       end
@@ -257,7 +257,8 @@ defmodule Tejente.Knowledge.Exports.Application.Prepare do
   defp seal_and_keep(%{d: d} = job, writer, path) do
     Lease.progress(job.lease, "storing")
 
-    with {:ok, _manifest} <- close(writer) do
+    with {:ok, _manifest} <- close(writer),
+         {:ok, path} <- protected(job, path) do
       %{size: size} = File.stat!(path)
       {salt, hex} = Sealed.seal(path)
       ref = "vault_" <> hex
@@ -265,6 +266,27 @@ defmodule Tejente.Knowledge.Exports.Application.Prepare do
       if d.exports.add_ref(d.scope, job.id, job.holder, ref),
         do: store(job, ref, hex, Sealed.content(salt, path), size),
         else: :lost
+    end
+  end
+
+  # NX20: with a password, what is kept and downloaded is the protected file and not the zip. Without its key
+  # nothing is kept: an export asked with a password is never left open.
+  defp protected(%{protection: nil}, path), do: {:ok, path}
+
+  defp protected(%{d: d} = job, path) do
+    target = path <> ".tejente"
+    context = Export.seal_context(d.scope.network_id, job.id)
+
+    case d.package_seal.protect(job.protection, context, path, target) do
+      :ok ->
+        File.rm!(path)
+        {:ok, target}
+
+      {:error, :no_key} ->
+        {:error, :protection_lost}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -366,6 +388,8 @@ defmodule Tejente.Knowledge.Exports.Application.Prepare do
   defp failure({reason, name}) when reason in @too_large,
     do: {"too_large", "#{reason} #{name}"}
 
-  defp failure(reason) when reason in [:too_slow, :network_changed], do: {"#{reason}", nil}
+  defp failure(reason) when reason in [:too_slow, :network_changed, :protection_lost],
+    do: {"#{reason}", nil}
+
   defp failure(reason), do: {"failed", inspect(reason)}
 end
