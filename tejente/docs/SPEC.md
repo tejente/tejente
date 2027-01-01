@@ -215,7 +215,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **TN3** When a command references an object of another network, the core shall answer `:not_found`, never revealing its existence. — `t-cross-not-found`
 - **TN4** If an actor of one network acts with another network's context, the core shall reject it. — `t-foreign-actor`
 - **TN5** While a network is `suspended`, the core shall reject writes and allow reads; a `deleted` network is gone. — `t-suspended`
-- **TN6** *(amended by SPRINT-116, ADR-121)* Only the instance admin shall create, suspend, export or delete a network, except the one a person creates for themselves while registration is open (OR3); the instance admin shall not read claims. — `t-lifecycle`
+- **TN6** *(amended by SPRINT-116, ADR-121, and SPRINT-180, ADR-157)* Only the instance admin shall create, suspend, export or delete a network, except the one a person creates for themselves while registration is open (OR3); the instance admin shall not read claims. "Export" here is the configuration (`network.json`: areas and members, never content). The export of the whole network, content included, is of its administrators by membership and of nobody else (NX2): not of the instance admin. — `t-lifecycle`
 - **TN7** Area locks of one network shall never block another (`hash64({network_id, area_id})`). — `t-locks`
 - **TN8** The database shall enforce isolation: RLS on every tenant table, `SET LOCAL app.network_id` per transaction, app role without `BYPASSRLS`, and a query guard that raises on a tenant query without `network_id`. — `t-rls`, `t-guard`
 - **TN9** Vector search recall shall hold with networks of very different size. *(2026-12-27)* The search sets how it scans in its own transaction, so it also holds behind a pooler in transaction mode. — `t-recall`, `vector recall › TN9 …`
@@ -1704,4 +1704,46 @@ another thing and keeps its meaning.
 - **NP10** *(implemented, SPRINT-179)* The reader shall take only the names of the format, each listed in the manifest: a path out of the package, an absolute path, a backslash and any other name are refused, each with its own reason, and nothing is written to a path taken from the package. — `reader_test.exs`
 - **NP11** *(implemented, SPRINT-179)* The reader shall refuse a link or anything that is not a file, a repeated entry, an encrypted one, another method than stored or deflate, a data descriptor, a deflate stream with no final block or with bytes after its end, local and central headers that disagree and bytes no entry accounts for. — `reader_test.exs`
 - **NP12** *(implemented, SPRINT-179)* The reader shall refuse a file that is not a package or is truncated, a missing entry, a size or sha256 other than the declared one, a wrong CRC, a line that is not a JSON object, a count other than the manifest's and a collection it does not know. No failure to decode makes it raise, and it leaves no file open when it refuses. — `reader_test.exs`
-- **NP13** *(implemented, SPRINT-179)* The reader shall limit the number of entries (200,000), the size of an entry (16 GiB), of the package (64 GiB), of a line (32 MiB) and of the manifest (48 MiB), how much an entry may expand (200 times, above 10 MiB) and the whole (200 times its size and 1 GiB), and shall never take out of an entry more than its declared size. Before decoding a line or the manifest it shall limit how deep it nests (128), how many values it says (500,000 a line; 1,600,000 the manifest, and no more than ten for each entry and a hundred) and the length of a number (512). — `reader_test.exs`, `memory_test.exs`
+- **NP13** *(implemented, SPRINT-179)* The reader shall limit the number of entries (200,000), the size of an entry (16 GiB), of the package (64 GiB), of a line (32 MiB) and of the manifest (48 MiB), how much an entry may expand (200 times, above 10 MiB) and the whole (200 times its size and 1 GiB), and shall never take out of an entry more than its declared size. Before decoding a line or the manifest it shall limit how deep it nests (128), how many values it says (500,000 a line; 1,600,000 the manifest, and no more than ten for each entry and a hundred, or 100,000 if that is more (SPRINT-180, NP14)) and the length of a number (512). — `reader_test.exs`, `memory_test.exs`
+- **NP14** *(SPRINT-180)* The manifest may list contents the network refers to and the package does not hold,
+  each with its sha256, a reason and the ids of its documents.
+- **NP15** *(SPRINT-180)* A disk that cannot take a write shall be a refusal of the writer, not a crash.
+
+## The export of a whole network (SPRINT-180, ADR-157)
+
+No screen yet: the use cases and the download address.
+
+- **NX1** An administrator of a network shall ask for its whole export, which is prepared in background. There is
+  at most one being prepared at a time: asking again answers that one. It is `preparing` (with its progress),
+  `ready`, `failed` (with a reason) or `expired`.
+- **NX2** Only an administrator **of that network** by membership, signed in on the web, shall ask, see, download
+  or remove an export, checked on each call, every download included. Never an agent key, a member, an
+  administrator of another network or the instance account. There is no link with a token.
+- **NX3** The package (NP1–NP15) shall hold everything that travels, also what whoever asks cannot see: claims,
+  documents and their files, follows, subscriptions, external systems with their address, what workflows tell
+  them, and members with their e-mail.
+- **NX4** No secret of a place the classification leaves out shall be in the bytes of any entry: API keys, AI key,
+  mail password, one-time secrets, the signing secret and PIN of an external system, form links, webhook secrets
+  of agents.
+- **NX5** The rows of `knowledge` shall come from one snapshot (`REPEATABLE READ`, read only) that lasts at most
+  ten minutes, or the export fails. What changes in `networks` meanwhile shall leave no reference to something
+  not in the package.
+- **NX6** Every content of the vault the rows refer to shall be in the package under its sha256, with its name and
+  media type in `knowledge.files`. One that is gone with its document retired, or that nothing holds any more, is
+  listed in the manifest as missing; any other that cannot be read fails the export and names the document.
+- **NX7** Every column declared redacted shall be redacted. A row that is not as expected fails the export naming
+  table and row: nothing is skipped in silence.
+- **NX8** One server at a time prepares an export, under a lease; if it dies another starts again, and no partial
+  file stays. After three attempts it fails.
+- **NX9** A ready or failed export is removed seven days later, on request, when a new one is ready, and with the
+  network: neither file nor row stays.
+- **NX10** The package is kept sealed with the key of the network in the configured vault and opened while it is
+  downloaded, as an attachment. It is not a document: custody does not list it and it counts in no demo limit.
+- **NX11** The other administrators shall be told by mail, when there is mail, without content or link. It blocks
+  nothing.
+- **NX12** What is written while it is prepared goes in a folder of its own that only the server's user can read,
+  removed whatever happens. No room on the disk fails the export saying so and leaves nothing; so does a limit of
+  the format.
+- **NX13** The admin log records the request, each download and the removal.
+- **NX14** A suspended network is exported and downloaded; a deleted one is not.
+

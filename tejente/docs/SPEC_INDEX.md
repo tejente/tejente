@@ -119,4 +119,5 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Notices to external systems | XN1–13 | 142 | knowledge, web |
 | A phase done by an external system | XP1–16 | 143 | knowledge, web |
 | Forms of an area and their submissions | FM1–80 | 150, 151, 152, 153 | knowledge, web |
-| The package of a network | NP1–13 | 156 | knowledge, networks, shared |
+| The package of a network | NP1–15 | 156, 157 | knowledge, networks, shared |
+| The export of a whole network | NX1–14, TN6 | 157 | knowledge, networks, web |

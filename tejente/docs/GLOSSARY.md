@@ -60,6 +60,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Fleet folder** | The directory with the accounts, the records, the encrypted recovery keys and the encrypted states of a fleet; it holds no token, password or S3 credential. | Carpeta de la flota |
 | **Fleet key** | The key, kept outside the fleet folder, that opens its recovery keys and states. | Llave de flota |
 | **Package of a network** | The file a network is exported to: a zip with `manifest.json`, `data/<collection>.jsonl` and `files/<sha256>` (ADR-156). Not `network.json`, which has areas and members only. | Paquete de red |
+| **Export of a network** | The package of a whole network an administrator asks for: prepared in background, kept sealed, downloaded for seven days (ADR-157). Not a document in custody. | Exportación de la red |
 | **Collection** | The lines of one table in a package, `data/<context>.<table>.jsonl`. | Colección |
 | **Travels / rebuilt / left out** | What a package does with a table: carries it, leaves it to the destination to compute again, or does not take it (NP1). | Viaja / se rehace / se queda |
 | **Format version** | The integer of the package format, apart from the version of Tejente. | Versión del formato |

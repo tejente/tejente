@@ -5708,3 +5708,55 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   Erlang cannot create it with the mode.
 - `reduce_collection` and `reduce_file` check size and hash at the end of an entry: an import verifies the
   package first, or undoes what it did when they refuse.
+
+## ADR-157: the export of a whole network is prepared in background and kept sealed in the vault (SPRINT-180)
+
+Status: accepted. Date: 2027-01-01.
+
+### Context
+
+ADR-156 fixed the package. An administrator of a network needs to ask for the one of the whole network, which may
+take long, and download it later. TN6 gave "export" to the instance admin only.
+
+### Decision
+
+- **Who.** The administrator of the network by membership, signed in on the web, read again on each call
+  (`Administrators` port, as external systems). Not the instance account: it does not read content (TN6).
+- **A module `exports` of `knowledge`,** which holds most of the rows and all the files, with a tenant table
+  `network_exports` (no content). What is of `networks` and `accounts` comes through a port the web composes
+  (`NetworkSource`): contexts do not call each other.
+- **A process of its own,** not the scheduler: a suspended network takes an export, and one may outlast a tick.
+  A lease on the clock of the database, renewed by a heartbeat process; three attempts. The read of the database
+  waits for a turn of `Scheduler.Gate` (TN14), the copy of files does not hold one.
+- **One snapshot.** `knowledge` is read in one `REPEATABLE READ, READ ONLY` transaction through cursors, with the
+  network in every query and Row Level Security. Under `READ COMMITTED` a test shows a document written meanwhile
+  in the package; under `REPEATABLE READ` it is not. It lasts at most ten minutes.
+- **Order of reads across contexts.** There is no transaction over two contexts. `networks` is read (one snapshot
+  of its own), then the snapshot of `knowledge`, then `networks` again, and the second read of `networks` goes in
+  the package. What `knowledge` rows point at there (the network, its settings and areas, the roles and what they
+  give, the visibility of areas) must be equal in both reads; otherwise the rows are read again, three times at
+  most. Members and histories only grow between the two, so the later read holds whoever the earlier rows name.
+- **Files after the rows,** outside any transaction. References are the `vault_ref` and `vault` fields of stored
+  objects and the streams of files kept with no document. A file that is gone and that only a retired document had
+  (`retired`), or that nothing holds (`not_kept`: an older state of a claim), is listed as missing; one that
+  something holds fails the export. The name and media type of a file kept with no document are only in the
+  vault, so `knowledge.files` carries those of every file.
+- **The address of an external system** is opened from `confirmed_sealed` and travels as `address`; the signing
+  secret stays, and so does the draft.
+- **Kept in the vault,** so it is sealed with the key of the network, is there from every server with S3 and goes
+  with the network (TN10) with no code of its own. Behind 32 random bytes: the vault keeps one object per content,
+  and without them a deposit of the downloaded zip would be the same object, destroyed with the export. The row
+  notes each content before the vault is asked to keep it, so none is orphaned.
+- **Download** at `/n/:network/exports/:id/download`, a browser session route: no token to guess or reuse.
+- **The admin log** gets `export.requested`, `export.downloaded` and `export.removed` by an event
+  (`knowledge.network_export.acted.v1`), published in the transaction of the change.
+
+### Consequences
+
+- The plain package is on the disk of the server while it is made (folder 700, files 600), and needs room for it
+  there and again in the vault. What a killed server leaves is swept after fifteen minutes without activity.
+- A snapshot holds back vacuum while it lasts.
+- A download is logged when it starts, whether or not it ends.
+- A member removed and an area changed at once may make the rows be read again.
+- Rolling back the migration drops the table; sealed files it named stay until their network is deleted.
+
