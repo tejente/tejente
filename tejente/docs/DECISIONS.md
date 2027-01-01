@@ -5794,10 +5794,22 @@ is written by somebody else, and files cannot be stored in the transaction of th
   release takes it for a tombstone); every other row of `networks` is written in the activating transaction.
 - **One server at a time,** under a lease on the job, renewed by a heartbeat. Each claim raises an epoch, and
   every write of `knowledge` rows checks it: a server that comes back writes and removes nothing. A server that
-  died is not resumed: what it wrote is purged and the import fails, to be asked again.
+  died is not resumed: what it wrote is purged and the import fails, to be asked again. Every step of `networks`
+  also requires the job to be in the state the server left it, so a cancel accepted while the package is read
+  ends the import.
+- **It opens once.** With the row of the status locked, the rows of `knowledge` are counted against the manifest
+  and every file looked for in the vault; only then is the network activated and opened, by a conditional update.
+  From there nothing opens it again: a suspension holds, and a deletion ends the import as failed.
+- **A purge** removes the rows with the fence locked, then the vault with no transaction open (a large one takes
+  long) while the row of the status keeps the id, and frees the id last. A new holder repeats what is missing.
 - **The package is hostile.** Besides NP6 and NP10-NP13, every stored document is walked before `Codec` sees it:
   closed lists of structs per column, atoms the code itself writes, closed values for states, bounded depth,
-  numbers and dates. Columns come from the static declarations.
+  numbers and dates; the kind of every field and list element, nested structs included. Columns come from the
+  static declarations, and every text column that travels is in a closed list or declared free text
+  (`Columns` in `knowledge`, `ImportCheck` in `networks`), which a test compares with the database. The
+  documents of the logs of `networks` must be objects.
+- **Bounded.** `knowledge` rows are read 200 at a time and of a file only its hash is kept. The rows of
+  `networks` are held together: at most 200 000 and 128 MiB.
 - **Rows** go in by `jsonb_populate_recordset`, in the order of the package, numbered again. Nothing goes through
   the use cases, so nothing is emitted.
 - **Upload** in parts of 8 MiB, sealed in the vault under a scope of no network, dropped when the import ends and,
@@ -5814,15 +5826,26 @@ is written by somebody else, and files cannot be stored in the transaction of th
 Accounts, sessions and API keys; invitations; links of forms (a submission keeps the id of its link, which no
 longer exists); webhook subscriptions of agents; the AI key, the mail, model settings and limits of the
 network; signing secrets, PINs and tests of external systems; leases and works held by agents or systems; the
-status and the last change date of the network (a suspended one comes in active); sequence numbers. Imports of
+status and the last change date of the network (a suspended one comes in active: only the instance account
+imports, and it can suspend it again); sequence numbers. Imports of
 documents pending or running arrive failed. Vectors, indexed words, pending trays and the storage count are
 rebuilt. The instance adds to the admin log what it does.
 
 ### Consequences
 
-- The rows of `networks` are written in one transaction, with a limit of 200 000.
-- A node of the previous release that **boots** during an import takes the reserved row for a deleted network and
-  purges what was written: the import fails, and nothing else is lost.
+- The rows of `networks` are written in one transaction, from memory, with a limit of 200 000 rows and 128 MiB.
+  The export has no such limit: a network with more administration rows, most likely of its admin log, exports
+  and cannot be imported.
+- A node of the previous release that **boots** during an import takes the reserved row for a deleted network,
+  marks the status `deleted` and purges what was written, while it goes on serving nothing of it. The fence
+  survives that purge, so the status is looked at on every write and at the opening: the import fails and what
+  is left is purged. It never opens with content missing.
+- A holder that stalls between finding it still holds the fence and purging the vault, while another server ends
+  the same purge and the id is imported again, would remove the files of the new import, which then fails its
+  check of files at the opening or is left without them.
+- Not checked as references, as a real network may hold them dangling and nothing resolves them into access: the
+  anchor of a handoff, a link of a work to a gap, the claim a claim was merged into, the recipients a document
+  is shared with, and the authors of events, notes and histories.
 - A server that stalls past its lease while storing a file, and stores it after the purge, leaves that file
   unreferenced until a network of that id is deleted.
 - A server that is alive but stuck keeps its import, as its heartbeat goes on.
