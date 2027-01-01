@@ -81,6 +81,7 @@ defmodule TejenteWeb.NetworkImportStorageTest do
     %{
       vault: S3Vault,
       config: config,
+      key: :crypto.strong_rand_bytes(32),
       dir: nil,
       names: [prefix, s3.bucket, s3.endpoint, "S3Vault"]
     }
@@ -88,6 +89,11 @@ defmodule TejenteWeb.NetworkImportStorageTest do
 
   defp use!(storage) do
     Application.put_env(:tejente_knowledge, storage.vault, storage.config)
+
+    # the key of an instance is read from here whatever its storage, and each side has its own
+    if storage.vault == S3Vault,
+      do: Application.put_env(:tejente_knowledge, DiskVault, key: storage.key)
+
     Application.put_env(:tejente_knowledge, :vault, storage.vault)
     composition = Application.get_env(:tejente_web, Composition, [])
 

@@ -9,7 +9,15 @@ defmodule TejenteWeb.NetworkExportS3Test do
 
   alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status, Sweep}
   alias Tejente.Knowledge.Exports.Infrastructure.{EctoExportStore, EctoPackageRows}
-  alias Tejente.Knowledge.Shared.Infrastructure.{NetworkStatusSubscriber, Repo, S3, S3Vault}
+
+  alias Tejente.Knowledge.Shared.Infrastructure.{
+    DiskVault,
+    NetworkStatusSubscriber,
+    Repo,
+    S3,
+    S3Vault
+  }
+
   alias Tejente.Knowledge.Test.S3Server
   alias Tejente.Networks.Networks.Application.{DeleteNetwork, ReadPackageRows}
   alias Tejente.NetworksContracts.NetworkDeleted
@@ -39,11 +47,13 @@ defmodule TejenteWeb.NetworkExportS3Test do
     s3 = release[:tejente_knowledge][S3Vault][:s3]
     S3Server.ready!(s3)
 
-    keys = [{:tejente_knowledge, S3Vault}, {:tejente_knowledge, :vault}]
+    keys = for key <- [S3Vault, DiskVault, :vault], do: {:tejente_knowledge, key}
     keys = keys ++ [{:tejente_web, TejenteWeb.Composition}]
     before = for {app, key} <- keys, do: {app, key, Application.get_env(app, key)}
 
     Application.put_env(:tejente_knowledge, S3Vault, release[:tejente_knowledge][S3Vault])
+    # the key of the instance is read from here whatever the storage
+    Application.put_env(:tejente_knowledge, DiskVault, key: :crypto.strong_rand_bytes(32))
     Application.put_env(:tejente_knowledge, :vault, S3Vault)
 
     Application.put_env(
@@ -64,7 +74,8 @@ defmodule TejenteWeb.NetworkExportS3Test do
       end
     end)
 
-    Map.put(start_server(), :s3, s3)
+    # not `:s3`: the tag of the module has that name
+    Map.put(start_server(), :bucket, s3)
   end
 
   setup %{port: port} do
@@ -150,7 +161,7 @@ defmodule TejenteWeb.NetworkExportS3Test do
   end
 
   test "NX8 on S3 two servers keep one export and either serves it",
-       %{network: network, admin: admin, s3: s3} do
+       %{network: network, admin: admin, bucket: s3} do
     other = Instance.start([])
     on_exit(fn -> Instance.stop(other) end)
     remove_pending()
@@ -198,7 +209,7 @@ defmodule TejenteWeb.NetworkExportS3Test do
   end
 
   test "NX9 on S3 neither file nor row stays after seven days",
-       %{network: network, admin: admin, id: id, s3: s3} do
+       %{network: network, admin: admin, id: id, bucket: s3} do
     d = deps(network)
     ref = EctoExportStore.get(d.scope, id).ref
     assert d.vault.exists?(d.scope, ref)
@@ -216,7 +227,7 @@ defmodule TejenteWeb.NetworkExportS3Test do
   end
 
   test "NX9 on S3 neither file nor row stays once the network is deleted",
-       %{network: network, id: id, s3: s3} do
+       %{network: network, id: id, bucket: s3} do
     d = deps(network)
     ref = EctoExportStore.get(d.scope, id).ref
 
