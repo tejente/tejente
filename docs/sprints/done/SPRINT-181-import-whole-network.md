@@ -162,7 +162,7 @@ scripts/verify.sh
 - Branch: feat/export-import-network (local chain)
 - Worktree: ../tejente-SPRINT-179
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: the one of the branch `feat/export-import-network` for the five sprints of the chain, opened and merged on the word of Ricardo (2027-01-01)
 - CI: not run
 - Review: three independent reviews. 1st: 8 blockers (cancel ignored, incomplete or deleted network opened, atoms from a package, vault purge under a lock, logs, unchecked jsonb, storage test). 2nd and 3rd: 2 each, legitimate networks refused. All fixed in three rounds, the third authorised by Ricardo; the diff of the third was read and its tests run again by the orchestrator, with no fourth review
 - Merge (commit):

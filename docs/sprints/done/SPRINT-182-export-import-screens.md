@@ -154,7 +154,7 @@ Demo:
 - Branch: feat/export-import-network (local chain)
 - Worktree: ../tejente-SPRINT-179
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: the one of the branch `feat/export-import-network` for the five sprints of the chain, opened and merged on the word of Ricardo (2027-01-01)
 - CI: not run
 - Review: two independent reviews. 1st: 2 blockers, found at the same time in a real Chromium (every upload answered 406; a refusal shown as success). 2nd: none. Two fix rounds; the diff of the second was read by the orchestrator
 - Merge (commit):

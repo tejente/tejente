@@ -107,7 +107,7 @@ scripts/verify.sh
 - Branch: feat/export-import-network (local chain)
 - Worktree: ../tejente-SPRINT-179
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: the one of the branch `feat/export-import-network` for the five sprints of the chain, opened and merged on the word of Ricardo (2027-01-01)
 - CI: not run
 - Review: one independent review of the sprint and of the whole chain: 1 blocker (no test would import the example of an earlier format once the format is raised) and 4 suggestions, all corrected in one fix round; the diff of the round was read by the orchestrator, with no second review
 - Merge (commit):

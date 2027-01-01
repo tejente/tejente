@@ -157,7 +157,7 @@ Fix round 1 (review):
 - Branch: feat/export-import-network (local chain)
 - Worktree: ../tejente-SPRINT-179
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: the one of the branch `feat/export-import-network` for the five sprints of the chain, opened and merged on the word of Ricardo (2027-01-01)
 - CI: not run
 - Review: sprint-reviewer: 1 blocker (a server that lost its lease destroyed the ready export of another), fixed in round 1; the diff of the fixes was read by the orchestrator
 - Merge (commit):
