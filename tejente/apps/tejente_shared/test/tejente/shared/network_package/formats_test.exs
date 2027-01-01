@@ -111,7 +111,9 @@ defmodule Tejente.Shared.NetworkPackage.FormatsTest do
         0,
         [
           {"knowledge.facts", [%{"id" => "c1", "saying" => "north door"}, %{"id" => nil}]}
-        ], empty_file: true)
+        ],
+        empty_file: true
+      )
 
     {:ok, package} = open(path, 0..2)
     assert Reader.verify(package) == :ok

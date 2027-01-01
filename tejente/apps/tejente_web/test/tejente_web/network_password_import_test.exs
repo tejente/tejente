@@ -301,7 +301,9 @@ defmodule TejenteWeb.NetworkPasswordImportTest do
       %{rows: [[n]]} =
         Repo.query!(
           "SELECT count(*) FROM #{table} AS t WHERE position($1 in t::text) > 0",
-          [@password], log: false)
+          [@password],
+          log: false
+        )
 
       assert {table, n} == {table, 0}
     end

@@ -66,11 +66,21 @@ Tests first in each step, named after their R-id.
 
 ## Criterios de aceptación
 
-- [ ] Without a password the file opens with `unzip`; with one it does not, and it imports with the right one — tests.
-- [ ] A wrong password, a cut file and a changed byte are refused and leave nothing — tests.
-- [ ] The password is not in the database, the logs nor the address — test that searches for it.
-- [ ] The example of format 1 imports with its counts and hashes, and that of format 0 by its converter — tests in CI.
-- [ ] Changing a travelling column without raising the format fails — test shown red in the review.
+- [x] Without a password the file opens with `unzip`; with one it does not, and it imports with the right one — tests.
+  - `network_password_export_test.exs` (NX19, NX20: `unzip -tq`, the `.tejente` download) and
+    `network_password_import_test.exs` (NI24: a protected export imported with its password).
+- [x] A wrong password, a cut file and a changed byte are refused and leave nothing — tests.
+  - `protected_package_test.exs` (knowledge) and `network_password_import_test.exs` (NI26).
+- [x] The password is not in the database, the logs nor the address — test that searches for it.
+  - `network_password_export_test.exs` (NX21) and `network_password_import_test.exs` (NI25): every table and the log
+    at debug level are searched; the password goes only in the body of a request or a LiveView event.
+- [x] The example of format 1 imports with its counts and hashes, and that of format 0 by its converter — tests in CI.
+  - `network_package_example_test.exs` (NP17, NP16), in the web tests that CI already runs. Format 0 is made up
+    in the test from the example of format 1.
+- [x] Changing a travelling column without raising the format fails — test shown red in the review.
+  - Shown on 2027-01-01 by adding a column to `claims` in `PackageTables`: `NP18 what travels is what the example
+    of this format was made with` failed with «What travels in a package changed and its format is still 1»
+    (2/3 passed); restored, 6/6 passed.
 - [ ] The guide followed step by step by Ricardo on two instances — before the merge.
 
 ## Verificación
@@ -105,3 +115,19 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2027-01-01T20:47:53+01:00
 - Branch: feat/export-import-network
+
+### For the review
+
+- **Legal text, for Ricardo to decide (not changed, ADR-122).** `apps/tejente_web/priv/legal/privacy.md` says
+  «There is no export of the content of a network: do not keep in a demo network anything you cannot afford to
+  lose.» It stopped being true with SPRINT-180. Changing it may ask people to accept again.
+- **Screens to capture** (also at 375 px wide):
+  1. `/n/<network>/settings/export`, as its administrator: the form with the two password fields.
+  2. The same with a password of fewer than 12 characters, and with two different ones: the error under its field.
+  3. Being prepared with a password, and ready with and without one.
+  4. Asking with a password while another is being prepared (two windows).
+  5. `/admin/networks/import`, as the instance account: choosing a `.tejente` file shows its password field.
+  6. Pressing «Import» with no password; with a wrong one (said after the first part); the tenth wrong one.
+  7. A `.tejente` file with its last bytes cut (`head -c <size-5>`): «It failed», damaged.
+  8. The settings of a network: the tile of the export now says «in one file».
+
