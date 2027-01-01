@@ -36,7 +36,9 @@ defmodule Tejente.Shared.NetworkPackage.Manifest do
     missing =
       if manifest.missing == [],
         do: %{},
-        else: %{"missing" => Enum.map(manifest.missing, &Map.new(&1, fn {k, v} -> {"#{k}", v} end))}
+        else: %{
+          "missing" => Enum.map(manifest.missing, &Map.new(&1, fn {k, v} -> {"#{k}", v} end))
+        }
 
     %{
       "formatVersion" => manifest.format_version,

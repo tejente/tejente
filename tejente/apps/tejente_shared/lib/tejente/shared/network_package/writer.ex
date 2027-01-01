@@ -330,6 +330,7 @@ defmodule Tejente.Shared.NetworkPackage.Writer do
 
       {:ok, 0} = :file.position(out, 0)
       {:ok, ^start} = :file.position(io, start)
+
       case :file.copy(out, io) do
         {:ok, copied} -> start + copied
         {:error, reason} -> done({:error, reason})
