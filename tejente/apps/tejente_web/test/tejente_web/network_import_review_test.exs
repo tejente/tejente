@@ -227,10 +227,7 @@ defmodule TejenteWeb.NetworkImportReviewTest do
         Repo.transaction(fn ->
           sql = "SELECT 1 FROM knowledge.network_status WHERE network_id = $1 FOR UPDATE NOWAIT"
 
-          case Repo.query(sql, [network]) do
-            {:ok, _} -> true
-            {:error, _} -> Repo.rollback(:locked)
-          end
+          sql |> Repo.query([network]) |> or_rollback()
         end)
         |> case do
           {:ok, _} -> {:ok, true}
@@ -241,6 +238,9 @@ defmodule TejenteWeb.NetworkImportReviewTest do
     end)
     |> Task.await(30_000)
   end
+
+  defp or_rollback({:ok, _}), do: true
+  defp or_rollback({:error, _}), do: Repo.rollback(:locked)
 
   test "NI8 the vault of a failed import is purged with no lock held, while its id is still taken",
        %{instance: instance, source: source, vault: vault, copy: copy} do

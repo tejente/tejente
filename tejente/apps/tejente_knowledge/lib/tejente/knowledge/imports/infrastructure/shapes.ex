@@ -240,16 +240,16 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.Shapes do
   end
 
   defp of_kind(field, kind, _default, value) do
-    unless is_kind?(kind, value), do: wrong(field)
+    unless fits?(kind, value), do: wrong(field)
   end
 
-  defp is_kind?(:any, value), do: inner(value) == :ok
-  defp is_kind?(:boolean, value), do: is_boolean(value)
-  defp is_kind?(:integer, value), do: is_integer(value)
-  defp is_kind?(:text, value), do: is_binary(value)
-  defp is_kind?(:atom, value), do: is_atom(value)
-  defp is_kind?(:map, value), do: is_map(value) and not is_struct(value)
-  defp is_kind?({:one_of, allowed}, value), do: value in allowed
+  defp fits?(:any, value), do: inner(value) == :ok
+  defp fits?(:boolean, value), do: is_boolean(value)
+  defp fits?(:integer, value), do: is_integer(value)
+  defp fits?(:text, value), do: is_binary(value)
+  defp fits?(:atom, value), do: is_atom(value)
+  defp fits?(:map, value), do: is_map(value) and not is_struct(value)
+  defp fits?({:one_of, allowed}, value), do: value in allowed
 
   # an element of a list whose kind nobody declared is whatever the document may hold
   defp element(field, :undeclared, value), do: element(field, :any, value)
@@ -262,7 +262,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.Shapes do
   end
 
   defp element(field, {:struct, _module}, _value), do: wrong(field)
-  defp element(field, kind, value), do: unless(is_kind?(kind, value), do: wrong(field))
+  defp element(field, kind, value), do: unless(fits?(kind, value), do: wrong(field))
 
   defp inner(%module{} = value) when module in @inner, do: fields(value)
   defp inner(_value), do: :ok

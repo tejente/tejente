@@ -517,17 +517,18 @@ defmodule TejenteWeb.NetworkImports do
   defp reindex(job, d, opts) do
     step(opts, "indexing")
 
-    renew = fn ->
-      case RunImport.update(job) do
-        {:ok, _} -> if deleted?(d), do: :deleted, else: :ok
-        :lost -> :lost
-      end
-    end
-
-    case Reindex.run(d, renew) do
+    case Reindex.run(d, fn -> indexing(job, d) end) do
       :ok -> indexed(job, nil)
       {:error, :no_model} -> indexed(job, "no_model")
       :deleted -> gone(job)
+      :lost -> :lost
+    end
+  end
+
+  # between batches: still this server's, and the network still there
+  defp indexing(job, d) do
+    case RunImport.update(job) do
+      {:ok, _} -> if deleted?(d), do: :deleted, else: :ok
       :lost -> :lost
     end
   end

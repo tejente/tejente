@@ -8,7 +8,6 @@ defmodule TejenteWeb.NetworkImportTest do
   import TejenteWeb.Test.McpHelpers
   import TejenteWeb.Test.NetworkMailHelpers
 
-  alias Tejente.Knowledge.Cases.Application.Start
   alias Tejente.Knowledge.Cases.Application.{Get, Start}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Exports.Application.{Prepare, Request, Status}
