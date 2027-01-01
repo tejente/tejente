@@ -75,7 +75,9 @@ defmodule Tejente.Networks.Shared.Infrastructure.PackageTables do
       travels(
         "role_area_levels",
         "what each role gives in each area",
-        "network_id role_id area_id level", order: ["role_id", "area_id"]),
+        "network_id role_id area_id level",
+        order: ["role_id", "area_id"]
+      ),
       travels("area_visibility", "the visibility set by hand", "network_id area_id visibility",
         order: ["area_id"]
       ),
