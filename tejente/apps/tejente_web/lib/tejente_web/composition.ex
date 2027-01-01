@@ -26,6 +26,8 @@ defmodule TejenteWeb.Composition do
     follow_mailer: TejenteWeb.WorkflowMailer,
     webhooks: HttpSender,
     administrators: TejenteWeb.NetworkAdministrators,
+    network_source: TejenteWeb.NetworkSource,
+    export_notifier: TejenteWeb.ExportNotifier,
     notice_edge: TejenteWeb.NoticeEdge,
     reader: Infrastructure.NoReader,
     fetcher: Infrastructure.NoFetcher

@@ -614,3 +614,23 @@ msgstr "El PIN dura 10 minutos. Escríbelo en la página del sistema. Si no lo e
 #, elixir-autogen, elixir-format
 msgid "Your PIN to confirm an external system"
 msgstr "Tu PIN para confirmar un sistema externo"
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{who} asked for the export of the whole network “%{network}”: its knowledge, its files and its members."
+msgstr "%{who} ha pedido la exportación de toda la red «%{network}»: su conocimiento, sus archivos y sus miembros."
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "An export of “%{network}” was asked for"
+msgstr "Se ha pedido una exportación de «%{network}»"
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Every administrator of the network can download it for seven days, and the admin log records each download."
+msgstr "Todos los administradores de la red pueden descargarla durante siete días, y el registro de administración anota cada descarga."
+
+#: lib/tejente_web/mail/network_export_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You have nothing to do. If you did not expect it, talk to that person."
+msgstr "No tienes que hacer nada. Si no lo esperabas, habla con esa persona."

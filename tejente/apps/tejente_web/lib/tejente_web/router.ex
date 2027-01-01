@@ -71,6 +71,8 @@ defmodule TejenteWeb.Router do
     get "/legal/privacy", LegalController, :privacy
     # LT16: the button of the notice
     post "/legal/accept", LegalController, :accept
+    # NX10: the whole export of a network, for its administrator
+    get "/n/:network/exports/:id/download", NetworkArchiveController, :show
     get "/change-password", PasswordChangeController, :new
     post "/change-password", PasswordChangeController, :create
 

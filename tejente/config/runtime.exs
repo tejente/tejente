@@ -291,6 +291,11 @@ if config_env() == :prod do
   # Periodic processes (ADR-033): every `TEJENTE_JOBS_INTERVAL` seconds, 0 turns them off in this node.
   interval = round(settings.jobs_interval * 1000)
 
+  # ADR-157: the exports of whole networks, looked at as often as the other jobs
+  config :tejente_knowledge, Tejente.Knowledge.Infrastructure.ExportWorker,
+    interval: interval,
+    deps: {TejenteWeb.Composition, :scheduled_deps}
+
   config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     deps: {TejenteWeb.Composition, :scheduled_deps},
     processes:

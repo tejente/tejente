@@ -106,6 +106,16 @@ defmodule TejenteWeb.CustodyPlug do
     end
   end
 
+  @doc """
+  Streams `%{name, size, stream}` as a download, with the headers and the care of any stored file: a large one
+  takes a place of `TransferGate` (CU22).
+  """
+  def send_download(conn, scope, %{name: name, size: size, stream: stream}) do
+    if size > CustodyLimits.chunk_bytes(),
+      do: gated(conn, fn -> send_stream(conn, scope, name, stream) end),
+      else: send_stream(conn, scope, name, stream)
+  end
+
   @doc "Sends bytes as a download."
   def send_file_body(conn, name, bytes) do
     conn

@@ -54,6 +54,11 @@ config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     form_spam: [interval: 0]
   ]
 
+# The exports of whole networks (ADR-157). Off until `runtime.exs` gives it the interval of the other jobs.
+config :tejente_knowledge, Tejente.Knowledge.Infrastructure.ExportWorker,
+  interval: 0,
+  deps: {TejenteWeb.Composition, :scheduled_deps}
+
 # The processes that keep the trays of `pending` up to date (ADR-073).
 config :tejente_knowledge, Tejente.Knowledge.Infrastructure.PendingTrays,
   start: true,
@@ -183,6 +188,7 @@ config :tejente_networks, Tejente.Networks.Networks,
   ai_credits: Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiCreditRepository,
   ai_key_cipher: Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
   roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
+  package_rows: Tejente.Networks.Networks.Infrastructure.EctoPackageRows,
   event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,
   transaction: Tejente.Networks.Shared.Infrastructure.Transaction
 
@@ -286,6 +292,7 @@ config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.Outbox,
   subscribers: [
     # hex:subscribers:knowledge
     Tejente.Networks.Settings.Infrastructure.AreaRetirementAnswerSubscriber,
+    Tejente.Networks.AdminLog.Infrastructure.KnowledgeSubscriber,
     TejenteWeb.PubSubRelay
   ]
 
