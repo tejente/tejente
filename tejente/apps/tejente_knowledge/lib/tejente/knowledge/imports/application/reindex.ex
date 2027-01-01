@@ -12,8 +12,9 @@ defmodule Tejente.Knowledge.Imports.Application.Reindex do
   @indexed [:active, :suspect, :disputed, :expired, :historical]
   @at_once 50
 
-  @doc "`renew` is called between batches (`fn -> :ok | :lost end`)."
-  @spec run(Deps.t(), (-> :ok | :lost)) :: :ok | :lost | {:error, :no_model}
+  @doc "`renew` is called between batches (`fn -> :ok | :lost | :deleted end`)."
+  @spec run(Deps.t(), (-> :ok | :lost | :deleted)) ::
+          :ok | :lost | :deleted | {:error, :no_model}
   def run(%Deps{} = d, renew \\ fn -> :ok end) do
     ids = d.claims.ids(d.scope, @indexed)
 
@@ -27,7 +28,7 @@ defmodule Tejente.Knowledge.Imports.Application.Reindex do
 
   defp batches(items, renew, fun) do
     items
-    |> Enum.chunk_every(@at_once)
+    |> Stream.chunk_every(@at_once)
     |> Enum.reduce_while(:ok, fn chunk, :ok ->
       with :ok <- renew.(), :ok <- fun.(chunk) do
         {:cont, :ok}
@@ -72,12 +73,15 @@ defmodule Tejente.Knowledge.Imports.Application.Reindex do
     end)
   end
 
-  # pairs of a fragment and its document, whose area says who sees the vector
+  # pairs of a fragment and its document, whose area says who sees the vector; read a document at a time
   defp fragments(d) do
-    for document <- d.documents.list(d.scope, %{}),
-        document.status == :active,
-        fragment <- Enum.uniq_by(d.fragments.list_document(d.scope, document.id), & &1.vector_id),
-        do: {fragment, document}
+    d.documents.list(d.scope, %{})
+    |> Stream.filter(&(&1.status == :active))
+    |> Stream.flat_map(fn document ->
+      d.fragments.list_document(d.scope, document.id)
+      |> Enum.uniq_by(& &1.vector_id)
+      |> Enum.map(&{&1, document})
+    end)
   end
 
   defp fragment_vectors(d, pairs) do

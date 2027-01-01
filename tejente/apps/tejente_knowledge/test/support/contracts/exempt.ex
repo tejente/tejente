@@ -36,7 +36,7 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
       ),
       entry(
         :import_data,
-        ~w(check collections destroy held? insert reserve set_indexing take)a,
+        ~w(check collections destroy held insert open opened reserve set_indexing take)a,
         "the lines of a package written into the database's own tables under a fence: there is no in-memory form of it; the web tests of the import cover it on Postgres"
       ),
       entry(

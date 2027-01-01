@@ -1,0 +1,412 @@
+defmodule TejenteWeb.NetworkImportReviewTest do
+  # What the review of SPRINT-181 found (ADR-158): a cancel that arrives late, a release before this one that
+  # boots meanwhile, a network deleted or suspended while it is indexed, the vault and the locks, what is logged
+  # and the upload.
+  use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog
+  import Phoenix.ConnTest
+  import Plug.Conn
+  import TejenteWeb.Test.ImportHelpers
+  import TejenteWeb.Test.McpHelpers
+
+  alias Tejente.Knowledge.Forms.Application.{Create, LinkCreate, Publish}
+  alias Tejente.Knowledge.Shared.Infrastructure.{NetworkStatusSubscriber, Repo}
+  alias Tejente.Networks.Networks.Application.{DeleteNetwork, SuspendNetwork}
+  alias Tejente.NetworksContracts.{NetworkDeleted, NetworkSuspended}
+  alias Tejente.Shared.Actor
+  alias TejenteWeb.{Composition, NetworkImports}
+  alias TejenteWeb.Test.{AuthHelpers, ImportVault}
+
+  @endpoint TejenteWeb.Endpoint
+
+  setup_all do
+    real_connections()
+    exports!("review")
+    vault = use_disk_vault()
+    server = start_server()
+    source = source_network(server.port, &form!/1)
+    %{vault: vault, source: source}
+  end
+
+  setup do
+    composition = Application.get_env(:tejente_web, Composition, [])
+
+    on_exit(fn ->
+      Application.put_env(:tejente_web, Composition, composition)
+      Application.delete_env(:tejente_web, ImportVault)
+    end)
+
+    %{instance: AuthHelpers.create_user(["instance_admin"]), copy: unique("rev")}
+  end
+
+  # a published form with an open link
+  defp form!(network) do
+    d = Composition.scheduled_deps(network)
+    fields = [%{key: "name", label: "Full name", type: :short_text, required: true}]
+    cmd = %{request_id: unique("r"), area: "projects", name: "Ask us", fields: fields}
+    {:ok, %{form_id: form}} = Create.run(d, "boss", cmd)
+    {:ok, _} = Publish.run(d, "boss", %{request_id: unique("r"), id: form})
+    link = %{request_id: unique("r"), id: form, name: "Website"}
+    {:ok, %{token: token}} = LinkCreate.run(d, "boss", link)
+    Process.put(:link_token, token.())
+    Application.put_env(:tejente_web, :review_link_token, token.())
+  end
+
+  defp hooked_vault(hook) do
+    composition = Application.get_env(:tejente_web, Composition, [])
+    Application.put_env(:tejente_web, Composition, Keyword.put(composition, :vault, ImportVault))
+    Application.put_env(:tejente_web, ImportVault, hook)
+  end
+
+  defp at(step, fun) do
+    fn
+      ^step -> fun.()
+      _ -> :ok
+    end
+  end
+
+  defp status(network),
+    do: rows("SELECT status FROM knowledge.network_status WHERE network_id = $1", [network])
+
+  defp steps(instance, source, copy) do
+    test = self()
+    queued(instance.actor, source.package, copy)
+    run(step: &send(test, {:step, &1}))
+
+    Stream.repeatedly(fn ->
+      receive do
+        {:step, name} -> name
+      after
+        0 -> nil
+      end
+    end)
+    |> Enum.take_while(& &1)
+    |> Enum.uniq()
+  end
+
+  # -- cancel --------------------------------------------------------------------------------
+
+  test "NI9 a cancel at any step either stops the import, leaving nothing, or is refused",
+       %{instance: instance, source: source, vault: vault, copy: copy} do
+    names = steps(instance, source, copy <> "-names")
+    assert "opened" in names and "checked" in names
+
+    for name <- names do
+      copy = unique("cancel")
+      job = queued(instance.actor, source.package, copy)
+
+      run(
+        step:
+          at(name, fn -> Process.put(:cancel, NetworkImports.cancel(instance.actor, job.id)) end)
+      )
+
+      job = job!(instance.actor, job)
+
+      case Process.delete(:cancel) do
+        {:ok, _} ->
+          assert {name, job.state, job.upload_removed} == {name, :cancelled, true}
+          assert_nothing_left(copy, vault)
+          assert files(vault, "_upload_" <> job.id) == []
+
+        {:error, {:invalid_transition, _}} ->
+          assert {name, job.state} == {name, :done}
+      end
+    end
+  end
+
+  # -- a release before this one -------------------------------------------------------------
+
+  test "NI9 a release before this one that boots meanwhile never leaves a network open with content missing",
+       %{instance: instance, source: source, vault: vault} do
+    for name <- ["reserved", "knowledge.claims", "knowledge.cases", "knowledge.files"] do
+      copy = unique("boot")
+      job = queued(instance.actor, source.package, copy)
+
+      # it takes the reserved row for a deleted network and purges what is there
+      run(
+        step:
+          at(name, fn -> NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: copy}) end)
+      )
+
+      job = job!(instance.actor, job)
+      assert {name, job.state, job.failure} == {name, :failed, "network_deleted"}
+      assert_nothing_left(copy, vault)
+    end
+  end
+
+  test "NI9 an import whose rows are not all there never opens",
+       %{instance: instance, source: source, vault: vault, copy: copy} do
+    job = queued(instance.actor, source.package, copy)
+
+    run(
+      step:
+        at("knowledge.files", fn ->
+          rows("DELETE FROM knowledge.cases WHERE network_id = $1", [copy])
+        end)
+    )
+
+    job = job!(instance.actor, job)
+    assert {job.state, job.failure} == {:failed, "incomplete"}
+    assert_nothing_left(copy, vault)
+  end
+
+  # -- deleted or suspended while indexing ----------------------------------------------------
+
+  defp dies_while_indexing(instance, source, copy, change) do
+    job = queued(instance.actor, source.package, copy)
+
+    assert catch_throw(
+             run(
+               step:
+                 at("indexing", fn ->
+                   change.()
+                   throw(:dies)
+                 end)
+             )
+           ) == :dies
+
+    expire_leases()
+    run()
+    job!(instance.actor, job)
+  end
+
+  test "NI9 a network suspended while it is indexed stays suspended",
+       %{instance: instance, source: source, copy: copy} do
+    job =
+      dies_while_indexing(instance, source, copy, fn ->
+        actor = Actor.user("root", ~w(networks.network.suspend))
+        {:ok, _} = SuspendNetwork.run(%{actor: actor, id: copy})
+        :ok = NetworkStatusSubscriber.handle(%NetworkSuspended{network_id: copy})
+      end)
+
+    assert job.state == :done
+    assert status(copy) == [["suspended"]]
+    assert {:ok, _, :suspended} = Composition.load_config(copy)
+  end
+
+  test "NI9 a network deleted while it is indexed stays deleted",
+       %{instance: instance, source: source, copy: copy} do
+    job =
+      dies_while_indexing(instance, source, copy, fn ->
+        actor = Actor.user("root", ~w(networks.network.delete))
+        {:ok, _} = DeleteNetwork.run(%{actor: actor, id: copy})
+        :ok = NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: copy})
+      end)
+
+    assert {job.state, job.failure} == {:failed, "network_deleted"}
+    assert status(copy) == [["deleted"]]
+  end
+
+  test "NI12 an indexing that keeps failing is given up and said, and the network stays",
+       %{instance: instance, source: source, copy: copy} do
+    job = queued(instance.actor, source.package, copy)
+
+    for _ <- 1..8 do
+      try do
+        run(step: at("indexing", fn -> raise "no index" end))
+      rescue
+        RuntimeError -> :ok
+      end
+
+      expire_leases()
+    end
+
+    job = job!(instance.actor, job)
+    assert {job.state, job.detail} == {:done, "indexing_failed"}
+    assert {:ok, _, :active} = Composition.load_config(copy)
+    assert {"knowledge.cases", 1} in left(copy)
+  end
+
+  # -- the vault and the locks ----------------------------------------------------------------
+
+  # whether the row that fences `network` is free, asked from another connection
+  defp free?(network) do
+    Task.async(fn ->
+      {:ok, free} =
+        Repo.transaction(fn ->
+          sql = "SELECT 1 FROM knowledge.network_status WHERE network_id = $1 FOR UPDATE NOWAIT"
+
+          case Repo.query(sql, [network]) do
+            {:ok, _} -> true
+            {:error, _} -> Repo.rollback(:locked)
+          end
+        end)
+        |> case do
+          {:ok, _} -> {:ok, true}
+          {:error, :locked} -> {:ok, false}
+        end
+
+      free
+    end)
+    |> Task.await(30_000)
+  end
+
+  test "NI8 the vault of a failed import is purged with no lock held, while its id is still taken",
+       %{instance: instance, source: source, vault: vault, copy: copy} do
+    test = self()
+
+    hooked_vault(fn
+      {:purge, %{network_id: ^copy}} ->
+        send(test, {:purge, Repo.in_transaction?(), free?(copy), status(copy)})
+
+      _ ->
+        :ok
+    end)
+
+    queued(instance.actor, source.package, copy)
+    run(step: at("knowledge.files", fn -> raise "injected" end))
+
+    assert_received {:purge, false, true, [[_]]}
+    assert_nothing_left(copy, vault)
+  end
+
+  test "NI8 a server that dies between the parts of a purge leaves what another one ends",
+       %{instance: instance, source: source, vault: vault} do
+    for point <- [:purge, :purged] do
+      copy = unique("dies")
+
+      hooked_vault(fn
+        {^point, %{network_id: ^copy}} ->
+          if Process.get({:died, copy}),
+            do: :ok,
+            else: throw({:dies, Process.put({:died, copy}, true)})
+
+        _ ->
+          :ok
+      end)
+
+      job = queued(instance.actor, source.package, copy)
+
+      assert {:dies, _} =
+               catch_throw(run(step: at("knowledge.files", fn -> raise "injected" end)))
+
+      assert status(copy) != []
+      expire_leases()
+      run()
+      assert job!(instance.actor, job).state == :failed
+      assert_nothing_left(copy, vault)
+    end
+  end
+
+  # -- what is logged -------------------------------------------------------------------------
+
+  test "NI3 a failure is logged with no argument of what was being read",
+       %{instance: instance, source: source, copy: copy} do
+    queued(instance.actor, source.package, copy)
+
+    log =
+      capture_log(fn ->
+        run(
+          step:
+            at("checked", fn ->
+              value = %{email: "ana@example.com", text: "the price is 12"}
+              String.upcase(Function.identity(value))
+            end)
+        )
+      end)
+
+    assert log =~ "FunctionClauseError"
+    assert log =~ "network_imports"
+    refute log =~ "ana@example.com"
+    refute log =~ "the price is 12"
+  end
+
+  # -- the upload -----------------------------------------------------------------------------
+
+  defp old_uploads,
+    do:
+      rows(
+        "UPDATE networks.network_imports SET inserted_at = now() - interval '2 days', " <>
+          "updated_at = now() - interval '2 days' WHERE state = 'uploading'"
+      )
+
+  test "NI14 an upload is abandoned a day after its last part, not after its start",
+       %{instance: instance} do
+    size = 8 * 1_048_576 + 10
+    {:ok, job} = NetworkImports.start(instance.actor, %{request_id: unique("up"), size: size})
+    old_uploads()
+    :ok = NetworkImports.put_part(instance.actor, job.id, 2, "0123456789")
+    run()
+    assert job!(instance.actor, job).state == :uploading
+
+    old_uploads()
+    run()
+    assert %{state: :cancelled, upload_removed: true} = job!(instance.actor, job)
+  end
+
+  test "NI14 a part that crosses a cancel leaves nothing behind",
+       %{instance: instance, vault: vault} do
+    {:ok, job} = NetworkImports.start(instance.actor, %{request_id: unique("up"), size: 10})
+
+    hooked_vault(fn
+      {:stage_close, _} -> {:ok, _} = NetworkImports.cancel(instance.actor, job.id)
+      _ -> :ok
+    end)
+
+    assert {:error, {:invalid_transition, :cancelled}} =
+             NetworkImports.put_part(instance.actor, job.id, 1, "0123456789")
+
+    run()
+    assert files(vault, "_upload_" <> job.id) == []
+  end
+
+  test "NI14 a submit that crosses the cleanup of an abandoned upload is refused",
+       %{instance: instance} do
+    job = upload(instance.actor, "0123456789")
+    old_uploads()
+    test = self()
+
+    hooked_vault(fn
+      {:stage_drop, _} ->
+        send(test, {:submit, NetworkImports.submit(instance.actor, job.id, %{email: email()})})
+
+      _ ->
+        :ok
+    end)
+
+    run()
+    assert_received {:submit, {:error, _}}
+    assert job!(instance.actor, job).state == :cancelled
+  end
+
+  # -- the public links ------------------------------------------------------------------------
+
+  test "NI2 an open link of a form answers as for no link while it imports",
+       %{instance: instance, source: source, copy: copy} do
+    token = Application.fetch_env!(:tejente_web, :review_link_token)
+
+    open = fn network ->
+      build_conn()
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("accept-language", "en")
+      |> post("/f/open", JSON.encode!(%{network: network, token: token}))
+      |> then(&{&1.status, String.contains?(&1.resp_body, "Full name")})
+    end
+
+    assert open.(source.network) == {200, true}
+    test = self()
+    queued(instance.actor, source.package, copy)
+
+    run(
+      step:
+        at("knowledge.files", fn ->
+          # a link does not travel: one is put there, as if it did
+          rows(
+            """
+            INSERT INTO knowledge.form_links (network_id, id, form_id, token_hash, data)
+            SELECT $2, id, form_id, token_hash, data FROM knowledge.form_links WHERE network_id = $1
+            """,
+            [source.network, copy]
+          )
+
+          send(test, {:open, open.(copy)})
+        end)
+    )
+
+    # as a network that is not there
+    assert_received {:open, answer}
+    assert answer == open.(unique("nowhere"))
+    assert {_, false} = answer
+  end
+end

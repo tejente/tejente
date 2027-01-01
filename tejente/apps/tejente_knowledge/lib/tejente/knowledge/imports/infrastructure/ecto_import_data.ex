@@ -143,7 +143,7 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
     |> then(&(&1 == [[true]]))
   end
 
-  # Takes over a fence of the same import with an older epoch: whoever held it writes nothing more.
+  # Runs `fun` while the row of the import is locked and this server, or an earlier one of it, holds it.
   defp fenced(scope, fence, lock, fun) do
     {:ok, result} = Repo.transaction(fn -> locked(scope, fence, lock, fun) end, timeout: @timeout)
     result
@@ -152,22 +152,32 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
   defp locked(scope, fence, lock, fun) do
     Sql.unit_of_work(scope.network_id, :any, fn ->
       sql =
-        "SELECT importing_epoch FROM knowledge.network_status " <>
+        "SELECT importing_epoch, status FROM knowledge.network_status " <>
           "WHERE network_id = $1 AND importing_job = $2 AND importing_epoch <= $3 " <> lock
 
       case Repo.query!(sql, [scope.network_id, fence.job, fence.epoch]).rows do
-        [[epoch]] -> fun.(epoch)
+        [[epoch, status]] -> fun.(epoch, status)
         [] -> :lost
       end
     end)
   end
 
-  @impl true
-  def held?(scope, fence), do: fenced(scope, fence, "FOR SHARE", &(&1 == fence.epoch)) == true
+  # what writes: only the present holder, and nothing once somebody else deleted the network
+  defp writing(scope, fence, lock, fun) do
+    fenced(scope, fence, lock, fn
+      _epoch, "deleted" -> :deleted
+      epoch, _status when epoch == fence.epoch -> fun.()
+      _epoch, _status -> :lost
+    end)
+  end
 
   @impl true
+  def held(scope, fence), do: writing(scope, fence, "FOR SHARE", fn -> :ok end)
+
+  # Takes over a fence with an older epoch: whoever held it writes nothing more.
+  @impl true
   def take(scope, fence) do
-    fenced(scope, fence, "FOR UPDATE", fn _epoch -> mark(scope, fence) end)
+    fenced(scope, fence, "FOR UPDATE", fn _epoch, _status -> mark(scope, fence) end)
   end
 
   defp mark(scope, fence) do
@@ -179,6 +189,50 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
     :ok
   end
 
+  # -- the opening -------------------------------------------------------------
+
+  @impl true
+  def open(scope, fence, counts, activate) do
+    writing(scope, fence, "FOR UPDATE", fn ->
+      if whole?(scope, counts), do: activated(scope, activate.()), else: :incomplete
+    end)
+  end
+
+  defp whole?(scope, counts) do
+    Enum.all?(travelling(), fn %{name: name} ->
+      [[written]] =
+        Repo.query!("SELECT count(*) FROM #{name} WHERE network_id = $1", [scope.network_id]).rows
+
+      written == Map.get(counts, name, 0)
+    end)
+  end
+
+  defp activated(scope, result) do
+    if is_tuple(result) and elem(result, 0) == :ok do
+      Repo.query!(
+        "UPDATE knowledge.network_status SET status = 'active', importing_job = NULL, " <>
+          "importing_epoch = NULL, updated_at = now() WHERE network_id = $1",
+        [scope.network_id]
+      )
+    end
+
+    result
+  end
+
+  @impl true
+  def opened(scope, job) do
+    EctoUnitOfWork.whatever_status(scope, fn _tx ->
+      Repo.query!(
+        "UPDATE knowledge.network_status SET status = 'active', importing_job = NULL, " <>
+          "importing_epoch = NULL, updated_at = now() " <>
+          "WHERE network_id = $1 AND importing_job = $2 AND status = 'suspended'",
+        [scope.network_id, job]
+      )
+
+      :ok
+    end)
+  end
+
   # -- the rows ----------------------------------------------------------------
 
   @impl true
@@ -188,21 +242,17 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
     {columns, rows} = rows(table, scope.network_id, lines)
     quoted = Enum.map_join(columns, ", ", &~s("#{&1}"))
 
-    fenced(scope, fence, "FOR SHARE", fn
-      epoch when epoch == fence.epoch ->
-        # the order of the lines is that of the sequences the rows are numbered by again
-        Repo.query!(
-          "INSERT INTO #{table.name} (#{quoted}) " <>
-            "SELECT #{quoted} FROM jsonb_populate_recordset(NULL::#{table.name}, $1::jsonb) " <>
-            "WHERE $2::text IS NOT NULL",
-          [rows, scope.network_id],
-          log: false
-        )
+    writing(scope, fence, "FOR SHARE", fn ->
+      # the order of the lines is that of the sequences the rows are numbered by again
+      Repo.query!(
+        "INSERT INTO #{table.name} (#{quoted}) " <>
+          "SELECT #{quoted} FROM jsonb_populate_recordset(NULL::#{table.name}, $1::jsonb) " <>
+          "WHERE $2::text IS NOT NULL",
+        [rows, scope.network_id],
+        log: false
+      )
 
-        :ok
-
-      _ ->
-        :lost
+      :ok
     end)
   end
 
@@ -287,15 +337,26 @@ defmodule Tejente.Knowledge.Imports.Infrastructure.EctoImportData do
   # -- the end -----------------------------------------------------------------
 
   @impl true
-  def destroy(scope, fence, remove) do
-    fenced(scope, fence, "FOR UPDATE", fn _epoch ->
-      :ok = mark(scope, fence)
-      :ok = remove.()
+  def destroy(scope, fence, rows, contents) do
+    with :ok <- holder(scope, fence, fn -> rows.() end),
+         :ok <- holder(scope, fence, fn -> :ok end),
+         # outside any transaction: the row of the status still keeps the id
+         :ok <- contents.() do
+      holder(scope, fence, fn -> forget(scope) end)
+    end
+  end
 
-      Repo.query!("DELETE FROM knowledge.network_status WHERE network_id = $1", [scope.network_id])
-
-      :ok
+  # a purge goes on whatever the status says, for who holds the fence now
+  defp holder(scope, fence, fun) do
+    fenced(scope, fence, "FOR UPDATE", fn
+      epoch, _status when epoch == fence.epoch -> fun.()
+      _epoch, _status -> :lost
     end)
+  end
+
+  defp forget(scope) do
+    Repo.query!("DELETE FROM knowledge.network_status WHERE network_id = $1", [scope.network_id])
+    :ok
   end
 
   @impl true

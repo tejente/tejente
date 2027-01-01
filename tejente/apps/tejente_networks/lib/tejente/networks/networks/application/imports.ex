@@ -36,9 +36,24 @@ defmodule Tejente.Networks.Networks.Application.Imports do
          :ok <- eligible(input[:platform?]),
          {:ok, network} <- requested(input[:network_id]) do
       change(deps, input[:id], [:uploading], fn job ->
-        {:ok, %{job | state: :queued, email: email, requested_network_id: network}}
+        # whoever was looking at the upload has nothing to do with the import
+        {:ok,
+         %{
+           job
+           | state: :queued,
+             email: email,
+             requested_network_id: network,
+             lease_until: nil
+         }}
       end)
     end
+  end
+
+  @doc "A part arrived: the upload is abandoned a day after the last one (NI14)."
+  @spec touch(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
+  def touch(input, deps \\ deps()) do
+    with :ok <- authorize(input[:actor]),
+         do: change(deps, input[:id], [:uploading], &{:ok, &1})
   end
 
   @doc "Stops one that no server has begun."

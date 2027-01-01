@@ -21,19 +21,30 @@ defmodule Tejente.Knowledge.Imports.Domain.ImportData do
 
   @doc """
   Writes the rows, in their order, as this instance takes them; `agents` are the members who are agents, whose
-  holds on works are released (NI7).
+  holds on works are released (NI7). `:deleted` once somebody else deleted the network (NI9).
   """
   @callback insert(Scope.t(), Fence.t(), collection :: String.t(), [map()], agents :: MapSet.t()) ::
-              :ok | :lost
+              :ok | :lost | :deleted
 
   @doc """
-  Runs `remove`, which purges the rows and contents of the network, and frees its id. The fence is held locked
-  meanwhile, so a server that lost it removes nothing of what another holds (NI9).
+  Runs `activate` with the network locked, once it has `counts` rows of each collection and was not deleted, and
+  opens it when that answers `{:ok, ...}`. An import that is not whole never opens (NI9).
   """
-  @callback destroy(Scope.t(), Fence.t(), (-> :ok)) :: :ok | :lost
+  @callback open(Scope.t(), Fence.t(), counts :: %{String.t() => non_neg_integer()}, (-> result)) ::
+              result | :lost | :deleted | :incomplete
+            when result: term()
 
-  @doc "Whether the fence is still held."
-  @callback held?(Scope.t(), Fence.t()) :: boolean()
+  @doc "Opens a network whose activation was done and not recorded here; does nothing to any other."
+  @callback opened(Scope.t(), job :: String.t()) :: :ok
+
+  @doc """
+  Purges what the import wrote and frees its id: `rows` with the fence locked, `contents` with no transaction
+  open and the id still taken, and the id last. A server that lost the fence stops at the next of the three.
+  """
+  @callback destroy(Scope.t(), Fence.t(), rows :: (-> :ok), contents :: (-> :ok)) :: :ok | :lost
+
+  @doc "Whether the fence is still held and the network not deleted."
+  @callback held(Scope.t(), Fence.t()) :: :ok | :lost | :deleted
 
   @doc ~s(Which indexes are still to be rebuilt \(`"words"`, `"meaning"`\) or nil.)
   @callback set_indexing(Scope.t(), String.t() | nil) :: :ok

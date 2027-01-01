@@ -9,7 +9,7 @@ defmodule TejenteWeb.NetworkImports do
   """
   alias Tejente.Accounts.Users.Application.FindUserIdByEmail
   alias Tejente.Knowledge.Exports.Application.Workspace
-  alias Tejente.Knowledge.Imports.Application.{Check, Purge, Reindex, Write}
+  alias Tejente.Knowledge.Imports.Application.{Check, Open, Purge, Reindex, Write}
   alias Tejente.Knowledge.Imports.Domain.Fence
   alias Tejente.Knowledge.Infrastructure.Stores
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
@@ -31,6 +31,10 @@ defmodule TejenteWeb.NetworkImports do
   @default_max_mb 5120
   # the rows of `networks` are written in one transaction, so there is a limit to them
   @max_network_rows 200_000
+  # and to what they take in memory, as they are all held while the network is activated
+  @max_network_bytes 128 * 1_048_576
+  # times a server tries to build the indexes of an active network before it gives up
+  @index_attempts 5
   @heartbeat_ms 30_000
 
   # -- what the instance administrator asks --------------------------------------
@@ -59,8 +63,24 @@ defmodule TejenteWeb.NetworkImports do
   def put_part(actor, id, number, data) when is_binary(data) do
     with {:ok, job} <- Imports.get(%{actor: actor, id: id}),
          :ok <- uploading(job),
-         :ok <- part(job, number, byte_size(data)) do
-      keep(job, number, data)
+         :ok <- part(job, number, byte_size(data)),
+         :ok <- keep(job, number, data) do
+      received(actor, job)
+    end
+  end
+
+  # a cancel, or the cleanup, may have crossed the part: what it left is removed
+  defp received(actor, job) do
+    case Imports.touch(%{actor: actor, id: job.id}) do
+      {:ok, _} ->
+        :ok
+
+      {:error, {:invalid_transition, state}} = error ->
+        if state in [:cancelled, :failed, :done], do: drop_upload(job)
+        error
+
+      error ->
+        error
     end
   end
 
@@ -85,7 +105,7 @@ defmodule TejenteWeb.NetworkImports do
           {:ok, %{import: NetworkImport.t(), parts: [pos_integer()]}} | {:error, term()}
   def status(actor, id) do
     with {:ok, job} <- Imports.get(%{actor: actor, id: id}),
-         do: {:ok, %{import: job, parts: received(job)}}
+         do: {:ok, %{import: job, parts: kept(job)}}
   end
 
   @spec list(Actor.t()) :: {:ok, [NetworkImport.t()]} | {:error, term()}
@@ -134,12 +154,12 @@ defmodule TejenteWeb.NetworkImports do
     end
   end
 
-  defp received(%{state: :uploading} = job) do
+  defp kept(%{state: :uploading} = job) do
     {vault, scope} = upload_store(job)
     vault.stage_parts(scope, job.id) |> Map.keys() |> Enum.sort()
   end
 
-  defp received(_job), do: []
+  defp kept(_job), do: []
 
   defp complete(job) do
     {vault, scope} = upload_store(job)
@@ -208,7 +228,7 @@ defmodule TejenteWeb.NetworkImports do
     receive do
     after
       @heartbeat_ms ->
-        case RunImport.update(job) do
+        case RunImport.renew(job) do
           {:ok, _} -> beat(job)
           :lost -> :ok
         end
@@ -220,14 +240,27 @@ defmodule TejenteWeb.NetworkImports do
   defp work(%{state: :running} = job, _opts), do: fail(job, "interrupted", nil)
   defp work(%{state: :activated} = job, opts), do: finish(job, opts)
 
+  # abandoned: cancelled first, so that a submit that crosses this finds it so
   defp work(%{state: :uploading} = job, _opts) do
-    drop_upload(job)
-    done(job, %{state: :cancelled, upload_removed: true})
+    case RunImport.update(job, %{state: :cancelled}) do
+      {:ok, job} -> remove_upload(job)
+      :lost -> :lost
+    end
   end
 
-  defp work(job, _opts) do
+  defp work(job, _opts), do: remove_upload(job)
+
+  defp remove_upload(job) do
     drop_upload(job)
     done(job, %{upload_removed: true})
+  end
+
+  # what a server does with what is no longer its to import: a cancelled one loses its upload
+  defp lost(job) do
+    case RunImport.current(job) do
+      {:ok, %{state: :cancelled} = job} -> remove_upload(job)
+      _ -> :lost
+    end
   end
 
   defp done(job, changes) do
@@ -244,6 +277,7 @@ defmodule TejenteWeb.NetworkImports do
       Workspace.with_dir(fn dir ->
         with {:ok, job, package} <- open(job, dir) do
           try do
+            :ok = step(opts, "opened")
             take(job, package, dir, opts)
           after
             Reader.close(package)
@@ -254,18 +288,27 @@ defmodule TejenteWeb.NetworkImports do
     case result do
       {:ok, job, invitation, token} -> activated(job, invitation, token, opts)
       {:failed, job, reason, detail} -> fail(job, reason, detail)
-      :lost -> :lost
+      :lost -> lost(job)
     end
   rescue
     error ->
-      # the kind only: a message may carry content of the network
+      # the kind and where only: a message, or the arguments of a call, may carry content of the network
       Logger.error(
-        "network import #{job.id} failed: #{inspect(error.__struct__)}" <>
-          Exception.format(:error, error, __STACKTRACE__)
+        "network import #{job.id} failed: #{inspect(error.__struct__)}\n" <>
+          Exception.format_stacktrace(Enum.map(__STACKTRACE__, &without_arguments/1))
       )
 
       fail(job, "error", inspect(error.__struct__))
   end
+
+  defp without_arguments({module, function, arguments, location}),
+    do: {module, function, arity(arguments), Keyword.take(location, [:file, :line])}
+
+  defp without_arguments({function, arguments, location}),
+    do: {function, arity(arguments), Keyword.take(location, [:file, :line])}
+
+  defp arity(arguments) when is_list(arguments), do: length(arguments)
+  defp arity(arity), do: arity
 
   defp open(job, dir) do
     path = Path.join(dir, "package.zip")
@@ -305,13 +348,14 @@ defmodule TejenteWeb.NetworkImports do
          :ok <- RunImport.check(package.manifest.network.id, rows),
          d = composed(network),
          :ok <- Check.run(d, package, actors(rows)),
+         :ok <- step(opts, "checked"),
          {:ok, job} <- reserve(job, d, network, hd(rows["networks.networks"])["name"]),
          :ok <- step(opts, "reserved"),
-         :ok <- write(job, d, package, rows, dir, opts),
-         :ok <- held(job, d) do
-      activate(job, rows)
+         :ok <- write(job, d, package, rows, dir, opts) do
+      activate(job, d, package, rows)
     else
       :lost -> :lost
+      :deleted -> {:failed, job, "network_deleted", nil}
       :taken -> {:failed, job, "network_id_taken", nil}
       :invalid_network_id -> {:failed, job, "invalid_network_id", nil}
       {:error, detail} -> {:failed, job, "invalid_package", detail}
@@ -327,28 +371,29 @@ defmodule TejenteWeb.NetworkImports do
   end
 
   defp network_rows(package) do
-    Enum.reduce_while(ReadPackageRows.collections(), {:ok, %{}, 0}, fn name, {:ok, all, count} ->
-      read = Reader.reduce_collection(package, name, {[], count}, &collect/2)
-
-      case read do
-        {:ok, {_, count}} when count > @max_network_rows ->
+    Enum.reduce_while(ReadPackageRows.collections(), {:ok, %{}, {0, 0}}, fn name,
+                                                                            {:ok, all, size} ->
+      case Reader.reduce_collection(package, name, {[], size}, &collect/2) do
+        {:ok, {_, {count, bytes}}} when count > @max_network_rows or bytes > @max_network_bytes ->
           {:halt, {:error, "the package has too many rows of administration"}}
 
-        {:ok, {lines, count}} ->
-          {:cont, {:ok, Map.put(all, name, Enum.reverse(lines)), count}}
+        {:ok, {lines, size}} ->
+          {:cont, {:ok, Map.put(all, name, Enum.reverse(lines)), size}}
 
         {:error, refusal} ->
           {:halt, {:error, inspect(refusal)}}
       end
     end)
     |> case do
-      {:ok, rows, _count} -> {:ok, rows}
+      {:ok, rows, _size} -> {:ok, rows}
       error -> error
     end
   end
 
-  defp collect(line, {lines, count}) when count <= @max_network_rows,
-    do: {[line | lines], count + 1}
+  # past a limit nothing more is kept
+  defp collect(line, {lines, {count, bytes}})
+       when count <= @max_network_rows and bytes <= @max_network_bytes,
+       do: {[line | lines], {count + 1, bytes + :erlang.external_size(line)}}
 
   defp collect(_line, acc), do: acc
 
@@ -406,27 +451,24 @@ defmodule TejenteWeb.NetworkImports do
     :ok
   end
 
-  defp held(job, d), do: if(d.import_data.held?(d.scope, fence(job)), do: :ok, else: :lost)
+  defp activate(job, d, package, rows) do
+    platform? = platform?(job.email)
+    activation = fn -> RunImport.activate(job, rows, platform?) end
 
-  defp activate(job, rows) do
-    case RunImport.activate(job, rows, platform?(job.email)) do
+    case Open.run(d, package, fence(job), activation) do
       {:ok, job, invitation, token} -> {:ok, job, invitation, token}
       {:error, :platform_account} -> {:failed, job, "account_not_eligible", nil}
+      :deleted -> {:failed, job, "network_deleted", nil}
+      :incomplete -> {:failed, job, "incomplete", nil}
       :lost -> :lost
     end
   end
 
   defp activated(job, invitation, token, opts) do
-    open_network(job)
     step(opts, "activated")
 
     _ = InvitationLink.deliver_as_instance(invitation, token, name(job.network_id))
     finish(job, opts)
-  end
-
-  defp open_network(job) do
-    d = composed(job.network_id)
-    d.network_status.record(d.scope, :active)
   end
 
   defp name(network) do
@@ -434,36 +476,68 @@ defmodule TejenteWeb.NetworkImports do
     name
   end
 
-  # the network works already: what is left is the upload and the indexes, which any server can go on with
+  # the network works already: what is left is the upload and the indexes, which any server can go on with.
+  # Nothing here purges it, opens it again once it was, or goes on with one that was deleted.
   defp finish(job, opts) do
-    open_network(job)
-    drop_upload(job)
     d = Composition.scheduled_deps(job.network_id)
+    :ok = d.import_data.opened(d.scope, job.id)
+    drop_upload(job)
+
+    if deleted?(d), do: gone(job), else: index(job, d, attempts(job), opts)
+  end
+
+  defp deleted?(d), do: d.network_status.status(d.scope) == :deleted
+
+  defp gone(job),
+    do:
+      done(job, %{
+        state: :failed,
+        failure: "network_deleted",
+        progress: nil,
+        detail: nil,
+        upload_removed: true
+      })
+
+  defp attempts(%{detail: "attempt " <> count}), do: String.to_integer(count)
+  defp attempts(_job), do: 0
+
+  defp indexed(job, detail),
+    do: done(job, %{state: :done, progress: nil, upload_removed: true, detail: detail})
+
+  defp index(job, _d, @index_attempts, _opts), do: indexed(job, "indexing_failed")
+
+  # counted before it is tried, so that an attempt that brings the server down counts too
+  defp index(job, d, attempts, opts) do
+    case RunImport.update(job, %{progress: "indexing", detail: "attempt #{attempts + 1}"}) do
+      {:ok, job} -> reindex(job, d, opts)
+      :lost -> :lost
+    end
+  end
+
+  defp reindex(job, d, opts) do
+    step(opts, "indexing")
 
     renew = fn ->
-      case RunImport.update(job, %{progress: "indexing"}) do
-        {:ok, _} -> :ok
+      case RunImport.update(job) do
+        {:ok, _} -> if deleted?(d), do: :deleted, else: :ok
         :lost -> :lost
       end
     end
 
-    step(opts, "indexing")
-
     case Reindex.run(d, renew) do
-      :ok ->
-        done(job, %{state: :done, progress: nil, upload_removed: true})
-
-      {:error, :no_model} ->
-        done(job, %{state: :done, progress: nil, upload_removed: true, detail: "no_model"})
-
-      :lost ->
-        :lost
+      :ok -> indexed(job, nil)
+      {:error, :no_model} -> indexed(job, "no_model")
+      :deleted -> gone(job)
+      :lost -> :lost
     end
   end
 
   # only who holds the import purges it, and only what it reserved
   defp fail(job, reason, detail) do
-    case RunImport.update(job) do
+    case RunImport.current(job) do
+      {:ok, %{state: :cancelled} = job} ->
+        remove_upload(job)
+
       {:ok, %{state: state} = job} when state in [:queued, :running] ->
         with :ok <- purge(job),
              {:ok, job} <- RunImport.release(job) do

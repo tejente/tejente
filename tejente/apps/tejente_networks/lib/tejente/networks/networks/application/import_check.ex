@@ -22,6 +22,8 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
          :ok <- unique(rows.("memberships"), "actor_id"),
          :ok <- unique(rows.("memberships"), "name"),
          :ok <- unique(rows.("memberships"), "email"),
+         :ok <- all(rows.("admin_log"), &is_map(&1["detail"]), "a detail of the log is not one"),
+         :ok <- all(rows.("role_history"), &changes?/1, "a change of a role is not one"),
          :ok <- all(rows.("reserved_actors"), &actor?(&1["actor_id"]), "a reserved actor is not"),
          :ok <- all(rows.("roles"), &role?(&1["id"]), "a role has an id that is not one"),
          :ok <-
@@ -33,6 +35,9 @@ defmodule Tejente.Networks.Networks.Application.ImportCheck do
              "a visibility is not right"
            )
   end
+
+  # what their readers take them for: an object, or nothing
+  defp changes?(line), do: is_nil(line["changes"]) or is_map(line["changes"])
 
   defp one([_]), do: :ok
   defp one(_), do: {:error, "the package has not one network"}

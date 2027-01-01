@@ -21,7 +21,19 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
   def claim(%Actor{kind: :system}, holder, deps \\ deps()),
     do: deps.imports.claim(holder, deps.clock.utc_now(), @lease_seconds)
 
-  @doc "Keeps the lease and writes `changes` on the job."
+  @doc "The job as it is stored, while this server still holds it: whatever its state."
+  @spec current(NetworkImport.t(), map()) :: {:ok, NetworkImport.t()} | :lost
+  def current(%NetworkImport{} = held, deps \\ deps()) do
+    in_transaction(deps, fn -> owned(deps, held, &{:ok, &1}) end)
+  end
+
+  @doc "Keeps the lease of a job that has not ended, for the heartbeat of the server that holds it."
+  @spec renew(NetworkImport.t(), map()) :: {:ok, NetworkImport.t()} | :lost
+  def renew(%NetworkImport{} = held, deps \\ deps()) do
+    in_transaction(deps, fn -> owned(deps, held, &store(deps, &1, %{})) end)
+  end
+
+  @doc "Keeps the lease and writes `changes` on the job, which is still in the state this server left it."
   @spec update(NetworkImport.t(), map(), map()) :: {:ok, NetworkImport.t()} | :lost
   def update(%NetworkImport{} = held, changes \\ %{}, deps \\ deps()) do
     in_transaction(deps, fn -> holding(deps, held, &store(deps, &1, changes)) end)
@@ -212,8 +224,16 @@ defmodule Tejente.Networks.Networks.Application.RunImport do
     end
   end
 
-  # the row of the job is locked, and still of this server
+  # the row of the job is locked, still of this server and in the state it was: a cancel that came meanwhile, or
+  # any other change, refuses whatever follows (NI9)
   defp holding(deps, held, fun) do
+    owned(deps, held, fn
+      %NetworkImport{state: state} = job when state == held.state -> fun.(job)
+      _ -> {:error, :lost}
+    end)
+  end
+
+  defp owned(deps, held, fun) do
     case deps.imports.lock(held.id) do
       %NetworkImport{holder: holder, epoch: epoch} = job
       when holder == held.holder and epoch == held.epoch ->

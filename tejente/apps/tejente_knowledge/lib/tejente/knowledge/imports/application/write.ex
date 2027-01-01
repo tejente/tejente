@@ -13,7 +13,8 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
   `opts`: `agents`, the ids of the members who are agents; `dir`, a folder of its own for a content while it is
   sealed; and `step`, called after each collection and each content (`fn name -> :ok end`).
   """
-  @spec run(Deps.t(), term(), Fence.t(), keyword()) :: :ok | :lost | {:error, String.t()}
+  @spec run(Deps.t(), term(), Fence.t(), keyword()) ::
+          :ok | :lost | :deleted | {:error, String.t()}
   def run(%Deps{} = d, package, %Fence{} = fence, opts) do
     with :ok <- rows(d, package, fence, opts), do: files(d, package, fence, opts)
   end
@@ -26,7 +27,7 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
 
       case Batches.reduce(package, collection, :ok, &batch(&1, &2, insert)) do
         {:ok, :ok} -> step(opts, collection)
-        {:error, :lost} -> :lost
+        {:error, gone} when gone in [:lost, :deleted] -> gone
         {:error, reason} -> {:error, "#{collection}: #{inspect(reason)}"}
       end
     end)
@@ -37,7 +38,7 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
 
     case Batches.reduce(package, "knowledge.files", :ok, &batch(&1, &2, store)) do
       {:ok, :ok} -> :ok
-      {:error, :lost} -> :lost
+      {:error, gone} when gone in [:lost, :deleted] -> gone
       {:error, reason} -> {:error, to_string_reason(reason)}
     end
   end
@@ -46,7 +47,7 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
   defp batch(lines, :ok, write) do
     case write.(lines) do
       :ok -> {:ok, :ok}
-      :lost -> {:error, :lost}
+      gone when gone in [:lost, :deleted] -> {:error, gone}
       {:error, reason} -> {:error, reason}
     end
   end
@@ -60,7 +61,7 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
 
     try do
       with {:ok, _} <- spool(package, sha, path),
-           true <- d.import_data.held?(d.scope, fence) || :lost,
+           :ok <- d.import_data.held(d.scope, fence),
            {:ok, _} <-
              d.vault.put_stream(
                d.scope,
@@ -70,7 +71,7 @@ defmodule Tejente.Knowledge.Imports.Application.Write do
              ) do
         step(opts, "knowledge.files")
       else
-        :lost -> :lost
+        gone when gone in [:lost, :deleted] -> gone
         {:error, reason} -> {:error, "a content could not be stored: #{inspect(reason)}"}
       end
     after

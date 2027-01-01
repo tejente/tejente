@@ -18,7 +18,7 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
     network = package.manifest.network.id
 
     with {:ok, files} <- files(package),
-         {:ok, state} <- rows(d, package, network, files),
+         {:ok, state} <- rows(d, package, network),
          :ok <- References.check(state.references, actors),
          :ok <- contents(package, files, state) do
       :ok
@@ -30,16 +30,16 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
   defp text(reason) when is_binary(reason), do: reason
   defp text(reason), do: "the package cannot be read: #{inspect(reason)}"
 
-  # the description of each content the package holds
+  # the hash of each content the package holds: only that is kept of its description
   defp files(package) do
     with {:ok, files} <-
-           Batches.reduce(package, @files, %{}, fn lines, files ->
+           Batches.reduce(package, @files, MapSet.new(), fn lines, files ->
              Enum.reduce_while(lines, {:ok, files}, &file/2)
            end) do
       held =
         for "files/" <> sha <- Map.keys(package.manifest.entries), into: MapSet.new(), do: sha
 
-      if MapSet.equal?(held, MapSet.new(Map.keys(files))),
+      if MapSet.equal?(held, files),
         do: {:ok, files},
         else: {:error, "the contents of the package are not those #{@files} describes"}
     end
@@ -57,9 +57,9 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
        )
        when is_binary(sha) and is_binary(name) and is_binary(type) and is_binary(area) and
               is_binary(visibility) do
-    if Map.has_key?(files, sha) or not until?(line["retain_until"]),
+    if MapSet.member?(files, sha) or not until?(line["retain_until"]),
       do: {:halt, {:error, "a line of #{@files} is not right"}},
-      else: {:cont, {:ok, Map.put(files, sha, line)}}
+      else: {:cont, {:ok, MapSet.put(files, sha)}}
   end
 
   defp file(_line, _acc), do: {:halt, {:error, "a line of #{@files} is not right"}}
@@ -68,13 +68,8 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
   defp until?(iso) when is_binary(iso), do: match?({:ok, _, _}, DateTime.from_iso8601(iso))
   defp until?(_), do: false
 
-  defp rows(d, package, network, files) do
-    start = %{
-      references: References.new(),
-      named: MapSet.new(),
-      active: MapSet.new(),
-      files: files
-    }
+  defp rows(d, package, network) do
+    start = %{references: References.new(), named: MapSet.new(), active: MapSet.new()}
 
     Enum.reduce_while(d.import_data.collections(), {:ok, start}, fn collection, {:ok, state} ->
       case Batches.reduce(package, collection, state, &batch(d, network, collection, &1, &2)) do
@@ -116,7 +111,7 @@ defmodule Tejente.Knowledge.Imports.Application.Check do
   defp active(active, _collection, _line, _refs), do: active
 
   defp contents(package, files, state) do
-    held = MapSet.new(Map.keys(files), &("vault_" <> &1))
+    held = MapSet.new(files, &("vault_" <> &1))
 
     gone =
       for %{reason: reason, sha256: sha} <- package.manifest.missing,

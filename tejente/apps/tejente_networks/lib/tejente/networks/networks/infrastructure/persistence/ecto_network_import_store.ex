@@ -56,7 +56,7 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkImport
             (is_nil(i.lease_until) or i.lease_until <= ^now) and
               (i.state in ["queued", "running", "activated"] or
                  (i.state in ["done", "failed", "cancelled"] and not i.upload_removed) or
-                 (i.state == "uploading" and i.inserted_at <= ^abandoned)),
+                 (i.state == "uploading" and i.updated_at <= ^abandoned)),
           order_by: i.inserted_at,
           limit: 1,
           lock: "FOR UPDATE SKIP LOCKED"
