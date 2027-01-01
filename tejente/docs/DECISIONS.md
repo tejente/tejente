@@ -5907,6 +5907,15 @@ administrator flag on them, and it can be too large for the memory of a browser.
 - **The package is sent to a controller** (`/admin/networks/imports`), with the session of the browser and its
   CSRF token, not through the LiveView: the page slices the file in parts of 8 MiB and asks which arrived. The
   account is read on each request.
+- **The script's requests have their own pipeline** (`:browser_json`): they accept JSON and keep the session,
+  the CSRF token, the actor, the language and the security headers of the browser.
+- **The e-mail the administrator saw travels with the invitation**: AUTH21 is asked of the account of that
+  address, so one corrected meanwhile refuses.
+- **Locks are taken in one order**, the account and then those who wait, by inviting and accepting; correcting
+  and discarding take the second.
+- **A refusal of a package is shown as a code and a path of the format**: names, identifiers and values come from
+  the package and are not for the instance account.
+- **A network being imported keeps its changes waiting**: nothing loads its configuration before it opens.
 
 ### Consequences
 
