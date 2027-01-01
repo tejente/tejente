@@ -200,11 +200,7 @@ defmodule TejenteWeb.NetworkPackageExampleTest do
 
       counts = present(expected["collections"], converters, format)
 
-      # the instance writes its own log, and the account that exported the copy is not of the package
-      for name <- names(), name != "networks.admin_log" do
-        arrived = exported |> lines(name) |> Enum.reject(&(&1["actor_id"] == "copy-admin"))
-        assert length(arrived) == Map.get(counts, name, 0), "#{name} of format #{format}"
-      end
+      assert_counts(exported, counts, format)
 
       if format == @current do
         original = opened!(bytes)
@@ -221,6 +217,14 @@ defmodule TejenteWeb.NetworkPackageExampleTest do
 
         assert keys.(exported) == keys.(original)
       end
+    end
+  end
+
+  # the instance writes its own log, and the account that exported the copy is not of the package
+  defp assert_counts(exported, counts, format) do
+    for name <- names(), name != "networks.admin_log" do
+      arrived = exported |> lines(name) |> Enum.reject(&(&1["actor_id"] == "copy-admin"))
+      assert length(arrived) == Map.get(counts, name, 0), "#{name} of format #{format}"
     end
   end
 

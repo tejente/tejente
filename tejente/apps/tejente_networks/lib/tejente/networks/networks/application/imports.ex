@@ -45,19 +45,15 @@ defmodule Tejente.Networks.Networks.Application.Imports do
          {:ok, email} <- email(input[:email]),
          :ok <- eligible(input[:platform?]),
          {:ok, network} <- requested(input[:network_id]) do
-      change(deps, input[:id], [:uploading], fn job ->
-        with :ok <- handed_over(job, input) do
-          # whoever was looking at the upload has nothing to do with the import
-          {:ok,
-           %{
-             job
-             | state: :queued,
-               email: email,
-               requested_network_id: network,
-               lease_until: nil
-           }}
-        end
-      end)
+      change(deps, input[:id], [:uploading], &queued(&1, input, email, network))
+    end
+  end
+
+  defp queued(job, input, email, network) do
+    with :ok <- handed_over(job, input) do
+      # whoever was looking at the upload has nothing to do with the import
+      {:ok,
+       %{job | state: :queued, email: email, requested_network_id: network, lease_until: nil}}
     end
   end
 
@@ -74,30 +70,32 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   @spec attempt(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def attempt(input, deps \\ deps()) do
     with :ok <- authorize(input[:actor]) do
-      change(deps, input[:id], [:uploading], fn job ->
-        with :ok <- begun_by(job, input), do: counted(job)
-      end)
+      change(deps, input[:id], [:uploading], &counted(&1, input))
     end
   end
 
-  defp counted(job) do
+  defp counted(job, input) do
     tried = NetworkImport.attempts(job)
 
-    if tried < NetworkImport.max_attempts(),
-      do: {:ok, protection(job, "attempts", tried + 1)},
-      else: {:error, :too_many_passwords}
+    with :ok <- begun_by(job, input) do
+      if tried < NetworkImport.max_attempts(),
+        do: {:ok, protection(job, "attempts", tried + 1)},
+        else: {:error, :too_many_passwords}
+    end
   end
 
   @doc "Keeps what opens the file; the try that found it is not counted."
   @spec unlock(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def unlock(%{lock: %{} = lock} = input, deps \\ deps()) do
     with :ok <- authorize(input[:actor]) do
-      change(deps, input[:id], [:uploading], fn job ->
-        with :ok <- begun_by(job, input) do
-          job = protection(job, "attempts", max(NetworkImport.attempts(job) - 1, 0))
-          {:ok, protection(job, "lock", lock)}
-        end
-      end)
+      change(deps, input[:id], [:uploading], &unlocked(&1, input, lock))
+    end
+  end
+
+  defp unlocked(job, input, lock) do
+    with :ok <- begun_by(job, input) do
+      job = protection(job, "attempts", max(NetworkImport.attempts(job) - 1, 0))
+      {:ok, protection(job, "lock", lock)}
     end
   end
 
@@ -105,11 +103,13 @@ defmodule Tejente.Networks.Networks.Application.Imports do
   @spec give_up(map(), map()) :: {:ok, NetworkImport.t()} | {:error, term()}
   def give_up(input, deps \\ deps()) do
     with :ok <- authorize(input[:actor]) do
-      change(deps, input[:id], [:uploading], fn job ->
-        with :ok <- begun_by(job, input),
-             do: {:ok, %{job | state: :failed, failure: "password_attempts", lease_until: nil}}
-      end)
+      change(deps, input[:id], [:uploading], &failed(&1, input))
     end
+  end
+
+  defp failed(job, input) do
+    with :ok <- begun_by(job, input),
+         do: {:ok, %{job | state: :failed, failure: "password_attempts", lease_until: nil}}
   end
 
   # NI27: a protected file is of the account that began its upload
