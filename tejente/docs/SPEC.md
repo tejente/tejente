@@ -1734,7 +1734,8 @@ No screen yet: the use cases and the download address.
 - **NX7** Every column declared redacted shall be redacted. A row that is not as expected fails the export naming
   table and row: nothing is skipped in silence.
 - **NX8** One server at a time prepares an export, under a lease; if it dies another starts again, and no partial
-  file stays. After three attempts it fails.
+  file stays. One that lost the lease touches nothing of the export. After three attempts it fails. One that cannot
+  be worked on does not keep those of other networks waiting. With the background jobs off, asking is refused.
 - **NX9** A ready or failed export is removed seven days later, on request, when a new one is ready, and with the
   network: neither file nor row stays.
 - **NX10** The package is kept sealed with the key of the network in the configured vault and opened while it is
@@ -1744,6 +1745,9 @@ No screen yet: the use cases and the download address.
 - **NX12** What is written while it is prepared goes in a folder of its own that only the server's user can read,
   removed whatever happens. No room on the disk fails the export saying so and leaves nothing; so does a limit of
   the format.
-- **NX13** The admin log records the request, each download and the removal.
+- **NX13** The admin log records the request, each download that is granted (not a HEAD nor a refused one) and
+  the removal.
 - **NX14** A suspended network is exported and downloaded; a deleted one is not.
+- **NX15** An export is a copy of the network at its snapshot: the text of an entity purged and the content of a
+  document retired later stay in it until it is removed or expires. Whoever needs them gone removes the export.
 

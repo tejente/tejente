@@ -5735,7 +5735,9 @@ take long, and download it later. TN6 gave "export" to the instance admin only.
   of its own), then the snapshot of `knowledge`, then `networks` again, and the second read of `networks` goes in
   the package. What `knowledge` rows point at there (the network, its settings and areas, the roles and what they
   give, the visibility of areas) must be equal in both reads; otherwise the rows are read again, three times at
-  most. Members and histories only grow between the two, so the later read holds whoever the earlier rows name.
+  most. Histories only grow between the two. Members do not: removing one deletes its membership row and, in the same
+  transaction, reserves its actor id in `reserved_actors`, which travels. So what `knowledge` rows say of a member
+  removed meanwhile resolves to a reserved actor, with no membership and no e-mail in the package.
 - **Files after the rows,** outside any transaction. References are the `vault_ref` and `vault` fields of stored
   objects and the streams of files kept with no document. A file that is gone and that only a retired document had
   (`retired`), or that nothing holds (`not_kept`: an older state of a claim), is listed as missing; one that
@@ -5747,6 +5749,8 @@ take long, and download it later. TN6 gave "export" to the instance admin only.
   with the network (TN10) with no code of its own. Behind 32 random bytes: the vault keeps one object per content,
   and without them a deposit of the downloaded zip would be the same object, destroyed with the export. The row
   notes each content before the vault is asked to keep it, so none is orphaned.
+  Only the holder of the lease drops the contents a row names; a server that lost it touches none of them, and
+  shreds what it stored itself when it learns so.
 - **Download** at `/n/:network/exports/:id/download`, a browser session route: no token to guess or reuse.
 - **The admin log** gets `export.requested`, `export.downloaded` and `export.removed` by an event
   (`knowledge.network_export.acted.v1`), published in the transaction of the change.
@@ -5756,7 +5760,20 @@ take long, and download it later. TN6 gave "export" to the instance admin only.
 - The plain package is on the disk of the server while it is made (folder 700, files 600), and needs room for it
   there and again in the vault. What a killed server leaves is swept after fifteen minutes without activity.
 - A snapshot holds back vacuum while it lasts.
-- A download is logged when it starts, whether or not it ends.
+- **What is purged or retired later stays in an export.** A ready export, or one being prepared, keeps until it
+  is removed or expires (7 days) the text of an entity purged and the content of documents retired after its
+  snapshot. Backups already do the same, and the purge of an entity (EN21) does not touch the vault. Whoever needs
+  it gone removes the export. Confidence: medium. It changes if a legal demand needs an erasure to reach exports
+  at once.
+- A download is logged when it is granted, whether or not it ends: not a HEAD, nor one refused for want of a turn
+  or because the file cannot be opened.
+- A new ready export removes the one before. On the disk vault a download already running ends, as the file stays
+  open; on S3 it is cut once the cleaner removes the object, within `TEJENTE_JOBS_INTERVAL`, and is asked again.
+- A node with `TEJENTE_JOBS_INTERVAL=0` refuses to take a request, even when another node of the same database
+  would prepare it.
+- There is no limit on how often one is asked; each new one mails the other administrators.
+- A server that stalls past its lease while the export is removed, and then dies after storing and before saying
+  so, leaves that one content in the vault until the network is deleted.
 - A member removed and an area changed at once may make the rows be read again.
 - Rolling back the migration drops the table; sealed files it named stay until their network is deleted.
 

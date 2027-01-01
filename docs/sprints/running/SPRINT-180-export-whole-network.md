@@ -107,7 +107,7 @@ scripts/verify.sh
 
 ## Decisions taken while executing
 
-- Requirement ids NX1-NX14 (EX was taken), NP14 and NP15 for the format; ADR-157.
+- Requirement ids NX1-NX15 (EX was taken), NP14 and NP15 for the format; ADR-157.
 - An own background process (`ExportWorker`), not the scheduler: its ticks have 120 s and skip suspended networks.
 - Snapshot: `REPEATABLE READ, READ ONLY`, ten minutes at most (configurable). Measured on this machine, rows
   alone: 10,000 claims and 50,000 events 0.8 s; 100,000 claims and 500,000 events 7.9 s (repeated rows, few other
@@ -121,7 +121,7 @@ scripts/verify.sh
 - The stored object is 32 random bytes and then the zip, so that depositing the downloaded zip never makes the
   same vault object, which removing the export would destroy.
 - The manifest of any package may now say 100,000 values, so that the missing list of a small one fits (NP13).
-- Download by a browser session route, no token. A download is logged when it starts.
+- Download by a browser session route, no token. A download is logged when it is granted, never for a HEAD.
 - Admin log through a new contract event, `knowledge.network_export.acted.v1`.
 - The use cases are tested on Postgres through the web composition; the store has a contract run in memory and on
   Postgres. Its `pending` and the `PackageRows` port are exempt from the contract suite (only the database can
@@ -130,6 +130,23 @@ scripts/verify.sh
   integration tests were written after the `knowledge` modules and before the delivery edge was complete; their
   first runs failed mostly on setup. The store contract was written after the store.
 - After three attempts a preparation fails as `interrupted`.
+
+Fix round 1 (review):
+
+- Only the holder of the lease drops the contents of the row, and only when marking it failed succeeded. Before,
+  a server that had lost its lease destroyed the ready export of the one that took over.
+- Settled by the orchestrator with crux-engine, confidence medium: a ready export or one being prepared keeps,
+  until removed or expired (7 days), the text of an entity purged and the content of documents retired after its
+  snapshot. The sprint lists when an export is removed and this is not there; backups already do the same and EN21
+  does not touch the vault. Whoever needs it gone removes the export. It would change if a legal demand needs
+  erasure to reach exports at once (NX15, ADR-157).
+- There is no rate limit: each new export mails the other administrators.
+- A node with `TEJENTE_JOBS_INTERVAL=0` refuses the request, even if another node would prepare it.
+- A new ready export does not cut a running download of the old one on the disk vault; on S3 it does once the
+  cleaner removes the object. Documented, not delayed: it would need a change to the vault port.
+- A member removed during the export resolves to `reserved_actors`, which travels.
+- A stalled server that stores after the export was removed and dies before saying so leaves one content in the
+  vault until the network is deleted.
 
 ## Registro de ejecución
 
