@@ -139,6 +139,9 @@ scripts/verify.sh
 - After the second review: a value is refused only when code would turn it into an atom, a struct or a permission, or fail on it. The action of both histories and the event of the admin log are text; `gaps.proposal` is not a reference; `request_id`, `source_id` and the id an external system gives a work note are free text; an unanswered yes or no is taken.
 - One purge of an id at a time (advisory lock of the session); a renewal of the lease that fails is tried again; an indexing given up is said as `failed` in `search` and `whoami`, and `NetworkImports.reindex/2` (instance account) has it tried again, also after `no_model`.
 - The two windows with a node of the previous release (between the two reservations, and around the activation) are not closed and are declared in ADR-158.
+- The user authorised a third review round for this sprint (2027-01-01); it is the last.
+- Third review: one form rule with the writers (`Identity`, `Network.name/1`). Writers now refuse an actor id over 300 bytes, and a name, actor id or e-mail held by who waits; a package that already holds such a clash is taken (the one who joined keeps e-mail and name). The previous release no longer marks a reserved row deleted (trigger in this sprint's knowledge migration, edited and applied again; the networks one too, for `text` columns). Unanswered yes or no written as no.
+- Open, for the user: a member an administrator named `system`, `system:…` or `instance-admin` exports and is refused on import, as the writers take those ids (AUTH22 test) and the import refuses them (NI4).
 
 ## Verification run
 

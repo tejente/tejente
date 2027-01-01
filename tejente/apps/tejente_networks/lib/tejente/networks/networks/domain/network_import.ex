@@ -69,7 +69,7 @@ defmodule Tejente.Networks.Networks.Domain.NetworkImport do
   def email(_), do: :error
 
   @doc """
-  NI12: the `members` of a package as they are taken. A network of before this rule may hold a member who waits
+  NI11: the `members` of a package as they are taken. A network of before this rule may hold a member who waits
   under the e-mail or the name of one who joined: the one who joined keeps them, and who waits keeps their
   actor id, which history names, without that e-mail or name.
   """

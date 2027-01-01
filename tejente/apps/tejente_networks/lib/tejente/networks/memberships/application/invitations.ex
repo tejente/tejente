@@ -156,7 +156,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
     end
   end
 
-  @doc "NI12: whether `text` identifies one of those who wait, other than `except`."
+  @doc "NI11: whether `text` identifies one of those who wait, other than `except`."
   def waiting_called?(deps, network, text, except \\ nil),
     do:
       Enum.any?(
@@ -165,7 +165,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
       )
 
   @doc """
-  NI12: who waits is invited with their own actor id: their e-mail under another one would make them two,
+  NI11: who waits is invited with their own actor id: their e-mail under another one would make them two,
   `{:error, {:awaiting_member, actor_id}}`.
   """
   def not_waiting(deps, network, email, actor_id) do

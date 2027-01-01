@@ -171,6 +171,10 @@ The warning `TEJENTE_DB_MAX_CONNECTIONS is not set` in the log is harmless. With
 | `TEJENTE_WEBHOOK_URL` | | Address that receives the digests of notices. Without it they go to the log |
 | `TEJENTE_HANDOFF_LIMIT_PER_HOUR` | `30` | Handoffs and replies one person or agent may write in an hour |
 
+**Do not import a whole network during an update**, while a server of the release before is still starting: it
+takes a network being imported for a deleted one, and one that finishes meanwhile can end up closed, which is put
+right only by hand in the database (ADR-158).
+
 ## Search
 
 Similarities from 0 to 1, measured with the default embedding model. **Leave them unless you change that model.**

@@ -1759,7 +1759,7 @@ No screen yet: the use cases.
   cancel an import. Never an agent key or an administrator of a network. It gets no access to what is imported.
 - **NI2** While a network is imported it shall be for everybody as one that does not exist: web, MCP, API,
   search, form links, invitations, schedulers, event consumers and mail. The previous release, during a rolling
-  deploy, sees it as deleted, never as active.
+  deploy, sees it as deleted, never as active; no import shall be made during an update (ADR-158).
 - **NI3** The package shall be checked whole before any content is written: format, hashes and counts, every row
   against the columns and types of its collection, and every reference. A row that names another network or has a
   column Tejente does not have refuses it. References inside stored documents count as those of columns; which
@@ -1786,7 +1786,10 @@ No screen yet: the use cases.
 - **NI10** The instance account gives the e-mail of the administrator, invited as in AUTH22. A member of the
   package with that address keeps their actor id, with `admin` and `role:admin`; otherwise a new actor.
 - **NI11** The other members wait: actor id, name, kind, roles and e-mail, with no access. Their names show in the
-  history and what they owned or had assigned keeps resolving. Nothing is sent to them until they join. The
+  history and what they owned or had assigned keeps resolving. Their actor id and name are given to nobody else
+  and their e-mail is not invited under another actor id; a network that already holds such a clash is imported
+  with no actor id lost. The e-mail, actor id, role id and network name an import takes are those their writers
+  take. Nothing is sent to them until they join. The
   network has one network skill, and no mail but the invitation, webhook or event leaves for imported content.
 - **NI12** Follows and subscriptions come with their person and tell what happens after they join. Indexes are
   rebuilt once active, which search and `whoami` say; with no model the search by words works. An indexing

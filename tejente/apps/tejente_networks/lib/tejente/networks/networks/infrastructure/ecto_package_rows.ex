@@ -65,7 +65,7 @@ defmodule Tejente.Networks.Networks.Infrastructure.EctoPackageRows do
 
   defp from(table), do: table
 
-  # a line of who has not joined says so (NI12)
+  # a line of who has not joined says so (NI11)
   defp marks("networks.memberships"),
     do: ~s( || CASE WHEN waiting THEN '{"waiting": true}'::jsonb ELSE '{}'::jsonb END)
 

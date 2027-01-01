@@ -114,7 +114,7 @@ defmodule Tejente.Networks.Memberships.Application.UpdateMember do
   end
 
   # A name identifies one member: nobody else may be called it, nor already have it as actor id, and neither may
-  # who waits since an import (NI12). The name they already have stays theirs.
+  # who waits since an import (NI11). The name they already have stays theirs.
   defp named(deps, members, next, input) do
     if Map.has_key?(input, :name) do
       with {:ok, name} <- Membership.name(input[:name]),

@@ -1,5 +1,5 @@
 defmodule Tejente.Networks.MemberClashesTest do
-  # NI12 (SPRINT-181): who waits since an import keeps their actor id and their name, against every writer.
+  # NI11 (SPRINT-181): who waits since an import keeps their actor id and their name, against every writer.
   use ExUnit.Case, async: true
 
   alias Tejente.Networks.Memberships.Application.{
@@ -82,7 +82,7 @@ defmodule Tejente.Networks.MemberClashesTest do
         deps
       )
 
-  test "NI12 a member cannot take the name or the actor id of who waits" do
+  test "NI11 a member cannot take the name or the actor id of who waits" do
     deps = world()
 
     for name <- ["josé pérez", "PEPE"] do
@@ -92,7 +92,7 @@ defmodule Tejente.Networks.MemberClashesTest do
     assert {:ok, _} = rename(deps, "ana", "Ana Ruiz")
   end
 
-  test "NI12 a member who already has such a name can still be edited and keeps it" do
+  test "NI11 a member who already has such a name can still be edited and keeps it" do
     deps = world([])
     {:ok, _} = rename(deps, "ana", "José Pérez")
     Memberships.put_awaiting("estudio", [waits()])
@@ -100,7 +100,7 @@ defmodule Tejente.Networks.MemberClashesTest do
     assert {:ok, _} = rename(deps, "ana", "José Pérez")
   end
 
-  test "NI12 nobody is added with the actor id or the name of who waits" do
+  test "NI11 nobody is added with the actor id or the name of who waits" do
     deps = world([waits(%{name: "jefe"})])
 
     for actor_id <- ["pepe", "jefe"] do
@@ -108,7 +108,7 @@ defmodule Tejente.Networks.MemberClashesTest do
     end
   end
 
-  test "NI12 the e-mail of who waits is not invited under another actor id" do
+  test "NI11 the e-mail of who waits is not invited under another actor id" do
     deps = world()
 
     assert {:error, {:awaiting_member, "pepe"}} = invite(deps, %{email: " Jose@Estudio.es "})
@@ -116,7 +116,7 @@ defmodule Tejente.Networks.MemberClashesTest do
     assert {:ok, _} = invite(deps)
   end
 
-  test "NI12 an invitation made before never takes the name of who waits as actor id" do
+  test "NI11 an invitation made before never takes the name of who waits as actor id" do
     deps = world([])
     {:ok, %{token: token}} = invite(deps)
     Memberships.put_awaiting("estudio", [waits(%{name: "Nuria"})])
@@ -124,7 +124,7 @@ defmodule Tejente.Networks.MemberClashesTest do
     assert {:error, :actor_taken} = AcceptInvitation.run(%{user_id: "u-n", token: token}, deps)
   end
 
-  test "NI12 who joins and finds their name taken joins without it, with their actor id and roles" do
+  test "NI11 who joins and finds their name taken joins without it, with their actor id and roles" do
     deps = world([])
     {:ok, _} = rename(deps, "ana", "José Pérez")
 

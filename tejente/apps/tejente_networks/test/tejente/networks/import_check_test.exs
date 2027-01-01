@@ -104,7 +104,7 @@ defmodule Tejente.Networks.ImportCheckTest do
            ]) == :ok
   end
 
-  test "NI12 who joined wins over who waits under the same e-mail or name" do
+  test "NI11 who joined wins over who waits under the same e-mail or name" do
     joined = member(%{"actor_id" => "bea", "name" => "Bea", "email" => "bea@x.es"})
     same_email = member(%{"actor_id" => "old", "email" => "BEA@x.es", "waiting" => true})
     same_name = member(%{"actor_id" => "older", "name" => "bea", "waiting" => true})

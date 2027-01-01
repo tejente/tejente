@@ -60,7 +60,7 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
   end
 
   # who waited since an import keeps their name, and the end and reason of their roles (ADR-158). A name that a
-  # member has taken meanwhile is not given twice: they join with their actor id alone (NI12)
+  # member has taken meanwhile is not given twice: they join with their actor id alone (NI11)
   defp as_they_waited(deps, member) do
     case Enum.find(
            deps.memberships.awaiting(member.network_id),

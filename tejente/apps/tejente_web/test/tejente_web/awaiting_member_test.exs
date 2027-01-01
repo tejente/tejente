@@ -1,11 +1,11 @@
 defmodule TejenteWeb.AwaitingMemberTest do
-  # NI12 (SPRINT-181): why an invitation to the e-mail of who waits is refused, by screen and by MCP.
+  # NI11 (SPRINT-181): why an invitation to the e-mail of who waits is refused, by screen and by MCP.
   use ExUnit.Case, async: true
 
   alias TejenteWeb.Mcp.AdminErrors
   alias TejenteWeb.MemberErrors
 
-  test "NI12 the refusal says under which actor id the person already waits" do
+  test "NI11 the refusal says under which actor id the person already waits" do
     error = {:awaiting_member, "pepe"}
 
     assert Gettext.with_locale(TejenteWeb.Gettext, "en", fn ->

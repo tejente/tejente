@@ -5826,7 +5826,14 @@ is written by somebody else, and files cannot be stored in the transaction of th
   if never finished, after a day. The limit is `TEJENTE_IMPORT_MAX_MB` (5120).
 - **Members wait** in `networks.awaiting_members`. They are actors of the network with no account: LoadNetworkConfig
   marks them `awaiting` and nothing is sent to them. Accepting an invitation for their actor id takes their name
-  and the end and reason of their roles. Nobody else can be given that actor id.
+  and the end and reason of their roles. Nobody else can be given that actor id or that name, and their e-mail
+  is not invited under another actor id. Who joins and finds their name taken joins without it. A package of a
+  network that already holds both, which its lines tell apart (`waiting`), is taken with the one who joined
+  keeping the e-mail and the name, and who waits their actor id.
+- **One form rule.** The e-mail, actor id and role id of a member are `Identity`, and the name of a network
+  `Network.name/1`, for the writers and for the import: no network holds a value it cannot be imported with.
+  An actor id and a role id are at most 300 bytes, what a package carries (`Lines`). An unanswered yes or no of a
+  document whose struct starts it as `false` is written as `false`.
 - **The administrator** is invited as the instance (AUTH22). With mail the instance account never sees the link.
 - **External systems** get a new secret and wait (`waits_confirmation`). A phase may be theirs meanwhile; the
   store queues nothing without a confirmed address, and the test that confirms queues the open phases.
@@ -5843,20 +5850,23 @@ rebuilt. The instance adds to the admin log what it does.
 
 ### Consequences
 
+- A member an administrator named `system`, `system:…` or `instance-admin` exports and is refused on import:
+  the writers take those actor ids (AUTH22) and a package somebody else wrote may not bring them (NI4).
 - The rows of `networks` are written in one transaction, from memory, with a limit of 200 000 rows and 128 MiB.
   The export has no such limit: a network with more administration rows, most likely of its admin log, exports
   and cannot be imported.
-- A node of the previous release that **boots** during an import takes the reserved row for a deleted network,
-  marks the status `deleted` and purges what was written, while it goes on serving nothing of it. The fence
-  survives that purge, so the status is looked at on every write and at the opening: the import fails and what
-  is left is purged. It never opens with content missing.
+- **Do not import during an update.** The window of the previous release is the whole import. It takes the
+  reserved row of `networks` for a deleted network whenever it boots. A trigger on `knowledge.network_status`
+  keeps the row of an import it would mark `deleted`, so it purges nothing and the import goes on (the release
+  after it clears `importing_job` when it records a delete, which the trigger lets through). Two cases are not
+  closed, as the two contexts commit apart and the earlier release cannot be changed:
+  - it boots between the two reservations of the id (`networks`, then `knowledge`): it writes the row of
+    `knowledge` first, the import fails and that id cannot be used again;
+  - it read the reserved row at any time of the import and writes after the activation: `networks` says active,
+    `knowledge` says deleted, and the rows are kept. Nothing puts it right by itself: it is recovered only by
+    hand, setting `knowledge.network_status.status` of that network to `active`.
 - A holder that stalls inside a purge, with its connection still alive, keeps the other servers from ending
   that purge until it goes on or its connection drops.
-- A node of the previous release that boots between the two reservations of the id (`networks`, then
-  `knowledge`) marks it deleted in `knowledge`: the import fails and that id cannot be used again. One that
-  reads the reserved row just before the activation commits and acts on it just after would delete the network
-  just imported, which is then imported again under another id. Neither is closed: the two contexts commit
-  apart, and the earlier release cannot be changed.
 - Not checked as references, as a real network may hold them dangling and nothing resolves them into access: the
   anchor of a handoff, a link of a work to a gap, the proposal of a gap (a claim or a pointer, and a claim may
   have been purged with its entity since), the canonical gap of a duplicate, the claim a claim was merged into,

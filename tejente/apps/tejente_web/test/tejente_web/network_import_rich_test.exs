@@ -92,7 +92,7 @@ defmodule TejenteWeb.NetworkImportRichTest do
   defp members_of(package),
     do: package |> lines("networks.memberships") |> Map.new(&{&1["actor_id"], &1})
 
-  test "NI12 an imported network that is used goes out and comes back again",
+  test "NI11 an imported network that is used goes out and comes back again",
        %{world: world, package: package} do
     instance = AuthHelpers.create_user(["instance_admin"])
     admin = AuthHelpers.create_user()
@@ -138,8 +138,8 @@ defmodule TejenteWeb.NetworkImportRichTest do
     assert Map.keys(first) -- Map.keys(after_use) == []
   end
 
-  # a network of before NI12, as no writer leaves one now
-  test "NI12 who joined and who waits under one e-mail and name are imported, and both ids stay",
+  # a network of before NI11, as no writer leaves one now
+  test "NI11 who joined and who waits under one e-mail and name are imported, and both ids stay",
        %{package: package} do
     instance = AuthHelpers.create_user(["instance_admin"])
     admin = AuthHelpers.create_user()
