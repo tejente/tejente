@@ -296,6 +296,11 @@ if config_env() == :prod do
     interval: interval,
     deps: {TejenteWeb.Composition, :scheduled_deps}
 
+  # ADR-158: the imports of whole networks, and the largest package taken
+  config :tejente_web, TejenteWeb.NetworkImports,
+    interval: interval,
+    max_mb: String.to_integer(System.get_env("TEJENTE_IMPORT_MAX_MB") || "5120")
+
   config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     deps: {TejenteWeb.Composition, :scheduled_deps},
     processes:

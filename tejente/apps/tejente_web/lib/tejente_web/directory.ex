@@ -126,9 +126,13 @@ defmodule TejenteWeb.Directory do
   @doc "`%{actor_id => name}` of the members, for a screen; empty when the actor cannot read them."
   @spec names(Actor.t() | nil, String.t()) :: %{String.t() => String.t()}
   def names(actor, network) do
-    case members(actor, network) do
-      {:ok, members} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
+    case ListDirectory.run(%{actor: actor, network: network}) do
+      {:ok, %{members: members} = directory} ->
+        # those of an imported network who wait are named in its history (ADR-158)
+        Map.new(members ++ Map.get(directory, :awaiting, []), &{&1.actor_id, &1.name})
+
+      _ ->
+        %{}
     end
   end
 

@@ -107,7 +107,8 @@ defmodule TejenteWeb.Composition do
 
   defp actor(a) do
     actor = %{id: a["id"], kind: String.to_existing_atom(a["kind"]), roles: a["roles"]}
-    if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+    actor = if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+    if a["awaiting"] == true, do: Map.put(actor, :awaiting, true), else: actor
   end
 
   @doc "The deps of a network for a scheduled run (`config :tejente_knowledge, Scheduler, deps: {m, f}`)."
