@@ -108,17 +108,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
 
   @doc """
   Whether `entity search` warns of the works in progress about the name (`TEJENTE_ENTITY_WORK_NOTICE`, EN38,
-  ADR-163), and the warnings. Only `true` turns it on; a value that is not valid leaves it off and is warned about by
-  the name of the variable. Apart from `tuning/1` because it applies in development too.
+  ADR-163), and the warnings. On unless it is `false`; a value that is not valid turns it off, as whoever sets it
+  most likely wants, and is warned about by the name of the variable. Apart from `tuning/1` because it applies in development too.
   """
   @spec entity_work_notice(%{optional(String.t()) => String.t()}) :: {boolean(), [String.t()]}
   def entity_work_notice(env) do
-    case parse(:boolean, blank(env["TEJENTE_ENTITY_WORK_NOTICE"]) || "false") do
+    case parse(:boolean, blank(env["TEJENTE_ENTITY_WORK_NOTICE"]) || "true") do
       {:ok, on?} ->
         {on?, []}
 
       :error ->
-        {false, ["TEJENTE_ENTITY_WORK_NOTICE is not valid: it stays off. It takes true or false"]}
+        {false, ["TEJENTE_ENTITY_WORK_NOTICE is not valid: it is off. It takes true or false"]}
     end
   end
 

@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
   changed between two pages do not repeat or hide any. An area the actor cannot see is `area_not_found`, the
   same answer as for one that does not exist, and none of its entities ever comes out.
 
-  With the switch `entity_work_notice` of the configuration on (off by default, EN38) and `opts` `works: true` (the
+  With the switch `entity_work_notice` of the configuration on (on by default, EN38) and `opts` `works: true` (the
   key may read works), the first page adds `works_in_progress` when a work in progress is about the name
   searched (`WorkNotice`), whatever entities there are; `key_id` is the key that asks. Without one the field is
   not there.

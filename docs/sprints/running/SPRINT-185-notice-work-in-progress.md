@@ -254,7 +254,7 @@ time within 0.2 ms.
 
 ### With the real agent
 
-To be filled by the orchestrator.
+In "Real agent runs".
 
 ## Decisions on doubts
 
@@ -266,7 +266,8 @@ The narrowest and most reversible option of each; the reasons are in ADR-163.
 - `externalId` alone is not a name: no notice.
 - A work in progress that nobody claimed and has no assignee comes out with an empty `heldBy`.
 - A wrong value of the switch leaves it off with a warning, instead of stopping the start.
-- `TEJENTE_ENTITY_WORK_NOTICE` was not added to the list of variables `deploy/tejente` shows in clear, which is deployment code.
+- `TEJENTE_ENTITY_WORK_NOTICE` is in the list of variables `deploy/tejente` shows in clear: added when it went on by default, so that
+  whoever switches it off sees its value.
 
 ## Real agent runs (2027-01-02)
 
@@ -297,6 +298,16 @@ change, not its exact size.
 
 After the runs the notice was corrected, asked by Ricardo: none about a work only of the person who asks. It does not change these cases,
 where the work is of another member, and the agent was not run again.
+
+## Switched on (Ricardo, 2027-01-02)
+
+After reading the tables, Ricardo decided that the notice goes in the release **on by default**. This replaces the "off by default" of the
+scope and of its criterion above, which was true until the measurement.
+
+- **The sample is small: 5 runs with and 5 without, and the criterion is met exactly at the limit** (3 more, minimum 3). The names are
+  at their limits too. It is a good sign, not a proof.
+- **If in real use it turns out to be noise, it is switched off**: `TEJENTE_ENTITY_WORK_NOTICE=false` and a restart.
+- SPRINT-186 stays blocked.
 
 ## Registro de ejecución
 

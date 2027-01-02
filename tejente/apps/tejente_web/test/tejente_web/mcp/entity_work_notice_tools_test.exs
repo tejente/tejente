@@ -90,6 +90,7 @@ defmodule TejenteWeb.Mcp.EntityWorkNoticeToolsTest do
   end
 
   test "EN35 with the switch on the notice travels apart from the entities", %{w: w, work: id} do
+    switch(false)
     today = search(w, "pedro", %{"text" => "Herrajes Vidal"})
     switch(true)
 
@@ -120,6 +121,7 @@ defmodule TejenteWeb.Mcp.EntityWorkNoticeToolsTest do
   end
 
   test "EN37 a key that does not read works gets the answer of today, byte for byte", %{w: w} do
+    switch(false)
     today = raw(w, "plain", %{"text" => "Herrajes Vidal"})
     switch(true)
     assert raw(w, "plain", %{"text" => "Herrajes Vidal"}) == today
@@ -129,6 +131,7 @@ defmodule TejenteWeb.Mcp.EntityWorkNoticeToolsTest do
   # The shape of the answer before this sprint, written by hand: the two sides of a comparison made by the same
   # code would change together.
   test "EN38 with the switch off the answer is the one of before, byte for byte", %{w: w} do
+    switch(false)
     body = raw(w, "pedro", %{"text" => "Herrajes Vidal"})
     %{"result" => %{"content" => [%{"text" => text}]}} = decoded(body)
 
@@ -136,9 +139,6 @@ defmodule TejenteWeb.Mcp.EntityWorkNoticeToolsTest do
 
     assert text ==
              JSON.encode!(%{"entities" => [entity], "nextCursor" => nil, "total" => 1})
-
-    switch(false)
-    assert raw(w, "pedro", %{"text" => "Herrajes Vidal"}) == body
   end
 
   test "EN38 with the switch on and no match the answer is byte for byte the one of today", %{
@@ -155,6 +155,7 @@ defmodule TejenteWeb.Mcp.EntityWorkNoticeToolsTest do
       %{"externalId" => "Vidal"}
     ]
 
+    switch(false)
     today = Enum.map(searches, &raw(w, "pedro", &1))
     switch(true)
     assert Enum.map(searches, &raw(w, "pedro", &1)) == today

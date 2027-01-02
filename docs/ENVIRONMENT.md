@@ -179,7 +179,7 @@ right only by hand in the database (ADR-158).
 
 | Variable | Default | What it does |
 |---|---|---|
-| `TEJENTE_ENTITY_WORK_NOTICE` | `false` | `true`: when an agent looks up a name with `entity search`, the answer also names the works in progress whose title has it, so that it does not repeat them (ADR-163). **Warned if wrong**, and then it stays off |
+| `TEJENTE_ENTITY_WORK_NOTICE` | `true` | When an agent looks up a name with `entity search`, the answer also names the works in progress whose title has it, so that it does not repeat them (ADR-163). `false` turns it off after a restart: do so if in real use it is noise, because it was measured with a small sample. **Warned if wrong**, and then it is off |
 
 ## Search
 

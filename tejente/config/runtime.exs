@@ -108,7 +108,7 @@ if config_env() != :test do
     {:error, message} -> raise message
   end
 
-  # EN38, ADR-163: the notice of works in progress of `entity search`, off unless it is `true`
+  # EN38, ADR-163: the notice of works in progress of `entity search`, on unless it is `false`
   {notice?, warnings} =
     Tejente.Knowledge.Shared.Infrastructure.Settings.entity_work_notice(System.get_env())
 

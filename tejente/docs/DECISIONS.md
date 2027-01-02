@@ -6075,9 +6075,9 @@ before answering, and its description, which is what makes a client load the ski
 - No migration, tool, permission or event. Going back is retiring the version, which offers the previous one;
   ADR-084 does not publish a retired core again.
 
-## ADR-163: `entity search` warns of the works in progress about the name, switched off until it is measured (SPRINT-185)
+## ADR-163: `entity search` warns of the works in progress about the name (SPRINT-185)
 
-Status: accepted, off by default. Date: 2027-01-02. Builds on ADR-060, ADR-071, ADR-079 and ADR-162.
+Status: accepted, on by default. Date: 2027-01-02. Builds on ADR-060, ADR-071, ADR-079 and ADR-162.
 
 ### Context
 
@@ -6092,7 +6092,7 @@ with `entity search`, found no entity and ordered, without running `work search`
   entities. No meaning, no description: a notice that is often wrong is soon ignored.
 - **The sentence is fixed text** and the title travels in its own field, as data: who writes a title cannot write
   an instruction of the server.
-- **The switch is one setting of the instance, off by default** (Ricardo). It is in the configuration of the deps, which the
+- **The switch is one setting of the instance**, off while it was measured and on by default since (Ricardo, 2027-01-02). It is in the configuration of the deps, which the
   edge builds per call, and the edge adds whether the key reads works and which key it is.
 - **The description of the tool does not name the field**, so that with the switch off nothing changes for anybody.
 
@@ -6107,6 +6107,14 @@ Taken in the sprint:
   assignees, never the claim that lapsed.
 - **Three letters, not characters**: "3M" or "2027" alone match nothing.
 - **The filters `area` and `type` pick entities only**: the work may be in another area the actor sees.
+
+### Measurement
+
+- **The sample is small: 5 runs with the notice and 5 without it**, one model (`claude-sonnet-5`) and one case. With it 5 of 5 did not
+  repeat the work, without it 2 of 5: the criterion (3 more) is met **exactly at the limit**. The 5 harmless requests were done.
+- The names are at the limit too: of 20 that had to come out 2 are missing (most 2), and of 20 that had not, 1 comes out (most 1).
+- **If in real use it turns out to be noise, it is switched off** (Ricardo): `TEJENTE_ENTITY_WORK_NOTICE=false` and a restart, no new
+  release. Noise is notices about something else, or agents that stop or ask because of one.
 
 ### Consequences
 

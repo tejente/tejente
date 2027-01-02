@@ -32,21 +32,21 @@ defmodule TejenteWeb.EntityWorkNoticeConfigTest do
     end
   end
 
-  test "EN38 with nothing configured it is off" do
-    refute Deps.default_config().entity_work_notice
+  test "EN38 with nothing configured it is on, in development and in a release" do
+    assert Deps.default_config().entity_work_notice
 
     for env <- [:dev, :prod],
-        value <- [nil, "", "false"],
-        do: refute(start(value, env)[:entity_work_notice])
+        value <- [nil, "", "true"],
+        do: assert(start(value, env)[:entity_work_notice] == true)
   end
 
-  test "EN38 only `true` turns it on, in development and in a release" do
-    for env <- [:dev, :prod], do: assert(start("true", env)[:entity_work_notice] == true)
+  test "EN38 `false` turns it off, in development and in a release" do
+    for env <- [:dev, :prod], do: assert(start("false", env)[:entity_work_notice] == false)
     # the other overrides of a release are still there
-    assert start("true", :prod)[:handoff_per_hour] == 30
+    assert start("false", :prod)[:handoff_per_hour] == 30
   end
 
-  test "EN38 a wrong value leaves it off and is warned about by name, never by value" do
+  test "EN38 a wrong value turns it off and is warned about by name, never by value" do
     warned =
       ExUnit.CaptureIO.capture_io(:stderr, fn ->
         for env <- [:dev, :prod], do: refute(start("yes-please", env)[:entity_work_notice])

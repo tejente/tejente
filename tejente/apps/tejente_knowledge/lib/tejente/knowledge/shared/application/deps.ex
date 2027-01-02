@@ -109,7 +109,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     ingest_max_pages: 100,
     # EN38, ADR-163: whether `entity search` warns of the works in progress about the name
     # (`TEJENTE_ENTITY_WORK_NOTICE`)
-    entity_work_notice: false
+    entity_work_notice: true
   }
 
   @enforce_keys [:scope]
