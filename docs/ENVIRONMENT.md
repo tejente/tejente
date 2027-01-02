@@ -175,6 +175,12 @@ The warning `TEJENTE_DB_MAX_CONNECTIONS is not set` in the log is harmless. With
 takes a network being imported for a deleted one, and one that finishes meanwhile can end up closed, which is put
 right only by hand in the database (ADR-158).
 
+## Notices for agents
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TEJENTE_ENTITY_WORK_NOTICE` | `true` | When an agent looks up a name with `entity search`, the answer also names the works in progress whose title has it, so that it does not repeat them (ADR-163). `false` turns it off after a restart: do so if in real use it is noise, because it was measured with a small sample. **Warned if wrong**, and then it is off |
+
 ## Search
 
 Similarities from 0 to 1, measured with the default embedding model. **Leave them unless you change that model.**

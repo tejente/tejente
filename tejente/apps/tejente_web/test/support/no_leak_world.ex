@@ -65,6 +65,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   * `links`: `[{from, to}]` zones whose claims are linked (`from` depends on `to`), when both exist.
   * `delegations`: `[%{"to" => actor, "actions" => [action]}]` of `publica`: who may decide there without
     reading the rest.
+  * `held`: the zones with a work in progress that names the entity of the zone, started by the owner
+    (EN37): with the switch of the notice on, `entity search` says so to who sees it.
   * `waits`: a list of zones (SPRINT-144): a work of `publica` for `asker`, `pub_wait`, is made to wait for the
     work of each of them.
   """
@@ -93,6 +95,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         if @zones[zone].area in areas, do: fill(w, zone, what), else: w
       end)
 
+    w = hold(w, Keyword.get(opts, :held, []))
     w = hang_on_public_case(w, Map.keys(content))
     w = make_wait(w, Keyword.get(opts, :waits))
 
@@ -121,6 +124,25 @@ defmodule TejenteWeb.Test.NoLeakWorld do
           "visibility" => level
         })
       )
+    end
+
+    w
+  end
+
+  defp hold(w, zones) do
+    for zone <- zones, %{area: area, word: word} = @zones[zone] do
+      %{"workId" => id} =
+        ok(
+          as(w, "boss", "work", %{
+            "action" => "create",
+            "requestId" => rid(),
+            "area" => area,
+            "title" => "Order paper for the #{word} Ledger"
+          })
+        )
+
+      start = %{"action" => "update", "id" => id, "state" => "in_progress"}
+      ok(as(w, "boss", "work", Map.put(start, "requestId", rid())))
     end
 
     w
@@ -784,6 +806,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"work get notes #{area}", "work", %{"action" => "get", "id" => id.("work"), "limit" => 1}},
       {"entity get #{area}", "entity", %{"action" => "get", "id" => id.("entity")}},
       {"entity alias #{area}", "entity", %{"action" => "search", "alias" => "#{word}-7"}},
+      {"entity search works #{area}", "entity",
+       %{"action" => "search", "text" => "#{word} Ledger"}},
       {"entity types #{area}", "entity", %{"action" => "types", "op" => "list", "area" => area}},
       {"pointer get #{area}", "pointer", %{"action" => "get", "id" => id.("pointer")}},
       {"pointer search #{area}", "pointer", %{"action" => "search", "areas" => [area]}},

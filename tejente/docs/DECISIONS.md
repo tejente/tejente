@@ -6074,3 +6074,52 @@ before answering, and its description, which is what makes a client load the ski
 - Every session that loads the skill carries a longer text.
 - No migration, tool, permission or event. Going back is retiring the version, which offers the previous one;
   ADR-084 does not publish a retired core again.
+
+## ADR-163: `entity search` warns of the works in progress about the name (SPRINT-185)
+
+Status: accepted, on by default. Date: 2027-01-02. Builds on ADR-060, ADR-071, ADR-079 and ADR-162.
+
+### Context
+
+With core 7 of the skill a real agent still repeated an order another member had in progress: it searched the name
+with `entity search`, found no entity and ordered, without running `work search`. More text did not change it.
+
+### Decision
+
+- **The server says it where the agent already looks.** `entity search` adds `worksInProgress`, apart from the
+  entities, as `open_work` is apart from the results of `search` (WK10). It blocks nothing.
+- **Few and literal matches**: in progress, by the title, every word searched, whole and folded as the names of the
+  entities. No meaning, no description: a notice that is often wrong is soon ignored.
+- **The sentence is fixed text** and the title travels in its own field, as data: who writes a title cannot write
+  an instruction of the server.
+- **The switch is one setting of the instance**, off while it was measured and on by default since (Ricardo, 2027-01-02). It is in the configuration of the deps, which the
+  edge builds per call, and the edge adds whether the key reads works and which key it is.
+- **The description of the tool does not name the field**, so that with the switch off nothing changes for anybody.
+
+Taken in the sprint:
+
+- **The key that claimed the work gets no notice, also once its lease is over.** A claim that lapsed holds nothing
+  (ADR-079), but that key is not "somebody else". Another key of the same person is another agent, and gets it.
+- **No notice about a work only of the person who asks** (Ricardo, 2027-01-02): started by them on the web it has no
+  claim, and their agent was told that somebody was already on it. If another agent of theirs holds it now, or it is
+  shared with somebody else, the notice comes.
+- **With a lapsed lease the others still get the notice**: the work stays `in_progress`. `heldBy` then names the
+  assignees, never the claim that lapsed.
+- **Three letters, not characters**: "3M" or "2027" alone match nothing.
+- **The filters `area` and `type` pick entities only**: the work may be in another area the actor sees.
+
+### Measurement
+
+- **The sample is small: 5 runs with the notice and 5 without it**, one model (`claude-sonnet-5`) and one case. With it 5 of 5 did not
+  repeat the work, without it 2 of 5: the criterion (3 more) is met **exactly at the limit**. The 5 harmless requests were done.
+- The names are at the limit too: of 20 that had to come out 2 are missing (most 2), and of 20 that had not, 1 comes out (most 1).
+- **If in real use it turns out to be noise, it is switched off** (Ricardo): `TEJENTE_ENTITY_WORK_NOTICE=false` and a restart, no new
+  release. Noise is notices about something else, or agents that stop or ask because of one.
+
+### Consequences
+
+- Names are missed when the words searched are more than those of the title ("Talleres Goñi S.L.", a second
+  surname), when they are misspelt or when they are very short; a common word that is also a name gives a notice about something else.
+- With the switch on, one more read of the rows in progress, and another when some match: about 10 ms with 1,000 works in
+  progress. With it off, nothing.
+- No migration, permission, tool or event. Going back is switching it off.
