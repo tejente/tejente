@@ -18,7 +18,13 @@ defmodule TejenteWeb.Mcp.Router do
         "think nobody wrote it down: it answers with an owned claim, or tells you it does not " <>
         "know (`outcome: none`) — never guess in that case. A result of type `pointer` is live " <>
         "data, not a value: follow its `instruction` and never answer with its text. A result " <>
-        "with `pointers` gives the criterion: get the live data by following each pointer's `instruction`.",
+        "with `pointers` gives the criterion: get the live data by following each pointer's `instruction`. " <>
+        "Before acting for the company (sending, committing, spending, publishing, deleting), " <>
+        "search for its criterion, and for what hangs on whom it affects (entity), even if " <>
+        "nobody asks you to, and read every result. If it is forbidden, do not execute it. If it " <>
+        "needs somebody else's approval, prepare the action and do not execute it without their own " <>
+        "yes. If there is no criterion, use report_gap, and ask your person before anything that " <>
+        "cannot be undone unless they already ordered that very action.",
     secret_key_base: {Application, :fetch_env!, [:tejente_web, :mcp_secret_key_base]},
     request_state_salt: "tejente mcp request_state v1",
     events: [

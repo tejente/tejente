@@ -75,6 +75,47 @@ defmodule TejenteWeb.Mcp.TransportTest do
              post_raw(port, acme, body, headers)
   end
 
+  test "SS28 initialize answers the instructions, with the criterion to look for before acting",
+       %{
+         port: port,
+         token: t,
+         acme: acme
+       } do
+    body =
+      JSON.encode!(%{
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: %{
+          protocolVersion: "2025-06-18",
+          capabilities: %{},
+          clientInfo: %{name: "t", version: "1"}
+        }
+      })
+
+    headers = %{
+      "authorization" => "Bearer " <> t,
+      "accept" => "application/json, text/event-stream"
+    }
+
+    assert %{message: %{"result" => %{"instructions" => instructions}}} =
+             post_raw(port, acme, body, headers)
+
+    assert instructions =~ "Tools of Tejente. Call whoami"
+
+    assert String.ends_with?(
+             instructions,
+             "following each pointer's `instruction`. " <>
+               "Before acting for the company (sending, committing, spending, publishing, deleting), " <>
+               "search for its criterion, and for what hangs on whom it affects (entity), even if " <>
+               "nobody asks you to, and read every result. If it is forbidden, do not execute " <>
+               "it. If it needs somebody else's approval, prepare the action and do not execute it " <>
+               "without their own yes. " <>
+               "If there is no criterion, use report_gap, and ask your person before anything that " <>
+               "cannot be undone unless they already ordered that very action."
+           )
+  end
+
   test "MC3 refuses a foreign Origin, a header that disagrees with the body and GET", %{
     port: port,
     token: t,

@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.SkillDiscoveryTest do
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Skills.Application.{Archive, DiscoverSetup, EnsureSystemSkill, Report}
   alias Tejente.Knowledge.Skills.Application.{Retire, Setup, SetupUpdate}
-  alias Tejente.Knowledge.Skills.Domain.{NetworkSkill, SkillVersion}
+  alias Tejente.Knowledge.Skills.Domain.{NetworkSkill, Skill, SkillVersion}
   alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
   alias Tejente.Shared.Actor
@@ -58,8 +58,20 @@ defmodule Tejente.Knowledge.SkillDiscoveryTest do
   defp decline(w),
     do: {:ok, _} = Setup.run(w.d, "agent:guest", %{declined: true}, opts())
 
-  # a core of a later release, as that release would have published it
-  defp later_core(w, core, version) do
+  # a network whose skill was born with core 6, as its release left it
+  defp world_on_core_6 do
+    w = world(false)
+
+    {:ok, s} =
+      Skill.system(%{id: "skill_sys", name: "acme-net", by: "system", at: DateTime.utc_now()})
+
+    w.d.uow.in_area(w.d.scope, s.area, &w.d.skills.save(&1, s))
+    publish_core(w, 6, "1.0.0")
+    w
+  end
+
+  # a core as its release would have published it
+  defp publish_core(w, core, version) do
     {:ok, v} =
       SkillVersion.system_version(%{
         id: "skillv_core_#{core}",
@@ -133,7 +145,7 @@ defmodule Tejente.Knowledge.SkillDiscoveryTest do
     assert %{instruction: _} = discover(w, %{}, "key_2")
 
     next = NetworkSkill.core() + 1
-    later_core(w, next, "1.1.0")
+    publish_core(w, next, "1.1.0")
     assert discover(w, %{important?: fn _ -> false end}) == nil
 
     assert %{latest_version: "1.1.0", instruction: _} =
@@ -148,7 +160,7 @@ defmodule Tejente.Knowledge.SkillDiscoveryTest do
     w = world()
     decline(w)
     next = NetworkSkill.core() + 1
-    later_core(w, next + 1, "1.2.0")
+    publish_core(w, next + 1, "1.2.0")
 
     assert %{instruction: _} = discover(w, %{important?: &(&1 == next)})
     assert discover(w, %{important?: &(&1 == NetworkSkill.core())}) == nil
@@ -170,6 +182,20 @@ defmodule Tejente.Knowledge.SkillDiscoveryTest do
 
     assert %{carried_version: "1.0.0", latest_version: "1.0.1", instruction: _} = discover(w)
     assert OMap.values(Env.db(w.d.scope).skill_refusals) == []
+  end
+
+  test "SS27 who declined core 6 is offered the skill again by this release" do
+    w = world_on_core_6()
+    decline(w)
+    assert discover(w) == nil
+
+    assert {:ok, %{published: true, version: "1.1.0"}} = ensure(w)
+    assert %{latest_version: "1.1.0", instruction: text} = discover(w)
+    assert text =~ "Ask your person"
+
+    # a no to this core silences it again
+    decline(w)
+    assert discover(w) == nil
   end
 
   @all Enum.uniq(["knowledge.skill.read", "knowledge.pending.read"] ++ Permissions.permissions())
@@ -202,6 +228,17 @@ defmodule Tejente.Knowledge.SkillDiscoveryTest do
 
     report(w)
     assert listed(w) == []
+  end
+
+  test "SS27 who carries the version of core 6 sees this release in pending" do
+    w = world_on_core_6()
+    report(w)
+    assert listed(w) == []
+
+    {:ok, %{version: "1.1.0"}} = ensure(w)
+    assert [%{type: :skill_update, summary: summary}] = listed(w)
+    assert summary =~ "1.0.0"
+    assert summary =~ "1.1.0"
   end
 
   test "SS21 the delay of the network skill needs knowledge.skill.read" do

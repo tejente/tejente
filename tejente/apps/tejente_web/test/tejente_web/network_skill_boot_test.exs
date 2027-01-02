@@ -103,7 +103,9 @@ defmodule TejenteWeb.NetworkSkillBootTest do
       })
 
     # what the template puts in code marks that is not a tool: arguments and results
-    others = ~w(dryRun summary outcome supersedes phase name size sha uploadUrl since nextSince)
+    others =
+      ~w(dryRun summary outcome supersedes phase name size sha uploadUrl since nextSince) ++
+        ~w(areas answered suggestedArea by)
 
     named =
       for [_, code] <- Regex.scan(~r/`([^`\n]+)`/, text),

@@ -19,7 +19,8 @@ defmodule Tejente.Knowledge.Skills.Domain.NetworkSkill do
     3 => %{important: false},
     4 => %{important: false},
     5 => %{important: false},
-    6 => %{important: false}
+    6 => %{important: false},
+    7 => %{important: true}
   }
   @core @cores |> Map.keys() |> Enum.max()
 
