@@ -1,8 +1,8 @@
 ---
 id: SPRINT-185
-title: "entity search warns of work in progress about the name"
+title: entity search warns of work in progress about the name
 slug: notice-work-in-progress
-status: queue
+status: running
 priority: 60
 created_at: 2027-01-02
 depends_on: []
@@ -166,3 +166,5 @@ Real agent, by hand, with the setting of SPRINT-184 ("Test with a real agent" an
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2027-01-02T15:50:05+01:00
+- Branch: feat/notice-work-in-progress
