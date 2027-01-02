@@ -6053,9 +6053,9 @@ before answering, and its description, which is what makes a client load the ski
 - **Of two criteria in conflict, the stricter**; an expired or disputed one still counts until its owner decides.
   An action is not split, renamed or passed on to get round a criterion, and a criterion is not changed to clear
   the way for the action at hand.
-- **Corrected after the runs with a real agent** (approved by Ricardo, 2027-01-02): the criterion, the entity, the
-  workflows and the works are looked up every time, because agents stopped at the first criterion they found; an
-  expired criterion counts in a conflict too; what is forbidden has its own row, with the `handoff` sent and not
+- **Corrected after the runs with a real agent** (approved by Ricardo, 2027-01-02): none of the
+  four lookups replaces another, because agents stopped at the first criterion they found: the criterion and the
+  workflow once per kind of action and session, the entity and the works for each action; an expired criterion counts in a conflict too; what is forbidden has its own row, with the `handoff` sent and not
   offered; and the agent of who approves never answers yes without its person's yes.
 - **The core is `important`**, the first one that is: who declined the skill declined a text that did not ask for
   this, so it is offered again once (ADR-086). Installing it still needs the person's yes.
