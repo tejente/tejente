@@ -271,6 +271,43 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert length(hung.("boss")) == 12
   end
 
+  test "EN37 NL1 a work in progress of an area the actor does not see gives no notice, nor takes a place",
+       %{
+         port: port
+       } do
+    before = Application.get_env(:tejente_knowledge, :overrides)
+
+    on_exit(fn ->
+      if before,
+        do: Application.put_env(:tejente_knowledge, :overrides, before),
+        else: Application.delete_env(:tejente_knowledge, :overrides)
+    end)
+
+    overrides = (before || []) |> Map.new() |> Map.put(:entity_work_notice, true)
+    Application.put_env(:tejente_knowledge, :overrides, overrides)
+
+    world = fn content, held ->
+      World.build(port, areas: @all, visibility: @hidden, content: content, held: held)
+    end
+
+    # two hidden ones, newer than the public one: they would fill the two places of the notice
+    with_hidden = world.(%{pub: :full, fin: :full, nom: :full}, [:pub, :fin, :nom])
+    without = world.(%{pub: :full}, [:pub])
+
+    told = fn who, text ->
+      args = %{"action" => "search", "text" => text}
+      World.ok(World.as(with_hidden, who, "entity", args))["worksInProgress"]["works"]
+    end
+
+    # there is something to hide, and something to tell
+    assert [%{"area" => "publica"}] = told.("asker", "Lighthouse Ledger")
+    assert [%{"area" => "publica"}] = told.("asker", "Ledger")
+    assert told.("asker", "Quetzal Ledger") == nil
+
+    entity = &String.starts_with?(&1, "entity")
+    same!(World.run(with_hidden, entity), World.run(without, entity))
+  end
+
   test "DE19 NL1 who decides without seeing gets the same answer with and without what is hidden",
        %{
          port: port
