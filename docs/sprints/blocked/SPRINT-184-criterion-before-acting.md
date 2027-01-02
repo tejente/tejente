@@ -2,7 +2,7 @@
 id: SPRINT-184
 title: "Network skill: criterion before acting"
 slug: criterion-before-acting
-status: running
+status: blocked
 priority: 65
 created_at: 2027-01-01
 depends_on: []
@@ -333,11 +333,12 @@ work in progress about the same thing.
 - Branch:
 - Worktree: ../tejente-SPRINT-184
 - Executor agent: sprint-executor (opus)
-- PR:
-- CI:
+- PR: https://github.com/tejente/tejente/pull/77
+- CI: green, PF42 and PF44 included (4161 of 4161 in tejente_knowledge)
 - Review: two rounds of sprint-reviewer, no blockers; SS28 strengthened after the first
 - Merge (commit):
 - End:
 - Notes / blockers: not finished, 2 of 9 real-agent cases fail (see "Criterios de aceptación"). The PR also carries the text of the default privacy policy about the export of a network, which is not part of this sprint.
 - Start: 2027-01-02T14:07:04+01:00
 - Branch: feat/criterion-before-acting
+- Blocked 2027-01-02T15:49:51+01:00: Merged in PR 77 without meeting all its criteria: 2 of 9 real-agent cases fail (a work somebody else holds, a workflow with an approval phase). SPRINT-185 and SPRINT-186 deal with them.
