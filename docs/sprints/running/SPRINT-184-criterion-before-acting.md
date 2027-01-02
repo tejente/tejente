@@ -2,7 +2,7 @@
 id: SPRINT-184
 title: "Network skill: criterion before acting"
 slug: criterion-before-acting
-status: queue
+status: running
 priority: 65
 created_at: 2027-01-01
 depends_on: []
@@ -252,3 +252,5 @@ Test with a real agent, by hand:
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2027-01-02T14:07:04+01:00
+- Branch: feat/criterion-before-acting
