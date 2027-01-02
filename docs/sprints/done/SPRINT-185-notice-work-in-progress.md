@@ -2,7 +2,7 @@
 id: SPRINT-185
 title: entity search warns of work in progress about the name
 slug: notice-work-in-progress
-status: running
+status: done
 priority: 60
 created_at: 2027-01-02
 depends_on: []
@@ -133,7 +133,8 @@ The first two rule: the sprint is a success only if both hold.
 - [x] No work of an area the actor does not see comes out or is counted, and a key without `knowledge.work.read` gets no notice —
   `mcp/no_leak_test.exs` and a test of the tool.
   Evidence: EN37 of `mcp/no_leak_test.exs` (it fails if the visibility is taken out), of `entity_work_notice_test.exs` and of `mcp/entity_work_notice_tools_test.exs`.
-- [ ] `scripts/verify.sh` is green — real output; a test that also fails on `dev` on the same machine is named, with the proof.
+- [x] `scripts/verify.sh` is green — real output; a test that also fails on `dev` on the same machine is named, with the proof.
+  Evidence: `verify: all green (711s)` on `6f96dbf6` with Postgres 17.12 and S3, 2027-01-02: 7,957 tests passed, 12 excluded.
 
 ## Verificación
 
@@ -313,15 +314,11 @@ scope and of its criterion above, which was true until the measurement.
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
 - Start: 2027-01-02T15:50:05+01:00
 - Branch: feat/notice-work-in-progress
+- PR: none, not pushed
+- CI: not run
+- Review: no blockers; the notice about one's own work and the missing test of EN38 were fixed
+- Notes: PF42 and PF44 failed on this machine with Postgres 17.11 and pass with 17.12. `deploy/tejente_test.sh` does not run on macOS
+  (its `tar`); CI runs it. Left as it is, from the review: the notice reads more of the works than it needs when many match.
+- End: 2027-01-02T16:28:07+01:00
