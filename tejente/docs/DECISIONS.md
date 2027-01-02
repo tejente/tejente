@@ -6055,6 +6055,9 @@ before answering, and its description, which is what makes a client load the ski
   the way for the action at hand.
 - **The core is `important`**, the first one that is: who declined the skill declined a text that did not ask for
   this, so it is offered again once (ADR-086). Installing it still needs the person's yes.
+- **The description lists the actions in parentheses, not after a colon** as the text of the sprint did: a colon
+  followed by a space cannot be in a plain YAML value, PyYAML and Psych refuse the frontmatter, and a client may
+  not load the skill. Only the punctuation changes; a test refuses it in any rendered value.
 - **The `instructions` of the server say it in short**, because an agent without the skill reads nothing else.
 
 ### Consequences

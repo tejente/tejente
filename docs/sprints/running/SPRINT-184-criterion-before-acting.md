@@ -238,6 +238,10 @@ Test with a real agent, by hand:
 - House rules are not touched, nor is the text of earlier cores already published.
 - Migrations, schema or public API changes: no. Back: retire the version, which offers the previous one (SS9 does not publish a retired core again).
 
+## Nota para la revisión
+
+- **Deviation from the literal text (punctuation, decided by the orchestrator, 2027-01-02).** In the `description` of the frontmatter, `even if nobody asks you to check: sending, committing, spending, publishing or deleting. In any language;` is in the template `even if nobody asks you to check (sending, committing, spending, publishing or deleting). In any language;`. A colon followed by a space cannot be in a plain YAML value: PyYAML and Psych refuse the frontmatter, so a client may not load the skill. The meaning is the same. The other five blocks are byte for byte.
+
 ## Registro de ejecución
 
 > This section is filled by the orchestrator, not by the sprint author.

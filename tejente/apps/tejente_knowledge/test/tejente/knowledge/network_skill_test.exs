@@ -342,6 +342,29 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
     assert String.length(description) <= 1024
   end
 
+  test "SS26 no value of the rendered frontmatter holds what plain YAML cannot" do
+    for text <- ["projects", "Acme: Labs #1", "#a: b # c:", "a ## b : c"] do
+      rendered =
+        NetworkSkill.render(%{
+          name: "acme-net",
+          network_name: text,
+          network_url: @url,
+          description: text,
+          house_rules: ""
+        })
+
+      [_, front, _] = String.split(rendered, "---\n", parts: 3)
+      lines = String.split(front, "\n", trim: true)
+      assert [_, _] = lines
+
+      for line <- lines do
+        [_, value] = String.split(line, ": ", parts: 2)
+        refute value =~ ": ", value
+        refute value =~ " #", value
+      end
+    end
+  end
+
   test "SS10 the rendered core is its fixture, byte for byte" do
     assert NetworkSkill.core() == @fixture["core"]
     assert NetworkSkill.important?(NetworkSkill.core()) == @fixture["important"]

@@ -1,6 +1,6 @@
 ---
 name: {{network_slug}}-net
-description: How to work with {{network_name}}, the Tejente knowledge network about {{network_topic}}. Use it at the start of every session, before answering or deciding anything that depends on how the company works, and always before acting for the company, even if nobody asks you to check: sending, committing, spending, publishing or deleting. In any language; also for pending items, handoffs, works, cases, documents and skills of the network.
+description: How to work with {{network_name}}, the Tejente knowledge network about {{network_topic}}. Use it at the start of every session, before answering or deciding anything that depends on how the company works, and always before acting for the company, even if nobody asks you to check (sending, committing, spending, publishing or deleting). In any language; also for pending items, handoffs, works, cases, documents and skills of the network.
 ---
 
 # {{network_name}} ({{network_url}})
