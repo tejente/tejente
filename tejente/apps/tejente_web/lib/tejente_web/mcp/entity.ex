@@ -14,6 +14,8 @@ defmodule TejenteWeb.Mcp.Entity do
   A system has no fields of its own: its connection is set in Settings > External systems (ADR-144), and
   `webhookUrl` or `trusted`, which the tool no longer takes, are refused before anything is read.
 
+  `search` may add `worksInProgress`, apart from the entities (ADR-163): only with the switch of the instance on.
+
   An entity's `type` is
   free text (the name of a declared type), so it travels as `type_name` through the closed input of
   `ToolKit`, which turns every `type` into one of its own words.
@@ -37,6 +39,7 @@ defmodule TejenteWeb.Mcp.Entity do
 
   @read Permissions.fetch!("knowledge.entity.read")
   @write Permissions.fetch!("knowledge.entity.write")
+  @work_read Permissions.fetch!("knowledge.work.read")
 
   # {use case, permission, write?, the fields the action needs}
   @actions %{
@@ -118,7 +121,7 @@ defmodule TejenteWeb.Mcp.Entity do
   end
 
   defp run(session, use_case) do
-    opts = %{admin: session.assigns[:member_admin] == true}
+    opts = options(session, use_case)
 
     fn d, actor, cmd ->
       {name, cmd} = Map.pop(cmd, :type_name)
@@ -126,6 +129,12 @@ defmodule TejenteWeb.Mcp.Entity do
       with {:ok, result} <- use_case.run(d, actor, cmd, opts), do: {:ok, readable(result)}
     end
   end
+
+  # The works in progress about the name come only to a key that may read works (EN37), and never the one it holds.
+  defp options(session, Search),
+    do: %{works: ToolKit.allowed?(session, @work_read), key_id: session.assigns.actor.id}
+
+  defp options(session, _use_case), do: %{admin: session.assigns[:member_admin] == true}
 
   # The names of the fields that changed, and in the history, as the tool says them: camel case.
   defp readable(%{changed: changed} = result),

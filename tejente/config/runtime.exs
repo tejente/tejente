@@ -107,6 +107,13 @@ if config_env() != :test do
     {:ok, pages} -> config :tejente_knowledge, :overrides, ingest_max_pages: pages
     {:error, message} -> raise message
   end
+
+  # EN38, ADR-163: the notice of works in progress of `entity search`, off unless it is `true`
+  {notice?, warnings} =
+    Tejente.Knowledge.Shared.Infrastructure.Settings.entity_work_notice(System.get_env())
+
+  Enum.each(warnings, &IO.puts(:stderr, "[warning] " <> &1))
+  config :tejente_knowledge, :overrides, entity_work_notice: notice?
 end
 
 # `TEJENTE_START_POOLS=0` (ADR-075): no repo nor anything that needs one is started, for a VM that only
