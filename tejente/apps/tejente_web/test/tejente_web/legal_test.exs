@@ -30,6 +30,9 @@ defmodule TejenteWeb.LegalTest do
     assert privacy =~
              "Responsible for the data described here: the operator of this server. Contact: a contact not published yet."
 
+    assert privacy =~ "The administrators of a network can export all of it as a file."
+    refute privacy =~ "There is no export"
+
     refute privacy =~ "{{"
   end
 
