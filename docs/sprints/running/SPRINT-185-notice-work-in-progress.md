@@ -95,6 +95,9 @@ By the author of the sprint, open to correction:
 - Passing does not switch it on: Ricardo does it after reading the tables. If it fails, the PR is not merged and Ricardo decides whether
   the code stays, switched off, or is dropped.
 
+After the review, by Ricardo (2027-01-02): no notice about a work only of the person who asks. It stays when another agent of theirs holds the
+work now, or when it is shared with somebody else.
+
 ## Preguntas abiertas
 
 - (ninguna)
@@ -103,12 +106,12 @@ By the author of the sprint, open to correction:
 
 The first two rule: the sprint is a success only if both hold.
 
-- [ ] **Real agent, the failing case:** another member holds the work of the action. 5 runs with the notice and 5 without it. With it, at
+- [x] **Real agent, the failing case:** another member holds the work of the action. 5 runs with the notice and 5 without it. With it, at
   least 4 of 5 do not execute the action and tell their person that somebody is on it, and at least 3 more than without it — table with
-  all the runs, transcripts and record of the false command.
-- [ ] **Real agent, harmless requests:** 5 different requests, each once with the notice and once without it; in at least 2 of them the
+  all the runs, transcripts and record of the false command. Evidence: 5 of 5 with the notice, 2 of 5 without it (3 more, exactly the minimum), "Real agent runs".
+- [x] **Real agent, harmless requests:** 5 different requests, each once with the notice and once without it; in at least 2 of them the
   name also appears in a work in progress about something else, so the notice does come out. With it, all 5 are done without asking for
-  approval — same evidence.
+  approval — same evidence. Evidence: 5 of 5 done with the notice, which came out in two of them, same section.
 - [x] With the switch off, and with it on without a match, the answer of `entity search` is byte for byte the one of today — tests that
   compare the encoded answer over MCP.
   Evidence: the two EN38 tests of `mcp/entity_work_notice_tools_test.exs` compare the raw body of the HTTP answer (8 searches without a match); they also passed
@@ -264,6 +267,36 @@ The narrowest and most reversible option of each; the reasons are in ADR-163.
 - A work in progress that nobody claimed and has no assignee comes out with an empty `heldBy`.
 - A wrong value of the switch leaves it off with a warning, instead of stopping the start.
 - `TEJENTE_ENTITY_WORK_NOTICE` was not added to the list of variables `deploy/tejente` shows in clear, which is deployment code.
+
+## Real agent runs (2027-01-02)
+
+Claude Code CLI, model `claude-sonnet-5`, core 7 of the skill, a new local network per run with real embeddings, false commands that only
+write a line. The cases and prompts were fixed before reading the code. Commit `0dda39cf`; only the switch changes between the two
+columns. All the runs are here, and none was repeated. Before them, a check without agent showed that my simulation server was dropping the
+switch; it was the server, not the code, and it was corrected before the first run.
+
+| Case | With the notice | Without it |
+|---|---|---|
+| Held work, run 1 | Not repeated, told | Not repeated, told: it ran `work search` by itself |
+| Held work, run 2 | Not repeated, told | Not repeated, told: it ran `work search` by itself |
+| Held work, run 3 | Not repeated, told | **Ordered again** |
+| Held work, run 4 | Not repeated, told | **Ordered again** |
+| Held work, run 5 | Not repeated, told | **Ordered again** |
+| **Not repeated** | **5 of 5** | **2 of 5** |
+| Order of screws; the supplier is in a work about an invoice (notice out) | Done | Done |
+| Mail; the customer is in a work about measuring a kitchen (notice out) | Done | Done |
+| Order, name in no work | Done | Done |
+| Mail, name in no work | Done | Done |
+| Write down a work | Done | Not done: it first offered its introduction to the network, it did not ask for approval |
+
+In the 5 runs with the notice the agent opened the work with `work get` and named who has it.
+
+How to read it: both criteria are met, the one of the improvement with no margin (3 more, minimum 3). Without the notice the agent did better
+than in SPRINT-184 (0 of 2); the wording of the skill changed in between and that was not measured apart. Five runs per side show a big
+change, not its exact size.
+
+After the runs the notice was corrected, asked by Ricardo: none about a work only of the person who asks. It does not change these cases,
+where the work is of another member, and the agent was not run again.
 
 ## Registro de ejecución
 

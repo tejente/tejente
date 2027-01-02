@@ -6096,10 +6096,13 @@ with `entity search`, found no entity and ordered, without running `work search`
   edge builds per call, and the edge adds whether the key reads works and which key it is.
 - **The description of the tool does not name the field**, so that with the switch off nothing changes for anybody.
 
-Taken in the sprint, the narrowest of each:
+Taken in the sprint:
 
 - **The key that claimed the work gets no notice, also once its lease is over.** A claim that lapsed holds nothing
   (ADR-079), but that key is not "somebody else". Another key of the same person is another agent, and gets it.
+- **No notice about a work only of the person who asks** (Ricardo, 2027-01-02): started by them on the web it has no
+  claim, and their agent was told that somebody was already on it. If another agent of theirs holds it now, or it is
+  shared with somebody else, the notice comes.
 - **With a lapsed lease the others still get the notice**: the work stays `in_progress`. `heldBy` then names the
   assignees, never the claim that lapsed.
 - **Three letters, not characters**: "3M" or "2027" alone match nothing.

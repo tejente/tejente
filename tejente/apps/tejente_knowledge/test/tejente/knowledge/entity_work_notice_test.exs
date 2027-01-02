@@ -229,6 +229,44 @@ defmodule Tejente.Knowledge.EntityWorkNoticeTest do
     end
   end
 
+  describe "the work of the person who asks (EN36)" do
+    test "EN36 none about a work that is only theirs and no agent holds" do
+      w = world()
+      # started on the web: no claim
+      move!(w, work!(w, "Order from Vidal"), :in_progress, %{})
+      assert noticed(w, %{text: "Vidal"}, @reader, "ana") == []
+      assert [_] = noticed(w, %{text: "Vidal"}, @reader, "pedro")
+    end
+
+    test "EN36 one they wrote and nobody was given or claimed is theirs" do
+      w = world()
+      id = work!(w, "Order from Vidal", %{assignees: []})
+      cmd = %{request_id: req(), id: id, state: :in_progress, reason: "Because."}
+      {:ok, _} = UpdateWork.run(w.d, "pedro", cmd, %{})
+
+      assert w.d.work.get(w.d.scope, id).assignees == []
+      assert noticed(w, %{text: "Vidal"}, @reader, "pedro") == []
+      assert noticed(w, %{text: "Vidal"}, @reader, "ana") == [id]
+    end
+
+    test "EN36 another agent of theirs that holds it is told, until its lease is over" do
+      w = world()
+      id = started!(w, "Order from Vidal")
+      assert noticed(w, %{text: "Vidal"}, @reader, "ana") == [id]
+      later(w, 61)
+      assert noticed(w, %{text: "Vidal"}, @reader, "ana") == []
+    end
+
+    test "EN36 a work they share with somebody else is told" do
+      w = world()
+
+      id =
+        move!(w, work!(w, "Order from Vidal", %{assignees: ["ana", "pedro"]}), :in_progress, %{})
+
+      assert noticed(w, %{text: "Vidal"}, @reader, "ana") == [id]
+    end
+  end
+
   describe "who gets it (EN37)" do
     test "EN37 nothing of an area the actor does not see, neither named nor counted" do
       hidden =
@@ -270,6 +308,16 @@ defmodule Tejente.Knowledge.EntityWorkNoticeTest do
       assert search(w, %{text: "Vidal"}, %{}) == today
       assert search(w, %{text: "Vidal"}, %{works: false, key_id: "k"}) == today
       assert search(off(w), %{text: "Vidal"}) == today
+    end
+
+    test "EN38 with the switch off the works are not read" do
+      w = world()
+      started!(w, "Order from Vidal")
+      # reading them would raise: there is no store
+      unread = fn w -> put_in(w.d.work, nil) end
+
+      assert %{total: 0} = search(unread.(off(w)), %{text: "Vidal"})
+      assert_raise UndefinedFunctionError, fn -> search(unread.(w), %{text: "Vidal"}) end
     end
   end
 end

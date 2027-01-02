@@ -51,13 +51,14 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
       total: length(matching),
       next_cursor: if(more != [], do: Page.encode(:entity, key(List.last(shown))))
     }
-    |> put_works(if(is_nil(from) and told?(d, opts), do: works(d, visible, cmd, opts)))
+    |> put_works(if(is_nil(from) and told?(d, opts), do: works(d, actor.id, visible, cmd, opts)))
   end
 
   defp told?(d, opts), do: d.config.entity_work_notice and opts[:works] == true
 
   # every area the actor sees: `area` and `type` pick entities, and the work may be in another one
-  defp works(d, visible, cmd, opts), do: WorkNotice.about(d, visible, cmd, opts[:key_id])
+  defp works(d, actor_id, visible, cmd, opts),
+    do: WorkNotice.about(d, visible, cmd, %{id: actor_id, key_id: opts[:key_id]})
 
   defp put_works(result, nil), do: result
   defp put_works(result, works), do: Map.put(result, :works_in_progress, works)

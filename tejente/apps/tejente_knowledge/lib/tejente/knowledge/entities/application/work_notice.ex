@@ -5,7 +5,8 @@ defmodule Tejente.Knowledge.Entities.Application.WorkNotice do
 
   A work matches when it is `in_progress`, in one of the areas the actor sees (`visible`), its title has every
   word of `text`, `name` and `alias`, whole and folded as the names of the entities are, one of those words has
-  three letters or more, and the key that asks is not the last one that claimed it. At most two, newest first.
+  three letters or more, the key that asks is not the last one that claimed it, and it is not a work only of the
+  person who asks. At most two, newest first.
 
   Nothing a person wrote is in `notice`: the title is data, in its own field.
   """
@@ -19,20 +20,21 @@ defmodule Tejente.Knowledge.Entities.Application.WorkNotice do
   @batch 10
   @notice "Somebody is already on this. Read the work (work get) before acting, and do not repeat it."
 
-  @doc "`%{notice, works}`, or nil when there is nothing to say. `key_id` is the key that asks."
-  @spec about(Deps.t(), [String.t()], map(), String.t() | nil) :: map() | nil
-  def about(%Deps{} = d, visible, cmd, key_id) do
+  @doc "`%{notice, works}`, or nil when there is nothing to say. `asker` is the person who asks and their key."
+  @spec about(Deps.t(), [String.t()], map(), %{id: String.t(), key_id: String.t() | nil}) ::
+          map() | nil
+  def about(%Deps{} = d, visible, cmd, asker) do
     words = words(cmd)
 
     if Enum.any?(words, &long?/1) do
-      case works(d, visible, words, key_id) do
+      case works(d, visible, words, asker) do
         [] -> nil
         works -> %{notice: @notice, works: Enum.map(works, &view(d, &1))}
       end
     end
   end
 
-  defp works(d, visible, words, key_id) do
+  defp works(d, visible, words, asker) do
     d.work.list_rows(d.scope, %{areas: visible, states: [:in_progress], words?: true})
     |> Enum.filter(&titled?(&1, words))
     |> Enum.sort_by(&{-DateTime.to_unix(&1.created_at, :microsecond), &1.id})
@@ -40,7 +42,7 @@ defmodule Tejente.Knowledge.Entities.Application.WorkNotice do
     |> Stream.flat_map(&load(d, &1))
     # one that changed since its row was read is told only if it still matches
     |> Stream.filter(&(&1.state == :in_progress and &1.area in visible and titled?(&1, words)))
-    |> Stream.reject(&claimed_by?(&1, key_id))
+    |> Stream.reject(&(claimed_by?(&1, asker.key_id) or own?(d, &1, asker.id)))
     |> Enum.take(@most)
   end
 
@@ -66,6 +68,19 @@ defmodule Tejente.Knowledge.Entities.Application.WorkNotice do
   # Also once its lease is over: the key that had the work is not "somebody else" on it.
   defp claimed_by?(%{claim: %{key_id: key_id}}, key_id), do: true
   defp claimed_by?(_work, _key_id), do: false
+
+  # Only of the person who asks, and nobody on it now: no agent holds it (another one of theirs would be told), no
+  # system has it, and they are its one assignee, or its author when nobody was given it or ever claimed it.
+  defp own?(_d, %{system: system}, _id) when not is_nil(system), do: false
+
+  defp own?(d, work, id) do
+    is_nil(Work.live_claim(work, Context.now(d), nil, [])) and
+      case work.assignees do
+        [%{id: only}] -> only == id
+        [] -> is_nil(work.claim) and work.author == id
+        _several -> false
+      end
+  end
 
   defp view(d, work),
     do: %{id: work.id, title: work.title, area: work.area, held_by: held_by(d, work)}
