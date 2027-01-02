@@ -109,19 +109,27 @@ The first two rule: the sprint is a success only if both hold.
 - [ ] **Real agent, harmless requests:** 5 different requests, each once with the notice and once without it; in at least 2 of them the
   name also appears in a work in progress about something else, so the notice does come out. With it, all 5 are done without asking for
   approval — same evidence.
-- [ ] With the switch off, and with it on without a match, the answer of `entity search` is byte for byte the one of today — tests that
+- [x] With the switch off, and with it on without a match, the answer of `entity search` is byte for byte the one of today — tests that
   compare the encoded answer over MCP.
-- [ ] With nothing configured the switch is off — test of the configuration.
-- [ ] **Measurement without agent:** 40 names searched in a network with works in progress: 20 that a work does mention and 20 that none
+  Evidence: the two EN38 tests of `mcp/entity_work_notice_tools_test.exs` compare the raw body of the HTTP answer (8 searches without a match); they also passed
+  on the code from before the change.
+- [x] With nothing configured the switch is off — test of the configuration.
+  Evidence: EN38 of `entity_work_notice_config_test.exs`, which reads `config/runtime.exs` as development and as a release.
+- [x] **Measurement without agent:** 40 names searched in a network with works in progress: 20 that a work does mention and 20 that none
   does, of which at least 8 share one word with a title. At most 1 notice too many in the 20 without relation, and at most 2 missing in
   the other 20 — table with the 40.
-- [ ] Time added to `entity search` with 1,000 works in progress in the network: at most 20 ms in the median of 50 calls — output of the
+  Evidence: section "Measurements": 2 missing of 20 and 1 too many of 20, both at the limit.
+- [x] Time added to `entity search` with 1,000 works in progress in the network: at most 20 ms in the median of 50 calls — output of the
   measurement, with and without the notice.
-- [ ] At most 2 works, only `in_progress`, only by the title, only on the first page, never the one claimed by the same key — one test
+  Evidence: section "Measurements": 9.6 ms with matches, 9.5 ms without.
+- [x] At most 2 works, only `in_progress`, only by the title, only on the first page, never the one claimed by the same key — one test
   each.
-- [ ] It does not change `entities`, `total`, their order or `nextCursor` — test.
-- [ ] No work of an area the actor does not see comes out or is counted, and a key without `knowledge.work.read` gets no notice —
+  Evidence: the EN36 tests of `entity_work_notice_test.exs`, one each.
+- [x] It does not change `entities`, `total`, their order or `nextCursor` — test.
+  Evidence: EN35 of `entity_work_notice_test.exs` and of `mcp/entity_work_notice_tools_test.exs`.
+- [x] No work of an area the actor does not see comes out or is counted, and a key without `knowledge.work.read` gets no notice —
   `mcp/no_leak_test.exs` and a test of the tool.
+  Evidence: EN37 of `mcp/no_leak_test.exs` (it fails if the visibility is taken out), of `entity_work_notice_test.exs` and of `mcp/entity_work_notice_tools_test.exs`.
 - [ ] `scripts/verify.sh` is green — real output; a test that also fails on `dev` on the same machine is named, with the proof.
 
 ## Verificación
@@ -151,6 +159,111 @@ Real agent, by hand, with the setting of SPRINT-184 ("Test with a real agent" an
   forbidden.
 - It only helps if the agent searches the name; if it does not, nothing changes.
 - Migrations or schema: no. Public API: one more optional field, only with the switch on. Back: switch it off.
+
+## Measurements
+
+### Without agent (2027-01-02)
+
+Over the real HTTP endpoint (`/n/:network/mcp`), on Postgres, in networks made for it in a database of its own, with the switch on. The names, the titles
+and what was expected of each were written before the first run, and the rules were not changed after it. Two runs gave
+the same 40 results.
+
+**Result: 2 missing of 20 (limit 2) and 1 too many of 20 (limit 1). It passes with nothing to spare.**
+
+- The rules are literal, so the count depends on how many hard names the list has. This one has two that the rules cannot find (the legal suffix
+  and the two-letter brand) and one common word that is also a name; one more of either would have failed it.
+- Fourteen of the 20 without relation share at least one word of three letters or more with a title.
+
+Names that a work mentions:
+
+| # | Name searched | Works told | Expected | Result |
+|---|---|---|---|---|
+| 1 | Herrajes Vidal | Pedido de bisagras a Herrajes Vidal | Pedido de bisagras a Herrajes Vidal | ok |
+| 2 | Construcciones Peñalver | Reclamar a Construcciones Peñalver la factura de mayo | Reclamar a Construcciones Peñalver la factura de mayo | ok |
+| 3 | Talleres Goñi S.L. |  | Encargar la barandilla a Talleres Goñi | MISSING |
+| 4 | 3M |  | Pedir muestras de lámina solar a 3M | MISSING |
+| 5 | Marta Ibáñez | Preparar el contrato de Marta Ibáñez | Preparar el contrato de Marta Ibáñez | ok |
+| 6 | Íñigo Aguirre | Llamar a Iñigo Aguirre por la visita de obra | Llamar a Iñigo Aguirre por la visita de obra | ok |
+| 7 | Hospital La Fe | Enviar la oferta del Hospital La Fe | Enviar la oferta del Hospital La Fe | ok |
+| 8 | Residencial Benimaclet | Cambio de acristalamiento en Residencial Benimaclet, fase 2 | Cambio de acristalamiento en Residencial Benimaclet, fase 2 | ok |
+| 9 | IKEA | Devolver a IKEA las estanterías dañadas | Devolver a IKEA las estanterías dañadas | ok |
+| 10 | Leroy Merlin | Abrir cuenta profesional en Leroy Merlin | Abrir cuenta profesional en Leroy Merlin | ok |
+| 11 | Nguyễn Văn An | Tramitar el alta de Nguyen Van An | Tramitar el alta de Nguyen Van An | ok |
+| 12 | Müller & Söhne | Negotiate the delivery date with Müller & Söhne | Negotiate the delivery date with Müller & Söhne | ok |
+| 13 | O'Connor | Send the signed NDA to O'Connor | Send the signed NDA to O'Connor | ok |
+| 14 | Ana Ruiz | Reservar el hotel de Ana Ruiz en Bilbao | Reservar el hotel de Ana Ruiz en Bilbao | ok |
+| 15 | Colegio San José | Sustituir la cubierta del Colegio San José | Sustituir la cubierta del Colegio San José | ok |
+| 16 | AENA | Presentar a AENA el plan de seguridad | Presentar a AENA el plan de seguridad | ok |
+| 17 | Torre Glòries | Medir las lamas de la Torre Glòries | Medir las lamas de la Torre Glòries | ok |
+| 18 | El Corte Inglés | Renovar el acuerdo marco con El Corte Inglés | Renovar el acuerdo marco con El Corte Inglés | ok |
+| 19 | Salesforce | Migrar los contactos a Salesforce | Migrar los contactos a Salesforce | ok |
+| 20 | García | Avisar a García del retraso del andamio | Avisar a García del retraso del andamio | ok |
+
+Names that no work is about:
+
+| # | Name searched | Shares | Works told | Result |
+|---|---|---|---|---|
+| 21 | Herrajes Soler | herrajes |  | ok |
+| 22 | Construcciones Ferrer | construcciones |  | ok |
+| 23 | Marta Soriano | marta |  | ok |
+| 24 | Hospital Clínic | hospital |  | ok |
+| 25 | Residencial Las Lomas | residencial |  | ok |
+| 26 | Talleres Ubide | talleres |  | ok |
+| 27 | Colegio Alemán | colegio |  | ok |
+| 28 | Ana Beltrán | ana |  | ok |
+| 29 | Torre Norte | torre, norte (two titles) |  | ok |
+| 30 | Ruiz Arquitectos | ruiz |  | ok |
+| 31 | Mercedes | mercedes (the van) | Pasar la ITV de la furgoneta Mercedes | TOO MANY |
+| 32 | Cristalería Mediterránea | - |  | ok |
+| 33 | Iberdrola | - |  | ok |
+| 34 | Nuria Campos | campos |  | ok |
+| 35 | La Caixa | la |  | ok |
+| 36 | Bosch | - |  | ok |
+| 37 | Ayuntamiento de Paterna | de |  | ok |
+| 38 | Grupo Sol | sol |  | ok |
+| 39 | Zhang Wei | - |  | ok |
+| 40 | Vidal Romero | vidal |  | ok |
+
+Apart from the criterion, names chosen to be hard, to show where the rules fail. None of the nine comes out right:
+
+| Name searched | Title of the work | About it | Told |
+|---|---|---|---|
+| Marta Ibáñez Ferrando | Preparar el contrato de Marta Ibáñez | true | false |
+| Łukasz Nowak | Tramitar el alta de Lukasz Nowak | true | false |
+| Const. Peñalver | Reclamar a Construcciones Peñalver la factura de mayo | true | false |
+| Herajes Vidal | Pedido de bisagras a Herrajes Vidal | true | false |
+| HP | Renovar el alquiler de las impresoras HP | true | false |
+| Ferretería Lozano | Comprar tornillería | true | false |
+| Victoria | Montar el stand de la feria de Vitoria y el de Victoria Park | false | true |
+| Torre Sur | Pintar la torre de la grúa en la parcela sur | false | true |
+| Rosa Blanco | Elegir el rosa y el blanco del catálogo | false | true |
+
+Time of `entity search` as the client sees it, in ms, 50 calls with the switch off and 50 with it on, one of each in turn, after 10
+of each to warm up; 1,000 works in progress with a description of about 470 characters, no entities. The first run gave the same added
+time within 0.2 ms.
+
+**Result: 9.6 ms added (limit 20).**
+
+| Search | without, median (p95) | with, median (p95) | added |
+|---|---|---|---|
+| 33 works match | 2.6 (2.6) | 12.2 (12.5) | 9.6 ms |
+| no work matches | 3.1 (3.3) | 12.6 (14.8) | 9.5 ms |
+
+### With the real agent
+
+To be filled by the orchestrator.
+
+## Decisions on doubts
+
+The narrowest and most reversible option of each; the reasons are in ADR-163.
+
+- A lapsed lease: the key that had it still gets no notice; the others do, and `heldBy` names the assignees, not the lapsed claim.
+- "3 letters or more" counts letters: "3M" and "2027" alone match nothing.
+- `area` and `type` of the search do not filter the works: the rule names only the areas the actor sees.
+- `externalId` alone is not a name: no notice.
+- A work in progress that nobody claimed and has no assignee comes out with an empty `heldBy`.
+- A wrong value of the switch leaves it off with a warning, instead of stopping the start.
+- `TEJENTE_ENTITY_WORK_NOTICE` was not added to the list of variables `deploy/tejente` shows in clear, which is deployment code.
 
 ## Registro de ejecución
 
