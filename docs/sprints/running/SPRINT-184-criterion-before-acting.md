@@ -189,6 +189,11 @@ Settled while planning (Claude Opus), open to correction in the review:
 
 ## Criterios de aceptación
 
+> **This sprint does not meet all its criteria and is not finished.** With a real agent, 2 of the 9 added cases fail: the agent repeats an
+> action whose work somebody else already holds, and it skips a workflow with an approval phase. SPRINT-185 (work in progress) and
+> SPRINT-186 (workflow, blocked until the 185 shows that a notice works) deal with them. Ricardo decided to publish it like this and to
+> leave it open (2027-01-02).
+
 - [x] The rendered core has the six changes literally, is core 7 and `important`, and matches its fixture — `network_skill_test.exs` and reading the diff of the template. Evidence: `SS25`, `SS10` of `network_skill_test.exs`; the blocks extracted from this file are in the template and the router byte for byte, except the punctuation told in "Nota para la revisión"; without them the template is core 6 byte for byte.
 - [x] A network with house rules on core 6 gets a new minor version with its rules byte for byte — test. Evidence: `SS25`: 1.3.2 to 1.4.0.
 - [x] An agent that declined core 6 sees `networkSkill` in `whoami` again; one that carries the old version sees it in `pending` — test with the real `important?/1`. Evidence: `SS27` (two tests) of `skill_discovery_test.exs`.
@@ -245,6 +250,10 @@ Test with a real agent, by hand:
 - **Changes of meaning approved by Ricardo after the first runs (2027-01-02).** The six proposals under "Change of text proposed" are
   applied to the template and to the server instructions, which therefore differ there from the blocks of this file. One sentence follows
   from the first: "Once per kind of action and session is enough" now holds for the criterion and the workflow only.
+
+- **Wording accepted by Ricardo after the second round (2027-01-02).** "Make the first four lookups of the table every time, before
+  executing" is now "Before executing, have the first four lookups of the table done", because the text below it lets the criterion and the
+  workflow be looked up once per session. The real agent was not run again with this wording.
 
 ## Real agent runs (2027-01-02)
 
@@ -322,13 +331,13 @@ work in progress about the same thing.
 
 - Start:
 - Branch:
-- Worktree:
-- Executor agent:
+- Worktree: ../tejente-SPRINT-184
+- Executor agent: sprint-executor (opus)
 - PR:
 - CI:
-- Review:
+- Review: two rounds of sprint-reviewer, no blockers; SS28 strengthened after the first
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: not finished, 2 of 9 real-agent cases fail (see "Criterios de aceptación"). The PR also carries the text of the default privacy policy about the export of a network, which is not part of this sprint.
 - Start: 2027-01-02T14:07:04+01:00
 - Branch: feat/criterion-before-acting
