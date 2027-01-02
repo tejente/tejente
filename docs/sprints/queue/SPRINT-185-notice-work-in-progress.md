@@ -5,7 +5,7 @@ slug: notice-work-in-progress
 status: queue
 priority: 60
 created_at: 2027-01-02
-depends_on: [SPRINT-184]
+depends_on: []
 base_branch: dev
 target_branch: dev
 executor_model: opus
@@ -29,6 +29,9 @@ In the runs of SPRINT-184 (section "Real agent runs" of its file) a real agent r
 both rounds, although the skill says to run `work search` every time. In nearly every run it did call `search` and `entity search`. In
 the failed case it searched the right name ("Herrajes Vidal"), got no entity and ordered. More text did not fix it, so the server says it
 where the agent already looks.
+
+It does not depend on SPRINT-184 being finished (Ricardo, 2027-01-02): that one stays open because of the cases this sprint deals with. Its
+code, core 7 of the skill, does have to be in `dev` before starting: the runs use it.
 
 This is the first of two pieces. SPRINT-186 (workflows, in `search`) waits for the result of this one.
 
