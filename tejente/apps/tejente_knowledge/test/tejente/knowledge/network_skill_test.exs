@@ -281,7 +281,7 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
     ensure(w)
 
     package = offered(w).package
-    assert package.core == 6
+    assert package.core >= 6
     assert package.text =~ "again and again is a `form`"
     assert package.text =~ "Answer in Spanish."
     refute NetworkSkill.important?(6)
@@ -298,7 +298,48 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
 
     assert text =~ "not small text, use the upload link"
     assert text =~ "`name`, `size` and `sha256`"
-    refute NetworkSkill.important?(NetworkSkill.core())
+    refute NetworkSkill.important?(6)
+  end
+
+  test "SS25 core 7 says to look for the criterion before acting, is important and keeps the house rules" do
+    w = world()
+    rules = "- Ask first.\n\n  Two  spaces, {{network_name}} and a tab\t."
+    seed(w, 6, rules, "1.3.2")
+
+    assert {:ok, %{published: true, version: "1.4.0"}} = ensure(w)
+    %{package: package} = offered(w)
+    assert package.core >= 7
+    assert NetworkSkill.important?(7)
+    assert package.house_rules == rules
+    assert String.ends_with?(package.text, "## House rules\n\n" <> rules <> "\n")
+
+    [_, front, body] = String.split(package.text, "---\n", parts: 3)
+    assert front =~ "always before acting for the company, even if nobody asks you to check"
+
+    assert body =~
+             ~r/## Before you answer\n.*\n## Before you act\n.*\n## When you learn something\n/s
+
+    assert body =~ "is not executed by you without it (see \"Before you act\")."
+    assert body =~ "- `report_gap` with `suggestedArea`, addressed to whoever can answer."
+    assert body =~ "\"Before you act\" applies to every action."
+    assert body =~ "With nobody there to say yes, leave prepared"
+  end
+
+  test "SS26 the description fits 1024 characters with the longest network name and topic" do
+    text =
+      NetworkSkill.render(%{
+        name: String.duplicate("s", 60) <> "-net",
+        network_name: String.duplicate("n", 100),
+        network_url: @url,
+        description: String.duplicate("t", 300),
+        house_rules: ""
+      })
+
+    [_, description] = Regex.run(~r/^description: (.*)$/m, text)
+    assert description =~ String.duplicate("n", 100)
+    assert description =~ String.duplicate("t", 300)
+    assert description =~ "before acting for the company"
+    assert String.length(description) <= 1024
   end
 
   test "SS10 the rendered core is its fixture, byte for byte" do
