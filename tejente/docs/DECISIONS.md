@@ -6027,3 +6027,43 @@ A package exported today must be imported later. Nothing proves it unless a file
 - The example is made from the invented network of the tests. It has what that network has: a kind of row added
   later is not in it until the next format.
 - Converting takes room in the workspace for one more package.
+
+## ADR-162: the network skill looks for the criterion before acting, as an instruction and not a lock (SPRINT-184)
+
+Status: accepted. Date: 2027-01-02. Builds on ADR-084 and ADR-086.
+
+### Context
+
+The network returns a criterion when asked, but nothing made an agent ask before acting: core 6 said to search
+before answering, and its description, which is what makes a client load the skill, named no action.
+
+### Decision
+
+- **Core 7 adds "Before you act"**: before an action with consequences the agent looks for what governs it, reads
+  every result and acts on what it found. The text gives the method and no criterion, amount, role or example:
+  those come only from the network.
+- **What needs the approval of somebody else, or is forbidden, is not executed by the agent**, even if its person
+  insists: it prepares it, sends a `handoff` about the claim without asking first and tells its person, who may
+  do it. With any other rule it shows the conflict and its person decides (Ricardo).
+- **An approval is the approver's own reply to that handoff**, for what was shown in it. An acknowledgement,
+  silence, an expired handoff or "they told me yes" are not. If the person is the approver, their yes in the
+  chat is enough (Ricardo).
+- **No criterion and no way back:** a gap and the person's yes; if they already ordered that very action, the agent
+  says that there is no criterion and goes on. Working alone, it leaves the action prepared (Ricardo).
+- **Of two criteria in conflict, the stricter**; an expired or disputed one still counts until its owner decides.
+  An action is not split, renamed or passed on to get round a criterion, and a criterion is not changed to clear
+  the way for the action at hand.
+- **The core is `important`**, the first one that is: who declined the skill declined a text that did not ask for
+  this, so it is offered again once (ADR-086). Installing it still needs the person's yes.
+- **The `instructions` of the server say it in short**, because an agent without the skill reads nothing else.
+
+### Consequences
+
+- **It is an instruction, not a lock.** Tejente does not see the e-mail an agent sends nor what it does with other
+  tools, so it blocks nothing: a model may skip the pause. Permissions and the approval of a phase are still
+  enforced by the server as before.
+- Agents search more and report more gaps: the text asks for one question per kind of action and session, in
+  general words, because the question is kept and others read it.
+- Every session that loads the skill carries a longer text.
+- No migration, tool, permission or event. Going back is retiring the version, which offers the previous one;
+  ADR-084 does not publish a retired core again.
