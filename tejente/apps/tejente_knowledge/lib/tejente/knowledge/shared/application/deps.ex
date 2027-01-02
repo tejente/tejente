@@ -106,7 +106,10 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     custody_claim_seconds: 60,
     ingest_max_bytes: 25_000_000,
     # ADR-099: the most pages of a file `ingest` reads (`TEJENTE_INGEST_MAX_PAGES`)
-    ingest_max_pages: 100
+    ingest_max_pages: 100,
+    # EN38, ADR-163: whether `entity search` warns of the works in progress about the name
+    # (`TEJENTE_ENTITY_WORK_NOTICE`)
+    entity_work_notice: false
   }
 
   @enforce_keys [:scope]

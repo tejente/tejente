@@ -11,8 +11,13 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
   there while there is more. The cursor holds the sort key of the last entity shown, so entities created or
   changed between two pages do not repeat or hide any. An area the actor cannot see is `area_not_found`, the
   same answer as for one that does not exist, and none of its entities ever comes out.
+
+  With the switch `entity_work_notice` of the configuration on (off by default, EN38) and `opts` `works: true` (the
+  key may read works), the first page adds `works_in_progress` when a work in progress is about the name
+  searched (`WorkNotice`), whatever entities there are; `key_id` is the key that asks. Without one the field is
+  not there.
   """
-  alias Tejente.Knowledge.Entities.Application.Support
+  alias Tejente.Knowledge.Entities.Application.{Support, WorkNotice}
   alias Tejente.Knowledge.Entities.Domain.{Entity, EntityType}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -21,13 +26,14 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
   @max 100
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
-  def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
-    do: Context.run(fn -> Deps.reading(d, fn -> search(d, actor_id, cmd) end) end)
+  def run(%Deps{} = d, actor_id, cmd \\ %{}, opts \\ %{}),
+    do: Context.run(fn -> Deps.reading(d, fn -> search(d, actor_id, cmd, opts) end) end)
 
-  defp search(d, actor_id, cmd) do
+  defp search(d, actor_id, cmd, opts) do
     actor = Context.resolve!(d, actor_id)
     limit = Page.limit!(cmd[:limit], @default, @max)
-    areas = areas!(d, actor, List.wrap(cmd[:areas]) ++ List.wrap(cmd[:area]))
+    visible = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a.id
+    areas = areas!(visible, List.wrap(cmd[:areas]) ++ List.wrap(cmd[:area]))
     from = Page.cursor!(:entity, cmd[:cursor], &is_tuple/1)
     filters = filters(cmd)
 
@@ -45,11 +51,18 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
       total: length(matching),
       next_cursor: if(more != [], do: Page.encode(:entity, key(List.last(shown))))
     }
+    |> put_works(if(is_nil(from) and told?(d, opts), do: works(d, visible, cmd, opts)))
   end
 
-  defp areas!(d, actor, wanted) do
-    visible = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a.id
+  defp told?(d, opts), do: d.config.entity_work_notice and opts[:works] == true
 
+  # every area the actor sees: `area` and `type` pick entities, and the work may be in another one
+  defp works(d, visible, cmd, opts), do: WorkNotice.about(d, visible, cmd, opts[:key_id])
+
+  defp put_works(result, nil), do: result
+  defp put_works(result, works), do: Map.put(result, :works_in_progress, works)
+
+  defp areas!(visible, wanted) do
     for a <- wanted,
         a not in visible,
         do: Context.fail!(:area_not_found, "Area #{a} not found")
