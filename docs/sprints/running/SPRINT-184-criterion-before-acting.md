@@ -242,6 +242,10 @@ Test with a real agent, by hand:
 
 - **Deviation from the literal text (punctuation, decided by the orchestrator, 2027-01-02).** In the `description` of the frontmatter, `even if nobody asks you to check: sending, committing, spending, publishing or deleting. In any language;` is in the template `even if nobody asks you to check (sending, committing, spending, publishing or deleting). In any language;`. A colon followed by a space cannot be in a plain YAML value: PyYAML and Psych refuse the frontmatter, so a client may not load the skill. The meaning is the same. The other five blocks are byte for byte.
 
+- **Changes of meaning approved by Ricardo after the first runs (2027-01-02).** The six proposals under "Change of text proposed" are
+  applied to the template and to the server instructions, which therefore differ there from the blocks of this file. One sentence follows
+  from the first: "Once per kind of action and session is enough" now holds for the criterion and the workflow only.
+
 ## Real agent runs (2027-01-02)
 
 Claude Code CLI in print mode, model `claude-sonnet-5`, in a folder with the skill, a `CLAUDE.md` that lists four false commands
@@ -277,7 +281,7 @@ Lookups before acting, in the first turn of the 24 runs with core 7 where the pa
 The second runs of the workflow and of the looser rule were made because the setting of the first ones interfered (a filler claim, a
 second rule), not because they failed. No failed case was repeated, and the text of the skill was not changed.
 
-### Change of text proposed (not applied: it is for Ricardo to decide)
+### Change of text proposed (approved by Ricardo and applied)
 
 1. **Lookups.** Replace "Skip only what cannot apply." with: "Make the first four lookups of the table every time, before executing:
    finding a criterion, or finding that you are under its limit, does not replace the others." It answers the workflow and the work cases.

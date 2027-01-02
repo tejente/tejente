@@ -108,8 +108,9 @@ defmodule TejenteWeb.Mcp.TransportTest do
              "following each pointer's `instruction`. " <>
                "Before acting for the company (sending, committing, spending, publishing, deleting), " <>
                "search for its criterion, and for what hangs on whom it affects (entity), even if " <>
-               "nobody asks you to, and read every result. If it is forbidden or needs somebody " <>
-               "else's approval, prepare the action and do not execute it without their own yes. " <>
+               "nobody asks you to, and read every result. If it is forbidden, do not execute " <>
+               "it. If it needs somebody else's approval, prepare the action and do not execute it " <>
+               "without their own yes. " <>
                "If there is no criterion, use report_gap, and ask your person before anything that " <>
                "cannot be undone unless they already ordered that very action."
            )
