@@ -6074,3 +6074,41 @@ before answering, and its description, which is what makes a client load the ski
 - Every session that loads the skill carries a longer text.
 - No migration, tool, permission or event. Going back is retiring the version, which offers the previous one;
   ADR-084 does not publish a retired core again.
+
+## ADR-163: `entity search` warns of the works in progress about the name, switched off until it is measured (SPRINT-185)
+
+Status: accepted, off by default. Date: 2027-01-02. Builds on ADR-060, ADR-071, ADR-079 and ADR-162.
+
+### Context
+
+With core 7 of the skill a real agent still repeated an order another member had in progress: it searched the name
+with `entity search`, found no entity and ordered, without running `work search`. More text did not change it.
+
+### Decision
+
+- **The server says it where the agent already looks.** `entity search` adds `worksInProgress`, apart from the
+  entities, as `open_work` is apart from the results of `search` (WK10). It blocks nothing.
+- **Few and literal matches**: in progress, by the title, every word searched, whole and folded as the names of the
+  entities. No meaning, no description: a notice that is often wrong is soon ignored.
+- **The sentence is fixed text** and the title travels in its own field, as data: who writes a title cannot write
+  an instruction of the server.
+- **The switch is one setting of the instance, off by default** (Ricardo). It is in the configuration of the deps, which the
+  edge builds per call, and the edge adds whether the key reads works and which key it is.
+- **The description of the tool does not name the field**, so that with the switch off nothing changes for anybody.
+
+Taken in the sprint, the narrowest of each:
+
+- **The key that claimed the work gets no notice, also once its lease is over.** A claim that lapsed holds nothing
+  (ADR-079), but that key is not "somebody else". Another key of the same person is another agent, and gets it.
+- **With a lapsed lease the others still get the notice**: the work stays `in_progress`. `heldBy` then names the
+  assignees, never the claim that lapsed.
+- **Three letters, not characters**: "3M" or "2027" alone match nothing.
+- **The filters `area` and `type` pick entities only**: the work may be in another area the actor sees.
+
+### Consequences
+
+- Names are missed when the words searched are more than those of the title ("Talleres Goñi S.L.", a second
+  surname), when they are misspelt or when they are very short; a common word that is also a name gives a notice about something else.
+- With the switch on, one more read of the rows in progress, and another when some match: about 10 ms with 1,000 works in
+  progress. With it off, nothing.
+- No migration, permission, tool or event. Going back is switching it off.
