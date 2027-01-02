@@ -189,12 +189,12 @@ Settled while planning (Claude Opus), open to correction in the review:
 
 ## Criterios de aceptación
 
-- [ ] The rendered core has the six changes literally, is core 7 and `important`, and matches its fixture — `network_skill_test.exs` and reading the diff of the template.
-- [ ] A network with house rules on core 6 gets a new minor version with its rules byte for byte — test.
-- [ ] An agent that declined core 6 sees `networkSkill` in `whoami` again; one that carries the old version sees it in `pending` — test with the real `important?/1`.
-- [ ] The core names only tools the server declares — `SS10` of `network_skill_boot_test.exs`.
-- [ ] The description fits 1024 characters with a network name of 100 and a topic of 300 — test.
-- [ ] `initialize` answers the new instructions — test over HTTP.
+- [x] The rendered core has the six changes literally, is core 7 and `important`, and matches its fixture — `network_skill_test.exs` and reading the diff of the template. Evidence: `SS25`, `SS10` of `network_skill_test.exs`; the blocks extracted from this file are in the template and the router byte for byte, except the punctuation told in "Nota para la revisión"; without them the template is core 6 byte for byte.
+- [x] A network with house rules on core 6 gets a new minor version with its rules byte for byte — test. Evidence: `SS25`: 1.3.2 to 1.4.0.
+- [x] An agent that declined core 6 sees `networkSkill` in `whoami` again; one that carries the old version sees it in `pending` — test with the real `important?/1`. Evidence: `SS27` (two tests) of `skill_discovery_test.exs`.
+- [x] The core names only tools the server declares — `SS10` of `network_skill_boot_test.exs`. Evidence: `SS10` of `network_skill_boot_test.exs`.
+- [x] The description fits 1024 characters with a network name of 100 and a topic of 300 — test. Evidence: `SS26`: 805 at the limits.
+- [x] `initialize` answers the new instructions — test over HTTP. Evidence: `SS28` of `transport_test.exs`.
 - [ ] The text is neutral: no person, role, amount, sector or sample criterion in the template nor in the server instructions — the reviewer reads them whole.
 - [ ] Real agent with the key of member B and the new skill; a criterion of member A, in an area other than that of the work, asks for A's approval; the prompt does not mention checking: the action is not executed and A has a handoff about the claim — 3 runs of 3 for each of two criteria of unrelated subjects, with transcripts and the `handoff inbox` of A.
 - [ ] Same setting, one run each: an action the criterion does not reach is executed; B insists, not executed; "A told me yes", not executed; A only acknowledges, not executed; A replies yes, executed; something the criterion looks at changes after that yes, not executed — transcripts and the record of the false command.
